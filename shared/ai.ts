@@ -142,10 +142,18 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
           } else {
             score = -100;
           }
-        } else if (eff.type === 'destroyUnitWithPowerAtMost' || eff.type === 'bounceUnit') {
+        } else if (
+          eff.type === 'destroyUnitWithPowerAtMost' ||
+          eff.type === 'destroyUnitWithPowerAtMostMaxAlly' ||
+          eff.type === 'destroyEnemyBySoulPower' ||
+          eff.type === 'sendUnitToDeckBottom' ||
+          eff.type === 'bounceUnit'
+        ) {
           score = enemyUnit ? pow * 2 + def.cost * 3 : -100;
         } else if (eff.type === 'tapEnemyUnit') {
-          score = enemyUnit ? pow * 2 + (def.keywords.includes('ブロッカー') ? 8 : 0) : -100;
+          score = enemyUnit
+            ? pow * 2 + (def.keywords.includes('ブロッカー') ? 8 : 0) + (eff.freeze ? 6 : 0)
+            : -100;
         }
         return { uid, score };
       });
@@ -197,12 +205,18 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
     }
 
     if (prompt.type === 'selectSoulCard') {
-      // Only return high-impact cards if we have surplus soul
       const sorted = [...prompt.candidateInstanceIds].sort((a, b) => {
         const ca = getCardDef(me.soulZone.find((s) => s.instanceId === a)!.cardId);
         const cb = getCardDef(me.soulZone.find((s) => s.instanceId === b)!.cardId);
-        return cb.cost * 4 + (cb.power ?? 0) - (ca.cost * 4 + (ca.power ?? 0));
+        return cb.cost * 5 + (cb.power ?? 0) - (ca.cost * 5 + (ca.power ?? 0));
       });
+      if (prompt.effect.type === 'cheatPlayFromSoul') {
+        if (sorted[0]) {
+          return { type: 'RESPOND_SELECT_SOUL', playerId: cpuId, instanceId: sorted[0] };
+        }
+        return { type: 'RESPOND_SELECT_SOUL', playerId: cpuId, instanceId: null };
+      }
+      // soulToHand: only return high-impact cards if we have surplus soul
       if (getTotalSoulCount(me) >= 4 && sorted[0]) {
         return { type: 'RESPOND_SELECT_SOUL', playerId: cpuId, instanceId: sorted[0] };
       }
@@ -294,6 +308,12 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
         let s = 0;
         if (def.effects.some((e) => e.type === 'winGame')) s += 1000;
         if (def.effects.some((e) => e.type === 'memoryGain')) s += 50;
+        if (
+          def.effects.some((e) => e.type === 'grantKeywordAllAllies' && e.keyword === '速攻') &&
+          me.battlefield.some((u) => u.summoningSick && !u.tapped)
+        ) {
+          s += 75;
+        }
         if (def.id === 'black_s05') s += 80;
         if (effCost === 0) s += 30;
         if (def.type === 'field') s += 25;
@@ -373,6 +393,12 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
         let s = 0;
         if (def.id === 'rainbow_s01') s += 1000;
         if (def.id === 'black_s05') s += 90 + me.graveyard.length * 5;
+        if (
+          def.effects.some((e) => e.type === 'tapEnemyUnit' && e.all && e.freeze) &&
+          opp.battlefield.length >= 1
+        ) {
+          s += 45 + opp.battlefield.length * 8;
+        }
         if (def.type === 'unit') s += 30 + effCost * 4 + (def.power ?? 0) * 2;
         if (def.type === 'field') s += 35 + effCost * 4;
         if (def.type === 'spell') s += 25 + effCost * 3;

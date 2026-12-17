@@ -14,6 +14,7 @@ import {
   PassiveDef,
   PlayerId,
   PlayerState,
+  QueuedEffect,
   RulesConfig,
   SanitizedPlayerState,
   SoulRequirement,
@@ -200,6 +201,15 @@ export function getEffectivePlayCost(
     const totalSoul = getTotalSoulCount(state.players[playerId]);
     cost -= totalSoul * cardDef.costReduction.amount;
   }
+  if (cardDef.type === 'spell') {
+    const opp = state.players[opponentOf(playerId)] as PlayerState;
+    const oppPassives = getAllPassivesForPlayer(opp);
+    for (const { passive } of oppPassives) {
+      if (passive.type === 'taxEnemySpellCost') {
+        cost += passive.amount;
+      }
+    }
+  }
   return Math.max(0, cost);
 }
 
@@ -246,6 +256,11 @@ export function getUnitKeywords(
 ): Keyword[] {
   const def = getCardDef(unit.cardId);
   const kwSet = new Set<Keyword>(def.keywords);
+  if (unit.grantedKeywords) {
+    for (const kw of unit.grantedKeywords) {
+      kwSet.add(kw);
+    }
+  }
   const owner = state.players[ownerId];
   const passives = getAllPassivesForPlayer(owner as PlayerState);
   for (const { passive } of passives) {
@@ -372,6 +387,60 @@ function destroyUnit(state: GameState, ownerId: PlayerId, unitId: string, reason
   );
 }
 
+function sendUnitToDeckBottom(
+  state: GameState,
+  ownerId: PlayerId,
+  unitId: string,
+  reason?: string,
+  metaSourceCardId?: string
+): boolean {
+  const owner = state.players[ownerId];
+  const idx = owner.battlefield.findIndex((u) => u.instanceId === unitId);
+  if (idx === -1) return false;
+  const [unit] = owner.battlefield.splice(idx, 1);
+  // Deck top is index 0 (shift), so deck bottom is push()
+  owner.deck.push({
+    instanceId: unit.instanceId,
+    cardId: unit.cardId,
+    owner: unit.owner,
+  });
+  const def = getCardDef(unit.cardId);
+  if (metaSourceCardId) {
+    const metaDef = getCardDef(metaSourceCardId);
+    addLog(
+      state,
+      `⚖️ 「${metaDef.name}」のメタ効果発動！コストを踏み倒して登場した「${def.name}」を${owner.name}の山札の下に送った！`,
+      'effect',
+      opponentOf(ownerId),
+      { cardId: metaSourceCardId, relatedCardIds: [metaSourceCardId, unit.cardId] }
+    );
+  } else {
+    addLog(
+      state,
+      `${owner.name}の「${def.name}」を山札の下に送った${reason ? `（${reason}）` : ''}。`,
+      'effect',
+      ownerId,
+      { cardId: unit.cardId }
+    );
+  }
+  enforceZeroPowerDestruction(state);
+  return true;
+}
+
+function findOpponentAntiCheatMeta(
+  state: GameState,
+  summonedOwnerId: PlayerId
+): { metaOwnerId: PlayerId; metaSourceCardId: string } | null {
+  const oppId = opponentOf(summonedOwnerId);
+  const oppPassives = getAllPassivesForPlayer(state.players[oppId]);
+  for (const { sourceCardId, passive } of oppPassives) {
+    if (passive.type === 'antiCheatSummonToDeckBottom') {
+      return { metaOwnerId: oppId, metaSourceCardId: sourceCardId };
+    }
+  }
+  return null;
+}
+
 export function enforceZeroPowerDestruction(state: GameState): void {
   for (let pass = 0; pass < 20; pass++) {
     const toDestroy: Array<{ ownerId: PlayerId; unitId: string }> = [];
@@ -439,11 +508,49 @@ export function getCandidateUnitsForEffect(
       if (effect.target === 'any') checkPlayer(playerId);
       return candidates;
     }
+    case 'destroyUnitWithPowerAtMostMaxAlly': {
+      if (ally.battlefield.length === 0) return [];
+      const maxAllyPower = Math.max(
+        ...ally.battlefield.map((u) => getUnitEffectivePower(state, playerId, u))
+      );
+      return enemy.battlefield
+        .filter((u) => getUnitEffectivePower(state, opponentOf(playerId), u) <= maxAllyPower)
+        .map((u) => u.instanceId);
+    }
+    case 'destroyEnemyBySoulPower': {
+      const soulCount = effect.colorFilter
+        ? getSoulCounts(ally)[effect.colorFilter]
+        : getTotalSoulCount(ally);
+      const maxPow = soulCount * effect.perSoul;
+      return enemy.battlefield
+        .filter((u) => getUnitEffectivePower(state, opponentOf(playerId), u) <= maxPow)
+        .map((u) => u.instanceId);
+    }
+    case 'sendUnitToDeckBottom': {
+      const candidates: string[] = [];
+      const checkPlayer = (pid: PlayerId) => {
+        for (const u of state.players[pid].battlefield) {
+          if (effect.tappedOnly && !u.tapped) continue;
+          if (
+            effect.maxPower !== undefined &&
+            getUnitEffectivePower(state, pid, u) > effect.maxPower
+          ) {
+            continue;
+          }
+          candidates.push(u.instanceId);
+        }
+      };
+      checkPlayer(opponentOf(playerId));
+      if (effect.target === 'any') checkPlayer(playerId);
+      return candidates;
+    }
     case 'untapUnit': {
       return ally.battlefield.filter((u) => u.tapped).map((u) => u.instanceId);
     }
     case 'tapEnemyUnit': {
-      return enemy.battlefield.filter((u) => !u.tapped).map((u) => u.instanceId);
+      return enemy.battlefield
+        .filter((u) => (effect.freeze ? !u.tapped || !u.skipNextUntap : !u.tapped))
+        .map((u) => u.instanceId);
     }
     case 'bounceUnit': {
       return enemy.battlefield
@@ -525,6 +632,39 @@ export function getCandidateHandForEffect(
   return [];
 }
 
+export function getCandidateSoulForEffect(
+  state: GameState | ClientGameState,
+  playerId: PlayerId,
+  effect: EffectDef
+): string[] {
+  const player = state.players[playerId];
+  if (effect.type === 'soulToHand') {
+    return player.soulZone.map((c) => c.instanceId);
+  }
+  if (effect.type === 'cheatPlayFromSoul') {
+    const requiredType = effect.cardTypeFilter ?? 'unit';
+    return player.soulZone
+      .filter((c) => {
+        const def = getCardDef(c.cardId);
+        if (def.cost > effect.maxCost) return false;
+        if (effect.colorFilter && def.color !== effect.colorFilter) return false;
+        if (requiredType && def.type !== requiredType) return false;
+        if (def.type === 'unit' && player.battlefield.length >= state.rules.maxBattlefieldUnits) {
+          return false;
+        }
+        if (def.type === 'field' && player.fieldZone.length >= state.rules.maxFieldCards) {
+          return false;
+        }
+        if (def.type === 'spell') {
+          return hasMandatorySpellTargets(state, playerId, def, c.instanceId);
+        }
+        return true;
+      })
+      .map((c) => c.instanceId);
+  }
+  return [];
+}
+
 function hasMandatorySpellTargets(
   state: GameState | ClientGameState,
   playerId: PlayerId,
@@ -536,6 +676,9 @@ function hasMandatorySpellTargets(
       eff.type === 'buffUnit' ||
       eff.type === 'debuffUnit' ||
       eff.type === 'destroyUnitWithPowerAtMost' ||
+      eff.type === 'destroyUnitWithPowerAtMostMaxAlly' ||
+      eff.type === 'destroyEnemyBySoulPower' ||
+      eff.type === 'sendUnitToDeckBottom' ||
       eff.type === 'bounceUnit' ||
       (eff.type === 'untapUnit' && !eff.all) ||
       (eff.type === 'tapEnemyUnit' && !eff.all)
@@ -551,6 +694,11 @@ function hasMandatorySpellTargets(
     }
     if (eff.type === 'cheatPlayFromHand' && !eff.optional) {
       if (getCandidateHandForEffect(state, playerId, eff, selfInstanceId).length === 0) {
+        return false;
+      }
+    }
+    if (eff.type === 'cheatPlayFromSoul' && !eff.optional) {
+      if (getCandidateSoulForEffect(state, playerId, eff).length === 0) {
         return false;
       }
     }
@@ -631,7 +779,11 @@ export function canPlayCard(
   const effectiveCost = getEffectivePlayCost(state, playerId, def);
   if (!canPayMemory(state, effectiveCost)) {
     const costLabel =
-      effectiveCost < def.cost ? `${effectiveCost} (軽減前${def.cost})` : `${effectiveCost}`;
+      effectiveCost < def.cost
+        ? `${effectiveCost} (軽減前${def.cost})`
+        : effectiveCost > def.cost
+        ? `${effectiveCost} (増加前${def.cost})`
+        : `${effectiveCost}`;
     return { ok: false, reason: `メモリー不足（必要: 相手5以内 / コスト${costLabel}）` };
   }
   const effectiveSoulReq = getEffectiveSoulReq(def);
@@ -741,9 +893,15 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
 
   const active = state.players[state.activePlayer];
 
-  // Active phase: untap & clear summoning sickness
+  // Active phase: untap (except frozen/skipNextUntap units) & clear summoning sickness
+  let frozenSkippedCount = 0;
   for (const u of active.battlefield) {
-    u.tapped = false;
+    if (u.skipNextUntap) {
+      u.skipNextUntap = false;
+      frozenSkippedCount++;
+    } else {
+      u.tapped = false;
+    }
     u.summoningSick = false;
   }
 
@@ -753,6 +911,15 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
     'turn',
     state.activePlayer
   );
+
+  if (frozenSkippedCount > 0) {
+    addLog(
+      state,
+      `❄️ 凍結効果により、${active.name}のユニット${frozenSkippedCount}体はターン開始時にアンタップしなかった（凍結解除）。`,
+      'effect',
+      state.activePlayer
+    );
+  }
 
   // Draw phase
   drawCards(state, state.activePlayer, 1);
@@ -855,7 +1022,7 @@ function summonUnitToBoard(
   playerId: PlayerId,
   card: CardInstance,
   triggerETB: boolean,
-  prependQueue: boolean = false
+  options: { prependQueue?: boolean; cheated?: boolean } = {}
 ): UnitInstance | null {
   const player = state.players[playerId];
   if (player.battlefield.length >= state.rules.maxBattlefieldUnits) return null;
@@ -878,9 +1045,11 @@ function summonUnitToBoard(
     cardId: card.cardId,
     owner: playerId,
     tapped: false,
+    skipNextUntap: false,
     summoningSick: !def.keywords.includes('速攻'),
     powerMod: summonBonus,
     turnPowerMod: 0,
+    grantedKeywords: [],
   };
   player.battlefield.push(unit);
 
@@ -894,14 +1063,35 @@ function summonUnitToBoard(
     );
   }
 
+  const newItems: QueuedEffect[] = [];
   if (triggerETB && def.effects.length > 0) {
-    const newItems = def.effects.map((effect) => ({
-      playerId,
-      sourceCardId: def.id,
-      sourceUnitInstanceId: unit.instanceId,
-      effect,
-    }));
-    if (prependQueue) {
+    for (const effect of def.effects) {
+      newItems.push({
+        kind: 'effect',
+        playerId,
+        sourceCardId: def.id,
+        sourceUnitInstanceId: unit.instanceId,
+        effect,
+      });
+    }
+  }
+
+  // White Anti-Cheat Meta: triggers on cost-bypassing summons, resolving AFTER this unit's own ETB effects!
+  if (options.cheated) {
+    const antiCheat = findOpponentAntiCheatMeta(state, playerId);
+    if (antiCheat) {
+      newItems.push({
+        kind: 'antiCheatReturn',
+        metaOwnerId: antiCheat.metaOwnerId,
+        metaSourceCardId: antiCheat.metaSourceCardId,
+        targetOwnerId: playerId,
+        targetUnitInstanceId: unit.instanceId,
+      });
+    }
+  }
+
+  if (newItems.length > 0) {
+    if (options.prependQueue) {
       state.effectQueue.unshift(...newItems);
     } else {
       state.effectQueue.push(...newItems);
@@ -942,7 +1132,7 @@ function playCardInternal(
     state.memory -= effectiveCost;
     const zoneNote = def.type === 'spell' ? 'をプレイ' : 'をバトル場へプレイ';
     const costNote =
-      effectiveCost < def.cost
+      effectiveCost !== def.cost
         ? `コスト${effectiveCost}←${def.cost}`
         : `コスト${effectiveCost}`;
     addLog(
@@ -964,7 +1154,10 @@ function playCardInternal(
   }
 
   if (def.type === 'unit') {
-    summonUnitToBoard(state, playerId, card, true, options.prependQueue);
+    summonUnitToBoard(state, playerId, card, true, {
+      prependQueue: options.prependQueue,
+      cheated: Boolean(options.free || options.viaOverflow),
+    });
   } else if (def.type === 'field') {
     player.fieldZone.push({
       instanceId: card.instanceId,
@@ -1074,6 +1267,32 @@ function applyTargetedUnitEffect(
       }
       break;
     }
+    case 'destroyUnitWithPowerAtMostMaxAlly': {
+      const ally = state.players[playerId];
+      if (ally.battlefield.length > 0) {
+        const maxAllyPow = Math.max(
+          ...ally.battlefield.map((u) => getUnitEffectivePower(state, playerId, u))
+        );
+        if (getUnitEffectivePower(state, ownerId, unit) <= maxAllyPow) {
+          destroyUnit(state, ownerId, unit.instanceId, 'カード効果');
+        }
+      }
+      break;
+    }
+    case 'destroyEnemyBySoulPower': {
+      const ally = state.players[playerId];
+      const soulCount = effect.colorFilter
+        ? getSoulCounts(ally)[effect.colorFilter]
+        : getTotalSoulCount(ally);
+      if (getUnitEffectivePower(state, ownerId, unit) <= soulCount * effect.perSoul) {
+        destroyUnit(state, ownerId, unit.instanceId, 'カード効果');
+      }
+      break;
+    }
+    case 'sendUnitToDeckBottom': {
+      sendUnitToDeckBottom(state, ownerId, unit.instanceId, 'カード効果');
+      break;
+    }
     case 'untapUnit': {
       unit.tapped = false;
       addLog(state, `「${def.name}」をアンタップした！`, 'effect', playerId, {
@@ -1083,9 +1302,20 @@ function applyTargetedUnitEffect(
     }
     case 'tapEnemyUnit': {
       unit.tapped = true;
-      addLog(state, `「${def.name}」をタップした！`, 'effect', playerId, {
-        cardId: unit.cardId,
-      });
+      if (effect.freeze) {
+        unit.skipNextUntap = true;
+        addLog(
+          state,
+          `❄️ 「${def.name}」をタップし、次のターン開始時アンタップ不可（凍結）にした！`,
+          'effect',
+          playerId,
+          { cardId: unit.cardId }
+        );
+      } else {
+        addLog(state, `「${def.name}」をタップした！`, 'effect', playerId, {
+          cardId: unit.cardId,
+        });
+      }
       break;
     }
     case 'bounceUnit': {
@@ -1112,6 +1342,17 @@ function applyTargetedUnitEffect(
 function processEffectQueue(state: GameState): void {
   while (state.effectQueue.length > 0 && state.phase === 'main' && state.pendingPrompt === null) {
     const item = state.effectQueue.shift()!;
+    if (item.kind === 'antiCheatReturn') {
+      sendUnitToDeckBottom(
+        state,
+        item.targetOwnerId,
+        item.targetUnitInstanceId,
+        'コスト踏み倒しメタ',
+        item.metaSourceCardId
+      );
+      continue;
+    }
+
     const { playerId, sourceCardId, sourceUnitInstanceId, effect } = item;
     const player = state.players[playerId];
     const opp = state.players[opponentOf(playerId)];
@@ -1335,10 +1576,19 @@ function processEffectQueue(state: GameState): void {
         if (effect.all) {
           for (const u of opp.battlefield) {
             u.tapped = true;
+            if (effect.freeze) {
+              u.skipNextUntap = true;
+            }
           }
-          addLog(state, `${opp.name}のユニット全てをタップした！`, 'effect', playerId, {
-            cardId: sourceCardId,
-          });
+          addLog(
+            state,
+            effect.freeze
+              ? `❄️ ${opp.name}のユニット全てをタップし、次の相手ターン開始時アンタップ不可（凍結）にした！`
+              : `${opp.name}のユニット全てをタップした！`,
+            'effect',
+            playerId,
+            { cardId: sourceCardId }
+          );
         } else {
           const candidates = getCandidateUnitsForEffect(state, playerId, effect);
           if (candidates.length > 0) {
@@ -1350,17 +1600,42 @@ function processEffectQueue(state: GameState): void {
               effect,
               candidateUnitIds: candidates,
               optional: !!effect.optional,
-              message: `「${sourceDef.name}」：タップする相手ユニットを選択してください`,
+              message: effect.freeze
+                ? `「${sourceDef.name}」：タップ＆凍結する相手ユニットを選択してください`
+                : `「${sourceDef.name}」：タップする相手ユニットを選択してください`,
             };
             return;
           }
         }
         break;
       }
+      case 'grantKeywordAllAllies': {
+        let count = 0;
+        for (const u of player.battlefield) {
+          const uDef = getCardDef(u.cardId);
+          if (effect.colorFilter && uDef.color !== effect.colorFilter) continue;
+          if (!u.grantedKeywords) u.grantedKeywords = [];
+          if (!u.grantedKeywords.includes(effect.keyword)) {
+            u.grantedKeywords.push(effect.keyword);
+          }
+          count++;
+        }
+        addLog(
+          state,
+          `⚡ ${player.name}の味方ユニット全体（${count}体）に「${effect.keyword}」を付与した！`,
+          'effect',
+          playerId,
+          { cardId: sourceCardId }
+        );
+        break;
+      }
       case 'buffUnit':
       case 'debuffUnit':
       case 'debuffByGraveyard':
       case 'destroyUnitWithPowerAtMost':
+      case 'destroyUnitWithPowerAtMostMaxAlly':
+      case 'destroyEnemyBySoulPower':
+      case 'sendUnitToDeckBottom':
       case 'bounceUnit': {
         const candidates = getCandidateUnitsForEffect(state, playerId, effect);
         if (candidates.length > 0) {
@@ -1373,6 +1648,12 @@ function processEffectQueue(state: GameState): void {
               ? `墓地枚数分パワー減少させる相手ユニットを選択`
               : effect.type === 'destroyUnitWithPowerAtMost'
               ? `パワー${effect.maxPower}以下の破壊対象ユニットを選択`
+              : effect.type === 'destroyUnitWithPowerAtMostMaxAlly'
+              ? `味方最大パワー以下の破壊対象相手ユニットを選択`
+              : effect.type === 'destroyEnemyBySoulPower'
+              ? `ソウル数×${effect.perSoul}以下の破壊対象相手ユニットを選択`
+              : effect.type === 'sendUnitToDeckBottom'
+              ? `${effect.tappedOnly ? 'タップ状態の' : ''}相手ユニットを山札の下に送る対象を選択`
               : `手札に戻す相手ユニットを選択`;
           state.pendingPrompt = {
             type: 'selectUnit',
@@ -1460,8 +1741,24 @@ function processEffectQueue(state: GameState): void {
         }
         break;
       }
+      case 'cheatPlayFromSoul': {
+        const candidates = getCandidateSoulForEffect(state, playerId, effect);
+        if (candidates.length > 0) {
+          state.pendingPrompt = {
+            type: 'selectSoulCard',
+            playerId,
+            sourceCardId,
+            effect,
+            candidateInstanceIds: candidates,
+            optional: !!effect.optional,
+            message: `「${sourceDef.name}」：ソウルゾーンから踏み倒してバトル場に登場させるカードを選択してください`,
+          };
+          return;
+        }
+        break;
+      }
       case 'soulToHand': {
-        const candidates = player.soulZone.map((c) => c.instanceId);
+        const candidates = getCandidateSoulForEffect(state, playerId, effect);
         if (candidates.length > 0) {
           state.pendingPrompt = {
             type: 'selectSoulCard',
@@ -1754,7 +2051,10 @@ export function applyAction(
             prompt.playerId,
             { cardId: card.cardId }
           );
-          summonUnitToBoard(state, prompt.playerId, card, true, false);
+          summonUnitToBoard(state, prompt.playerId, card, true, {
+            prependQueue: false,
+            cheated: true,
+          });
         }
       } else if (prompt.effect.type === 'returnFromGraveToHand') {
         for (const id of uniqueIds) {
@@ -1797,15 +2097,70 @@ export function applyAction(
       const idx = player.soulZone.findIndex((c) => c.instanceId === action.instanceId);
       if (idx !== -1) {
         const [card] = player.soulZone.splice(idx, 1);
-        player.hand.push(card);
         const cDef = getCardDef(card.cardId);
-        addLog(
-          state,
-          `${player.name}はソウルゾーンから「${cDef.name}」を手札に戻した。`,
-          'effect',
-          prompt.playerId,
-          { cardId: card.cardId }
-        );
+        if (prompt.effect.type === 'cheatPlayFromSoul') {
+          if (cDef.type === 'unit') {
+            addLog(
+              state,
+              `🌿 ${player.name}はソウルゾーンから「${cDef.name}」を踏み倒してバトル場に登場させた！`,
+              'effect',
+              prompt.playerId,
+              { cardId: card.cardId }
+            );
+            summonUnitToBoard(state, prompt.playerId, card, true, {
+              prependQueue: false,
+              cheated: true,
+            });
+          } else if (cDef.type === 'field') {
+            player.fieldZone.push({
+              instanceId: card.instanceId,
+              cardId: card.cardId,
+              owner: prompt.playerId,
+            });
+            addLog(
+              state,
+              `🌿 ${player.name}はソウルゾーンから「${cDef.name}」を踏み倒してバトル場に出した！`,
+              'effect',
+              prompt.playerId,
+              { cardId: card.cardId }
+            );
+            for (const effect of cDef.effects) {
+              state.effectQueue.push({
+                kind: 'effect',
+                playerId: prompt.playerId,
+                sourceCardId: cDef.id,
+                effect,
+              });
+            }
+            enforceZeroPowerDestruction(state);
+          } else {
+            player.graveyard.push(card);
+            addLog(
+              state,
+              `🌿 ${player.name}はソウルゾーンから「${cDef.name}」を踏み倒してプレイした！`,
+              'effect',
+              prompt.playerId,
+              { cardId: card.cardId }
+            );
+            for (const effect of cDef.effects) {
+              state.effectQueue.push({
+                kind: 'effect',
+                playerId: prompt.playerId,
+                sourceCardId: cDef.id,
+                effect,
+              });
+            }
+          }
+        } else {
+          player.hand.push(card);
+          addLog(
+            state,
+            `${player.name}はソウルゾーンから「${cDef.name}」を手札に戻した。`,
+            'effect',
+            prompt.playerId,
+            { cardId: card.cardId }
+          );
+        }
       }
       processEffectQueue(state);
       return { state };

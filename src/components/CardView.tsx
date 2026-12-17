@@ -55,6 +55,7 @@ export const CardView: React.FC<CardViewProps> = ({
   const dispPower = effectivePower ?? basePower;
   const dispCost = effectiveCost ?? card.cost;
   const isCostReduced = effectiveCost !== undefined && effectiveCost < card.cost;
+  const isCostIncreased = effectiveCost !== undefined && effectiveCost > card.cost;
 
   const effectiveSoulReq = getEffectiveSoulReq(card);
   const soulEntries = BASE_COLORS.filter((c) => (effectiveSoulReq[c] ?? 0) > 0).map((c) => ({
@@ -71,6 +72,7 @@ export const CardView: React.FC<CardViewProps> = ({
     targetable ? 'targetable' : '',
     blockerHighlight ? 'blocker-highlight' : '',
     unit?.tapped ? 'tapped' : '',
+    unit?.skipNextUntap ? 'frozen' : '',
     card.color === 'rainbow' ? 'rainbow-card' : '',
   ]
     .filter(Boolean)
@@ -102,6 +104,14 @@ export const CardView: React.FC<CardViewProps> = ({
           {unit.summoningSick && !keywords.includes('速攻') && (
             <span className="status-tag sick">召喚酔い</span>
           )}
+          {unit.skipNextUntap && (
+            <span
+              className="status-tag frozen-tag"
+              title="凍結中：次のターン開始時にアンタップできません"
+            >
+              ❄ 凍結
+            </span>
+          )}
           {unit.tapped && <span className="status-tag tapped-tag">タップ</span>}
         </div>
       )}
@@ -110,8 +120,16 @@ export const CardView: React.FC<CardViewProps> = ({
       <div>
         <div className="card-top-row">
           <span
-            className={`cost-orb ${isCostReduced ? 'cost-reduced' : ''}`}
-            title={isCostReduced ? `コスト軽減中: 基本コスト ${card.cost} → ${dispCost}` : `コスト: ${card.cost}`}
+            className={`cost-orb ${
+              isCostReduced ? 'cost-reduced' : isCostIncreased ? 'cost-increased' : ''
+            }`}
+            title={
+              isCostReduced
+                ? `コスト軽減中: 基本コスト ${card.cost} → ${dispCost}`
+                : isCostIncreased
+                ? `コスト増加中: 基本コスト ${card.cost} → ${dispCost}`
+                : `コスト: ${card.cost}`
+            }
           >
             {dispCost}
           </span>

@@ -66,14 +66,41 @@ export function loadProfile(): PlayerProfile {
     if (!raw) return createDefaultProfile();
     const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
     const fallback = createDefaultProfile();
+
+    // Guard saved ownedCards against any removed/unknown card IDs
+    const rawOwned =
+      parsed.ownedCards && typeof parsed.ownedCards === 'object'
+        ? parsed.ownedCards
+        : fallback.ownedCards;
+    const sanitizedOwned: Record<string, number> = {};
+    for (const [id, count] of Object.entries(rawOwned)) {
+      if (CARD_MAP[id] && typeof count === 'number' && count > 0) {
+        sanitizedOwned[id] = count;
+      }
+    }
+
+    // Guard saved decks against any removed/unknown card IDs so BattleBoard/DeckBuilder/CpuLobby never crash
+    const rawDecks = Array.isArray(parsed.decks) && parsed.decks.length > 0 ? parsed.decks : fallback.decks;
+    const sanitizedDecks: SavedDeck[] = rawDecks
+      .filter((d): d is SavedDeck => Boolean(d && typeof d.id === 'string' && Array.isArray(d.cards)))
+      .map((d) => ({
+        id: d.id,
+        name: typeof d.name === 'string' && d.name.trim() ? d.name : 'カスタムデッキ',
+        cards: d.cards.filter((id) => typeof id === 'string' && Boolean(CARD_MAP[id])),
+      }));
+    const finalDecks = sanitizedDecks.length > 0 ? sanitizedDecks : fallback.decks;
+    const activeDeckId = finalDecks.some((d) => d.id === parsed.activeDeckId)
+      ? (parsed.activeDeckId as string)
+      : finalDecks[0].id;
+
     return {
       playerName: parsed.playerName || fallback.playerName,
       coins: typeof parsed.coins === 'number' ? parsed.coins : fallback.coins,
       wins: typeof parsed.wins === 'number' ? parsed.wins : 0,
       losses: typeof parsed.losses === 'number' ? parsed.losses : 0,
-      ownedCards: parsed.ownedCards ?? fallback.ownedCards,
-      decks: parsed.decks && parsed.decks.length > 0 ? parsed.decks : fallback.decks,
-      activeDeckId: parsed.activeDeckId || fallback.activeDeckId,
+      ownedCards: Object.keys(sanitizedOwned).length > 0 ? sanitizedOwned : fallback.ownedCards,
+      decks: finalDecks,
+      activeDeckId,
       unlockAllTestMode: !!parsed.unlockAllTestMode,
     };
   } catch {

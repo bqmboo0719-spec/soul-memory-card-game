@@ -73,13 +73,39 @@ export type EffectDef =
       optional?: boolean;
     }
   | {
+      type: 'cheatPlayFromSoul';
+      maxCost: number;
+      colorFilter?: BaseColor;
+      cardTypeFilter?: CardType;
+      optional?: boolean;
+    }
+  | {
       type: 'destroyUnitWithPowerAtMost';
       maxPower: number;
       target: 'enemy' | 'any';
       optional?: boolean;
     }
+  | {
+      type: 'destroyUnitWithPowerAtMostMaxAlly';
+      target: 'enemy';
+      optional?: boolean;
+    }
+  | {
+      type: 'destroyEnemyBySoulPower';
+      perSoul: number;
+      colorFilter?: BaseColor;
+      optional?: boolean;
+    }
+  | {
+      type: 'sendUnitToDeckBottom';
+      target: 'enemy' | 'any';
+      tappedOnly?: boolean;
+      maxPower?: number;
+      optional?: boolean;
+    }
   | { type: 'untapUnit'; target: 'ally'; all?: boolean; optional?: boolean }
-  | { type: 'tapEnemyUnit'; all?: boolean; optional?: boolean }
+  | { type: 'tapEnemyUnit'; all?: boolean; freeze?: boolean; optional?: boolean }
+  | { type: 'grantKeywordAllAllies'; keyword: Keyword; colorFilter?: BaseColor }
   | {
       type: 'returnFromGraveToHand';
       maxCount: number;
@@ -119,7 +145,9 @@ export type PassiveDef =
   | { type: 'startOfTurnSoulFromDeck'; amount: number }
   | { type: 'startOfTurnMill'; amount: number }
   | { type: 'startOfTurnBuffAll'; amount: number }
-  | { type: 'grantKeywordToAllies'; keyword: Keyword; colorFilter?: BaseColor };
+  | { type: 'grantKeywordToAllies'; keyword: Keyword; colorFilter?: BaseColor }
+  | { type: 'antiCheatSummonToDeckBottom' }
+  | { type: 'taxEnemySpellCost'; amount: number };
 
 export interface CardDef {
   id: string;
@@ -148,9 +176,11 @@ export interface CardInstance {
 
 export interface UnitInstance extends CardInstance {
   tapped: boolean;
+  skipNextUntap: boolean;
   summoningSick: boolean;
   powerMod: number; // permanent buffs/debuffs
   turnPowerMod: number; // until end of turn
+  grantedKeywords: Keyword[];
 }
 
 export interface FieldInstance extends CardInstance {}
@@ -193,12 +223,21 @@ export const DEFAULT_RULES: RulesConfig = {
   maxCopiesPerCard: 4,
 };
 
-export interface QueuedEffect {
-  playerId: PlayerId;
-  sourceCardId: string;
-  sourceUnitInstanceId?: string;
-  effect: EffectDef;
-}
+export type QueuedEffect =
+  | {
+      kind?: 'effect';
+      playerId: PlayerId;
+      sourceCardId: string;
+      sourceUnitInstanceId?: string;
+      effect: EffectDef;
+    }
+  | {
+      kind: 'antiCheatReturn';
+      metaOwnerId: PlayerId;
+      metaSourceCardId: string;
+      targetOwnerId: PlayerId;
+      targetUnitInstanceId: string;
+    };
 
 export type PendingPrompt =
   | {
@@ -390,7 +429,7 @@ export const COLOR_META: Record<
     hex: '#22c55e',
     glow: 'rgba(34, 197, 94, 0.55)',
     bgGrad: 'linear-gradient(145deg, #052e16 0%, #15803d 55%, #031a0d 100%)',
-    role: 'ソウル加速・踏み倒し展開',
+    role: 'ソウル加速・ソウルからの踏み倒し召喚',
   },
   pink: {
     label: 'ピンク',
@@ -399,7 +438,7 @@ export const COLOR_META: Record<
     hex: '#ec4899',
     glow: 'rgba(236, 72, 153, 0.55)',
     bgGrad: 'linear-gradient(145deg, #4a0728 0%, #be185d 55%, #240414 100%)',
-    role: 'バフ・パッシブによる永続強化',
+    role: 'バフ・パッシブ強化・全体速攻の疾風連撃',
   },
   white: {
     label: 'ホワイト',
@@ -408,7 +447,7 @@ export const COLOR_META: Record<
     hex: '#f8fafc',
     glow: 'rgba(241, 245, 249, 0.55)',
     bgGrad: 'linear-gradient(145deg, #334155 0%, #94a3b8 55%, #1e293b 100%)',
-    role: 'ブロッカー・回復による鉄壁防御',
+    role: 'ブロッカー・凍結・踏み倒しメタによる鉄壁防御',
   },
   black: {
     label: 'ブラック',

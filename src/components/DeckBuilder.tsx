@@ -301,7 +301,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 }
               >
                 <option value="all">コスト: すべて</option>
-                {[0, 1, 2, 3, 4, 5, 6].map((c) => (
+                {[0, 1, 2, 3, 4, 5, 6, 10].map((c) => (
                   <option key={c} value={c}>
                     コスト {c}
                   </option>

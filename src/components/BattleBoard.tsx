@@ -897,7 +897,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   title={selectedPlayCheck.reason}
                 >
                   <Flame size={13} /> プレイ (コスト{selectedEffectiveCost}
-                  {selectedEffectiveCost < selectedHandDef.cost
+                  {selectedEffectiveCost !== selectedHandDef.cost
                     ? ` ← ${selectedHandDef.cost}`
                     : ''}
                   )
@@ -1020,6 +1020,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               {(() => {
                 const inspectedEffCost = getEffectivePlayCost(state, viewerId, inspectedCard);
                 const hasDiscount = inspectedEffCost < inspectedCard.cost;
+                const hasTax = inspectedEffCost > inspectedCard.cost;
                 return (
                   <div
                     style={{
@@ -1037,6 +1038,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       {hasDiscount && (
                         <strong style={{ color: '#34d399', marginLeft: 5 }}>
                           (現在 {inspectedEffCost})
+                        </strong>
+                      )}
+                      {hasTax && (
+                        <strong style={{ color: '#fda4af', marginLeft: 5 }}>
+                          (現在 {inspectedEffCost} ↑)
                         </strong>
                       )}
                     </span>
@@ -1549,11 +1555,18 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         </div>
       )}
 
-      {/* 5. SELECT SOUL CARD MODAL */}
+      {/* 5. SELECT SOUL CARD MODAL (Green Soul-Zone Summon or Soul-to-Hand) */}
       {isMyPrompt && prompt?.type === 'selectSoulCard' && (
         <div className="modal-backdrop">
           <div className="modal-card">
-            <h2 style={{ margin: '0 0 10px', fontSize: 18 }}>✨ {prompt.message}</h2>
+            <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>
+              {prompt.effect.type === 'cheatPlayFromSoul' ? '🌿' : '✨'} {prompt.message}
+            </h2>
+            <p style={{ margin: '0 0 10px', fontSize: 12, color: '#94a3b8' }}>
+              {prompt.effect.type === 'cheatPlayFromSoul'
+                ? '選択したカードをソウルゾーンから取り除き、コストを支払わずバトル場に登場させます。'
+                : '選択したカードをソウルゾーンから手札に戻します。'}
+            </p>
             <div
               style={{
                 display: 'flex',
@@ -1566,11 +1579,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               {prompt.candidateInstanceIds.map((cid) => {
                 const c = me.soulZone.find((s) => s.instanceId === cid);
                 if (!c) return null;
+                const def = getCardDef(c.cardId);
                 return (
                   <CardView
                     key={cid}
-                    card={getCardDef(c.cardId)}
+                    card={def}
                     playable
+                    onMouseEnter={() => setHoveredCard(def)}
                     onClick={() =>
                       onAction({
                         type: 'RESPOND_SELECT_SOUL',
@@ -1594,7 +1609,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     })
                   }
                 >
-                  スキップ
+                  選ばずにスキップ
                 </button>
               </div>
             )}

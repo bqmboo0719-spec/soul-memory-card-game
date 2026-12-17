@@ -11,16 +11,19 @@ import {
   applyAction,
   canPlayCard,
   canPlayCardViaOverflow,
+  canUnitAttack,
   createInitialGameState,
   getEffectivePlayCost,
   getEffectiveSoulReq,
   getSoulCounts,
   getTotalSoulCount,
   getUnitEffectivePower,
+  getUnitKeywords,
   validateDeck,
 } from '../shared/engine';
 import { BASE_COLORS, GameState } from '../shared/types';
 import { soundEngine } from '../src/audio/sound';
+import { loadProfile } from '../src/store/collection';
 
 function makeDeckOf(cardId: string, count = 40): string[] {
   return Array.from({ length: count }, () => cardId);
@@ -71,9 +74,14 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       'millSelf',
       'reviveFromGrave',
       'cheatPlayFromHand',
+      'cheatPlayFromSoul',
       'destroyUnitWithPowerAtMost',
+      'destroyUnitWithPowerAtMostMaxAlly',
+      'destroyEnemyBySoulPower',
+      'sendUnitToDeckBottom',
       'untapUnit',
       'tapEnemyUnit',
+      'grantKeywordAllAllies',
       'returnFromGraveToHand',
       'bounceUnit',
       'buffSelfByGraveyard',
@@ -98,6 +106,8 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       'startOfTurnMill',
       'startOfTurnBuffAll',
       'grantKeywordToAllies',
+      'antiCheatSummonToDeckBottom',
+      'taxEnemySpellCost',
     ]);
 
     for (const card of ALL_CARDS) {
@@ -188,6 +198,30 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       costReduction: { type: 'perTotalSoul', amount: 1 },
     });
 
+    // New White Trump Card (Cost 5 / White 4 / Power 12 / tap + freeze all opponent units)
+    expect(CARD_MAP['white_u12']).toMatchObject({
+      color: 'white',
+      cardClass: 'プリースト',
+      type: 'unit',
+      cost: 5,
+      power: 12,
+      soulReq: { white: 4 },
+      effects: [{ type: 'tapEnemyUnit', all: true, freeze: true }],
+      rarity: 'UR',
+    });
+
+    // New Pink Trump Card (Cost 1 / Pink 5 / Power 1 / grant 速攻 to all friendly units)
+    expect(CARD_MAP['pink_u12']).toMatchObject({
+      color: 'pink',
+      cardClass: 'ダンサー',
+      type: 'unit',
+      cost: 1,
+      power: 1,
+      soulReq: { pink: 5 },
+      effects: [{ type: 'grantKeywordAllAllies', keyword: '速攻' }],
+      rarity: 'UR',
+    });
+
     // Signature Spells
     expect(CARD_MAP['black_s05']).toMatchObject({
       name: 'インフェルノサイン',
@@ -201,6 +235,51 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       type: 'spell',
       soulReq: { red: 1, blue: 1, green: 1, pink: 1, white: 1, black: 1 },
     });
+  });
+
+  it('ensures all 6 classes have light draw (Cost 1-2) and White/Pink/Green each have 2-3 removal cards', () => {
+    for (const color of BASE_COLORS) {
+      const lightDraws = ALL_CARDS.filter(
+        (c) =>
+          c.color === color &&
+          c.cost >= 1 &&
+          c.cost <= 2 &&
+          c.effects.some((e) => e.type === 'draw')
+      );
+      expect(
+        lightDraws.length,
+        `Expected at least 1 light draw card (Cost 1-2) for ${color}`
+      ).toBeGreaterThanOrEqual(1);
+    }
+
+    const removalTypes = new Set([
+      'destroyUnitWithPowerAtMost',
+      'destroyUnitWithPowerAtMostMaxAlly',
+      'destroyEnemyBySoulPower',
+      'sendUnitToDeckBottom',
+      'bounceUnit',
+      'debuffUnit',
+    ]);
+    for (const color of ['white', 'pink', 'green'] as const) {
+      const removals = ALL_CARDS.filter(
+        (c) => c.color === color && c.effects.some((e) => removalTypes.has(e.type))
+      );
+      expect(removals.length, `Expected 2-3 removal cards for ${color}`).toBeGreaterThanOrEqual(2);
+      expect(removals.length, `Expected 2-3 removal cards for ${color}`).toBeLessThanOrEqual(3);
+    }
+
+    // White has at least 2 distinct opponent meta cards (including anti-cheat summon meta)
+    const whiteMetaCards = ALL_CARDS.filter(
+      (c) =>
+        c.color === 'white' &&
+        c.passives.some(
+          (p) => p.type === 'antiCheatSummonToDeckBottom' || p.type === 'taxEnemySpellCost'
+        )
+    );
+    expect(whiteMetaCards.length).toBeGreaterThanOrEqual(2);
+    expect(
+      whiteMetaCards.some((c) => c.passives.some((p) => p.type === 'antiCheatSummonToDeckBottom'))
+    ).toBe(true);
   });
 
   it('validates all prebuilt decks and all 7 CPU opponent decks as legal 40-card decks', () => {
@@ -666,36 +745,41 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].graveyard.some((c) => c.instanceId === p0UnitId)).toBe(true);
   });
 
-  it('resolves Pink Cost 2 passive (+1 on summon) and Green Cost 2 cheat-play (bypassing Soul 1)', () => {
+  it('resolves Pink Cost 2 passive (+1 on summon) and Green Cost 2 Soul-zone cheat summon', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
-      player0Deck: ['pink_u02', 'green_u02', 'green_u01', ...makeDeckOf('green_u03', 37)],
+      player0Deck: ['pink_u02', 'green_u02', ...makeDeckOf('green_u03', 38)],
       player1Deck: makeDeckOf('red_u01'),
       firstPlayer: 0,
       skipShuffle: true,
     });
     state = finishBothMulligans(state);
+    // Put Pink Soul + Green Cost 1 Unit (green_u01) into Soul Zone!
     addSoulCards(state, 0, ['pink_u01', 'green_u01']);
     state.memory = 5;
+
+    const soulGreen1Id = state.players[0].soulZone[1].instanceId;
 
     // Play pink_u02 (Cost 2, Power 1, passive: +1 to summoned units)
     const pinkId = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: pinkId }).state;
 
-    // Play green_u02 (Cost 2, Power 3 -> becomes Power 4 from Pink passive! ETB: cheat-play Cost 1 green)
+    // Play green_u02 (Cost 2, Power 3 -> becomes Power 4 from Pink passive! ETB: cheat-summon Cost 1 green unit from Soul Zone)
     const green2Id = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: green2Id }).state;
-    expect(state.pendingPrompt?.type).toBe('selectHandCard');
+    expect(state.pendingPrompt?.type).toBe('selectSoulCard');
 
-    const green1Id = state.players[0].hand[0].instanceId; // green_u01 (Cost 1, Power 1 -> becomes Power 2!)
+    // Choose green_u01 directly from Soul Zone!
     state = applyAction(state, {
-      type: 'RESPOND_SELECT_HAND',
+      type: 'RESPOND_SELECT_SOUL',
       playerId: 0,
-      instanceId: green1Id,
+      instanceId: soulGreen1Id,
     }).state;
 
-    // green_u01 triggers optional soulChargeFromHand -> skip it
+    // green_u01 was removed from Soul Zone and summoned to Battlefield, triggering its optional soulChargeFromHand!
+    expect(state.players[0].soulZone.some((c) => c.instanceId === soulGreen1Id)).toBe(false);
+    expect(state.players[0].soulZone.length).toBe(1);
     expect(state.pendingPrompt?.type).toBe('selectHandCard');
     state = applyAction(state, {
       type: 'RESPOND_SELECT_HAND',
@@ -706,8 +790,423 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].battlefield.length).toBe(3);
     const g2Unit = state.players[0].battlefield[1];
     const g1Unit = state.players[0].battlefield[2];
+    expect(g1Unit.cardId).toBe('green_u01');
     expect(getUnitEffectivePower(state, 0, g2Unit)).toBe(4);
     expect(getUnitEffectivePower(state, 0, g1Unit)).toBe(2);
+  });
+
+  it('enforces start-of-turn untap and White UR Trump (Cost 5 / White 4 / Power 12) tapping & freezing all opponent units', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['white_u12', ...makeDeckOf('white_u01', 39)],
+      player1Deck: ['red_u01', 'red_u02', ...makeDeckOf('red_u01', 38)],
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['white_u01', 'white_u01', 'white_u01', 'white_u01']);
+    addSoulCards(state, 1, ['red_u01', 'red_u01']);
+
+    // P0 passes -> P1 starts at memory 2 and plays red_u01 (Cost 1) and red_u02 (Cost 2)
+    state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 1,
+      handInstanceId: state.players[1].hand[0].instanceId,
+    }).state;
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 1,
+      handInstanceId: state.players[1].hand[0].instanceId,
+    }).state;
+    // P1 auto-ends turn at memory -1 -> P0 starts at memory 1 with 2 untapped enemy units on P1's board
+    expect(state.activePlayer).toBe(0);
+    expect(state.players[1].battlefield.length).toBe(2);
+    expect(state.players[1].battlefield.every((u) => !u.tapped && !u.skipNextUntap)).toBe(true);
+
+    // P0 plays White UR Trump white_u12 (Cost 5 / White 4 / Power 12) at memory 1 -> drops to -4 -> auto-ends turn after ETB!
+    const trumpId = state.players[0].hand[0].instanceId;
+    const playRes = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: trumpId,
+    });
+    expect(playRes.error).toBeUndefined();
+    state = playRes.state;
+
+    // Now it's P1's turn start! Because White UR Trump tapped & froze both units:
+    // Both P1 units MUST STILL BE TAPPED on P1's turn, and their skipNextUntap flag MUST now be cleared!
+    expect(state.activePlayer).toBe(1);
+    expect(state.players[0].battlefield[0].cardId).toBe('white_u12');
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(12);
+    expect(state.players[1].battlefield.every((u) => u.tapped)).toBe(true);
+    expect(state.players[1].battlefield.every((u) => !u.skipNextUntap)).toBe(true);
+    // Tapped units CANNOT attack!
+    expect(canUnitAttack(state, 1, state.players[1].battlefield[0])).toBe(false);
+
+    // P1 passes -> P0's turn -> P0 passes -> P1's NEXT turn start: both units MUST untap normally!
+    state = applyAction(state, { type: 'END_TURN', playerId: 1 }).state;
+    expect(state.activePlayer).toBe(0);
+    state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
+    expect(state.activePlayer).toBe(1);
+    expect(state.players[1].battlefield.every((u) => !u.tapped)).toBe(true);
+    expect(canUnitAttack(state, 1, state.players[1].battlefield[0])).toBe(true);
+  });
+
+  it('resolves Pink UR Trump (Cost 1 / Pink 5 / Power 1) granting 速攻 to all friendly units so summoning-sick units attack immediately', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['red_u01', 'pink_u12', ...makeDeckOf('pink_u01', 38)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['red_u01', 'pink_u01', 'pink_u01', 'pink_u01', 'pink_u01', 'pink_u01']);
+    state.memory = 5;
+
+    // Summon red_u01 (no haste) -> summoningSick = true -> CANNOT attack this turn!
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: state.players[0].hand[0].instanceId,
+    }).state;
+    const redUnit = state.players[0].battlefield[0];
+    expect(redUnit.summoningSick).toBe(true);
+    expect(canUnitAttack(state, 0, redUnit)).toBe(false);
+
+    // Summon Pink UR Trump pink_u12 (Cost 1 / Pink 5 / Power 1) -> grants 速攻 to ALL friendly units!
+    const pinkTrumpHandId = state.players[0].hand[0].instanceId;
+    const res = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: pinkTrumpHandId,
+    });
+    expect(res.error).toBeUndefined();
+    state = res.state;
+
+    const updatedRedUnit = state.players[0].battlefield[0];
+    const pinkTrumpUnit = state.players[0].battlefield[1];
+    expect(getUnitKeywords(state, 0, updatedRedUnit)).toContain('速攻');
+    expect(getUnitKeywords(state, 0, pinkTrumpUnit)).toContain('速攻');
+    expect(canUnitAttack(state, 0, updatedRedUnit)).toBe(true);
+    expect(canUnitAttack(state, 0, pinkTrumpUnit)).toBe(true);
+
+    // Both summoning-sick units can attack opponent player immediately on the turn they entered!
+    state = applyAction(state, {
+      type: 'ATTACK',
+      playerId: 0,
+      attackerInstanceId: updatedRedUnit.instanceId,
+      target: { kind: 'player' },
+    }).state;
+    state = applyAction(state, {
+      type: 'ATTACK',
+      playerId: 0,
+      attackerInstanceId: pinkTrumpUnit.instanceId,
+      target: { kind: 'player' },
+    }).state;
+    expect(state.players[1].life).toBe(30 - 5 - 1);
+  });
+
+  it('enforces White Anti-Cheat Meta exact resolution order: Hades -> revives Necrolord -> Necrolord ETB resolves FIRST -> Necrolord & revived unit sent to deck bottom', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['black_u12', ...makeDeckOf('black_u04', 39)],
+      player1Deck: ['white_u05', ...makeDeckOf('white_u01', 39)],
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['black_u01', 'black_u01', 'black_u01', 'black_u01']);
+    addSoulCards(state, 1, ['white_u01', 'white_u01']);
+
+    // Put White anti-cheat meta unit (white_u05, base Power 5 + 1 buff = Power 6 so it survives Hades -4 & Necrolord -1 aura!)
+    state.players[1].battlefield.push({
+      instanceId: 'p1_meta_unit',
+      cardId: 'white_u05',
+      owner: 1,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 1,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+
+    // Put Necrolord (black_u11, Cost 4) and Skeleton (black_u01, Cost 1, ETB mill 2) into P0's Graveyard
+    const necroInst = { instanceId: 'grave_necro', cardId: 'black_u11', owner: 0 as const };
+    const skelInst = { instanceId: 'grave_skel', cardId: 'black_u01', owner: 0 as const };
+    state.players[0].graveyard.push(necroInst, skelInst);
+
+    const deckBefore = state.players[0].deck.length;
+    state.memory = 5;
+
+    // 1. P0 plays 冥界皇帝ハデス (normal paid cast!) -> Hades stays on board, debuffs enemy -4 (white_u05 survives at P1), prompts revive <= 4
+    const hadesHandId = state.players[0].hand[0].instanceId;
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: hadesHandId,
+    }).state;
+    expect(state.players[0].battlefield.some((u) => u.cardId === 'black_u12')).toBe(true);
+    expect(state.pendingPrompt?.type).toBe('selectGraveCard');
+
+    // 2. P0 chooses Necrolord (black_u11) to revive (cheated!)
+    // CRITICAL: Necrolord's own ETB (revive <= 3) MUST activate FIRST before White meta sends Necrolord to deck bottom!
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_GRAVE',
+      playerId: 0,
+      instanceIds: ['grave_necro'],
+    }).state;
+    expect(state.pendingPrompt?.type).toBe('selectGraveCard');
+    if (state.pendingPrompt?.type === 'selectGraveCard') {
+      expect(state.pendingPrompt.sourceCardId).toBe('black_u11');
+      expect(state.pendingPrompt.candidateInstanceIds).toContain('grave_skel');
+    }
+    // Necrolord is STILL on the battlefield while its ETB prompt is active!
+    expect(state.players[0].battlefield.some((u) => u.instanceId === 'grave_necro')).toBe(true);
+
+    // 3. P0 chooses Skeleton (black_u01, ETB mill 2) to revive (also cheated!)
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_GRAVE',
+      playerId: 0,
+      instanceIds: ['grave_skel'],
+    }).state;
+
+    // Now ALL effects & meta triggers have resolved!
+    expect(state.pendingPrompt).toBeNull();
+    // Hades (normal paid cast) MUST REMAIN on the battlefield!
+    expect(state.players[0].battlefield.length).toBe(1);
+    expect(state.players[0].battlefield[0].cardId).toBe('black_u12');
+    // Skeleton's ETB (mill 2) MUST have resolved! (2 cards milled into P0's graveyard)
+    expect(state.players[0].graveyard.length).toBe(2);
+    // BOTH Necrolord AND Skeleton MUST be at the BOTTOM of P0's deck (and NOT in graveyard or battlefield)!
+    const p0Deck = state.players[0].deck;
+    expect(p0Deck.length).toBe(deckBefore - 2 + 2); // -2 milled, +2 returned to deck bottom
+    expect(p0Deck[p0Deck.length - 2].instanceId).toBe('grave_necro');
+    expect(p0Deck[p0Deck.length - 1].instanceId).toBe('grave_skel');
+    // Verify log order: Necrolord revived -> Skeleton revived -> Necrolord deck bottom -> Skeleton mill 2 -> Skeleton deck bottom
+    const logTexts = state.logs.map((l) => l.text);
+    const idxNecroRevive = logTexts.findIndex((t) => t.includes('冥王の側近ネクロロード') && t.includes('蘇生'));
+    const idxSkelRevive = logTexts.findIndex((t) => t.includes('墓守のスケルトン') && t.includes('蘇生'));
+    const idxNecroMeta = logTexts.findIndex((t) => t.includes('冥王の側近ネクロロード') && t.includes('山札の下'));
+    const idxSkelMill = logTexts.findIndex((t) => t.includes('2枚を墓地に落とした'));
+    const idxSkelMeta = logTexts.findIndex((t) => t.includes('墓守のスケルトン') && t.includes('山札の下'));
+    expect(idxNecroRevive).toBeGreaterThan(-1);
+    expect(idxSkelRevive).toBeGreaterThan(idxNecroRevive);
+    expect(idxNecroMeta).toBeGreaterThan(idxSkelRevive);
+    expect(idxSkelMill).toBeGreaterThan(idxNecroMeta);
+    expect(idxSkelMeta).toBeGreaterThan(idxSkelMill);
+  });
+
+  it('applies White Anti-Cheat Meta to OF and Green Soul-summons, while NOT affecting normal paid casts (including Soul-discounted Yggdra)', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: [
+        'green_u12', // Yggdra (normal discounted cast -> NOT cheated!)
+        'blue_u12', // OF unit (OF cast -> CHEATED!)
+        'green_u02', // Normal cast -> summons green_u03 from Soul Zone (CHEATED!)
+        'blue_s01',
+        'blue_s01',
+        ...makeDeckOf('blue_s01', 35),
+      ],
+      player1Deck: makeDeckOf('white_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    // Give P0 10 Green Soul (so Yggdra costs 0 via normal cast!) + a green_u03 in Soul Zone + 2 Blue Soul
+    addSoulCards(state, 0, [
+      'green_u03',
+      'green_u01',
+      'green_u01',
+      'green_u01',
+      'green_u01',
+      'green_u01',
+      'green_u01',
+      'green_u01',
+      'green_u01',
+      'green_u01',
+      'blue_u01',
+      'blue_u01',
+    ]);
+    // Place White anti-cheat meta FIELD (white_f03) on P1's fieldZone
+    state.players[1].fieldZone.push({
+      instanceId: 'p1_meta_field',
+      cardId: 'white_f03',
+      owner: 1,
+    });
+    state.memory = 5;
+
+    // 1. Play Yggdra via normal PLAY_CARD (cost reduced from 10 to 0 by Soul!) -> MUST STAY on battlefield!
+    const yggdraHandId = state.players[0].hand[0].instanceId;
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: yggdraHandId,
+    }).state;
+    expect(state.players[0].battlefield.some((u) => u.cardId === 'green_u12')).toBe(true);
+
+    // 2. Play green_u02 normally (stays on board!) and cheat-summon green_u03 from Soul Zone!
+    // green_u03's ETB (soulChargeFromDeck 1) resolves FIRST -> THEN green_u03 goes to bottom of deck!
+    const green02HandId = state.players[0].hand.find((c) => c.cardId === 'green_u02')!.instanceId;
+    const soulTargetId = state.players[0].soulZone[0].instanceId; // green_u03
+    const soulCountBefore = state.players[0].soulZone.length;
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: green02HandId,
+    }).state;
+    expect(state.pendingPrompt?.type).toBe('selectSoulCard');
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_SOUL',
+      playerId: 0,
+      instanceId: soulTargetId,
+    }).state;
+    // green_u02 (normal cast) stays; green_u03 (Soul cheat-summon) resolved its soulChargeFromDeck 1 AND went to deck bottom!
+    expect(state.players[0].battlefield.some((u) => u.cardId === 'green_u02')).toBe(true);
+    expect(state.players[0].battlefield.some((u) => u.instanceId === soulTargetId)).toBe(false);
+    expect(state.players[0].soulZone.length).toBe(soulCountBefore); // -1 summoned, +1 from green_u03 ETB!
+    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).toBe(soulTargetId);
+
+    // 3. Play blue_u12 via OF (5+ cards played this turn) -> CHEATED -> sent to deck bottom!
+    state.cardsPlayedThisTurn = 5;
+    const ofHandId = state.players[0].hand.find((c) => c.cardId === 'blue_u12')!.instanceId;
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: ofHandId,
+      useOverflow: true,
+    }).state;
+    expect(state.players[0].battlefield.some((u) => u.cardId === 'blue_u12')).toBe(false);
+    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).toBe(ofHandId);
+  });
+
+  it('enforces White spell-tax meta (静寂の修道女) increasing opponent spell cost by +1', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['blue_s01', 'red_u01', ...makeDeckOf('blue_s01', 38)],
+      player1Deck: makeDeckOf('white_u07'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['blue_u01', 'blue_u01', 'red_u01']);
+
+    // Without white_u07: blue_s01 costs 0
+    expect(getEffectivePlayCost(state, 0, CARD_MAP['blue_s01'])).toBe(0);
+
+    // Place white_u07 (taxEnemySpellCost +1) on P1's battlefield
+    state.players[1].battlefield.push({
+      instanceId: 'p1_tax',
+      cardId: 'white_u07',
+      owner: 1,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 0,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+
+    // Opponent's spell now costs 1 (0 + 1), while unit cost is unaffected!
+    expect(getEffectivePlayCost(state, 0, CARD_MAP['blue_s01'])).toBe(1);
+    expect(getEffectivePlayCost(state, 0, CARD_MAP['red_u01'])).toBe(1);
+  });
+
+  it('resolves new White/Pink/Green removal effects (deck-bottom, max-ally KO, soul-power KO) and guards legacy saved profiles', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['white_s03', 'pink_u09', 'green_s03', ...makeDeckOf('red_u01', 37)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['white_u01', 'white_u01', 'pink_u01', 'pink_u01', 'green_u01', 'green_u01']);
+    state.memory = 5;
+
+    // Give P1 3 units: 1 tapped Power 7, 1 untapped Power 6, 1 untapped Power 10 (total soul = 6 -> soul*2 = 12)
+    state.players[1].battlefield.push(
+      {
+        instanceId: 'e_tapped',
+        cardId: 'red_u02', // Power 7
+        owner: 1,
+        tapped: true,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      },
+      {
+        instanceId: 'e_p6',
+        cardId: 'white_u04', // Power 6
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      },
+      {
+        instanceId: 'e_p10',
+        cardId: 'red_u03', // Power 10
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      }
+    );
+
+    // 1. White removal white_s03: sends tapped enemy unit to bottom of owner's deck!
+    const whiteS03 = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: whiteS03 }).state;
+    expect(state.pendingPrompt?.type).toBe('selectUnit');
+    if (state.pendingPrompt?.type === 'selectUnit') {
+      expect(state.pendingPrompt.candidateUnitIds).toEqual(['e_tapped']);
+    }
+    state = applyAction(state, { type: 'RESPOND_SELECT_UNIT', playerId: 0, unitId: 'e_tapped' }).state;
+    expect(state.players[1].battlefield.some((u) => u.instanceId === 'e_tapped')).toBe(false);
+    expect(state.players[1].deck[state.players[1].deck.length - 1].instanceId).toBe('e_tapped');
+
+    // 2. Pink removal pink_u09 (Power 6): destroys enemy unit with power <= max ally power (6 -> hits e_p6, not e_p10)
+    state.memory = 5;
+    const pinkU09 = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: pinkU09 }).state;
+    expect(state.pendingPrompt?.type).toBe('selectUnit');
+    if (state.pendingPrompt?.type === 'selectUnit') {
+      expect(state.pendingPrompt.candidateUnitIds).toEqual(['e_p6']);
+    }
+    state = applyAction(state, { type: 'RESPOND_SELECT_UNIT', playerId: 0, unitId: 'e_p6' }).state;
+    expect(state.players[1].battlefield.some((u) => u.instanceId === 'e_p6')).toBe(false);
+    expect(state.players[1].graveyard.some((c) => c.instanceId === 'e_p6')).toBe(true);
+
+    // 3. Green removal green_s03: destroys enemy unit with power <= totalSoul * 2 (6 * 2 = 12 -> hits e_p10!)
+    state.memory = 5;
+    const greenS03 = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: greenS03 }).state;
+    expect(state.pendingPrompt?.type).toBe('selectUnit');
+    if (state.pendingPrompt?.type === 'selectUnit') {
+      expect(state.pendingPrompt.candidateUnitIds).toEqual(['e_p10']);
+    }
+    state = applyAction(state, { type: 'RESPOND_SELECT_UNIT', playerId: 0, unitId: 'e_p10' }).state;
+    expect(state.players[1].battlefield.length).toBe(0);
+
+    // 4. Save compatibility: loadProfile safely handles Node (no localStorage) without crashing
+    const profile = loadProfile();
+    expect(profile.decks.length).toBeGreaterThan(0);
+    expect(validateDeck(profile.decks[0].cards).valid).toBe(true);
   });
 
   it('resolves インフェルノサイン (mass revive up to 7-unit Battle Zone limit)', () => {
@@ -871,10 +1370,11 @@ describe('Core Rules Engine', () => {
     }).not.toThrow();
   });
 
-  it('completes full simulated CPU vs CPU games cleanly under the new minimum-1-Soul & OF rules', () => {
+  it('completes full simulated CPU vs CPU games cleanly under all new mechanics & curated decks', () => {
     const matchups: Array<[number, number]> = [
       [0, 1], // Red vs Blue (with OF unit!)
-      [2, 5], // Green vs Black
+      [2, 3], // Green (Soul-summon) vs Pink (Haste trump)
+      [4, 5], // White (Freeze trump + Anti-cheat meta) vs Black (Hades/Necrolord/Inferno)
     ];
 
     for (const [idxA, idxB] of matchups) {
