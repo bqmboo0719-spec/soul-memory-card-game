@@ -1,0 +1,96 @@
+import React from 'react';
+import { CardDef, PlayerId } from '../../shared/types';
+
+interface MemoryGaugeProps {
+  /** state.memory (from activePlayer's perspective, -5..+5) */
+  activeMemory: number;
+  activePlayer: PlayerId;
+  viewerId: PlayerId;
+  previewCard?: CardDef | null;
+}
+
+const SLOTS = [5, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5];
+
+export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
+  activeMemory,
+  activePlayer,
+  viewerId,
+  previewCard,
+}) => {
+  const isMyTurn = activePlayer === viewerId;
+  const viewerMemory = isMyTurn ? activeMemory : -activeMemory;
+
+  // Calculate preview landing spot if viewer hovers/selects a card on their turn
+  let previewLanding: number | null = null;
+  let previewWillEndTurn = false;
+  let previewUnplayable = false;
+
+  if (isMyTurn && previewCard && activeMemory >= 0) {
+    const rawAfterCost = activeMemory - previewCard.cost;
+    if (rawAfterCost < -5) {
+      previewUnplayable = true;
+    } else {
+      const memGain = previewCard.effects.reduce(
+        (sum, e) => sum + (e.type === 'memoryGain' ? e.amount : 0),
+        0
+      );
+      const afterEffect = Math.min(5, rawAfterCost + memGain);
+      previewLanding = afterEffect;
+      previewWillEndTurn = afterEffect < 0;
+    }
+  }
+
+  return (
+    <div className="memory-gauge-wrap">
+      <div className="memory-header">
+        <span style={{ color: '#7dd3fc' }}>◀ 自分側メモリー (5〜1)</span>
+        <span style={{ color: '#e2e8f0' }}>
+          共有メモリーゲージ
+          {previewCard && isMyTurn && (
+            <span
+              style={{
+                marginLeft: 10,
+                fontSize: 11,
+                color: previewUnplayable
+                  ? '#fb7185'
+                  : previewWillEndTurn
+                  ? '#fda4af'
+                  : '#fde047',
+              }}
+            >
+              {previewUnplayable
+                ? `✕ コスト${previewCard.cost}：相手5超過のためプレイ不可`
+                : previewWillEndTurn
+                ? `→ 相手側 ${Math.abs(previewLanding!)}（効果後にターン自動終了）`
+                : `→ 自分側 ${previewLanding}（ターン継続！）`}
+            </span>
+          )}
+        </span>
+        <span style={{ color: '#fda4af' }}>相手側メモリー (1〜5) ▶</span>
+      </div>
+
+      <div className="memory-track">
+        {SLOTS.map((val) => {
+          const isCurrent = val === viewerMemory;
+          const isPreview = previewLanding !== null && val === previewLanding && !isCurrent;
+          const sideClass =
+            val > 0 ? 'my-side' : val < 0 ? 'opp-side' : 'center-zero';
+          const classes = [
+            'memory-cell font-display',
+            sideClass,
+            isCurrent ? 'current-marker' : '',
+            isPreview ? (previewWillEndTurn ? 'preview-endturn' : 'preview-marker') : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+
+          return (
+            <div key={val} className={classes}>
+              {Math.abs(val)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

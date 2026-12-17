@@ -1,0 +1,474 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Bot,
+  Coins,
+  Globe,
+  Home,
+  Layers,
+  Music,
+  PackageOpen,
+  Sparkles,
+  Swords,
+  Trophy,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { chooseCpuAction } from '../shared/ai';
+import { ALL_CARDS, CARD_MAP, CpuOpponent } from '../shared/cards';
+import { applyAction, createInitialGameState } from '../shared/engine';
+import { BASE_COLORS, COLOR_META, GameAction, GameState } from '../shared/types';
+import { AudioSettings, soundEngine } from './audio/sound';
+import { BattleBoard } from './components/BattleBoard';
+import { CardView } from './components/CardView';
+import { CpuLobby } from './components/CpuLobby';
+import { DeckBuilder } from './components/DeckBuilder';
+import { PvPLobby } from './components/PvPLobby';
+import { ShopView } from './components/ShopView';
+import {
+  getCollectionStats,
+  loadProfile,
+  PlayerProfile,
+  saveProfile,
+} from './store/collection';
+
+type NavPage = 'home' | 'cpu' | 'pvp' | 'deck' | 'shop' | 'rules';
+
+export const App: React.FC = () => {
+  const [page, setPage] = useState<NavPage>('home');
+  const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
+    soundEngine.getSettings()
+  );
+
+  useEffect(() => {
+    return soundEngine.subscribe(setAudioSettings);
+  }, []);
+
+  // CPU Battle state
+  const [cpuMatch, setCpuMatch] = useState<{
+    opponent: CpuOpponent;
+    playerDeck: string[];
+    state: GameState;
+    rewardClaimed: boolean;
+  } | null>(null);
+  const [cpuError, setCpuError] = useState<string | null>(null);
+  const cpuTimerRef = useRef<number | null>(null);
+
+  const updateProfile = (next: PlayerProfile) => {
+    setProfile(next);
+    saveProfile(next);
+  };
+
+  // Start CPU Battle
+  const startCpuBattle = (opponent: CpuOpponent, playerDeck: string[]) => {
+    const initial = createInitialGameState({
+      player0Name: profile.playerName || 'プレイヤー',
+      player1Name: opponent.name,
+      player0Deck: playerDeck,
+      player1Deck: opponent.deck,
+    });
+    setCpuMatch({
+      opponent,
+      playerDeck,
+      state: initial,
+      rewardClaimed: false,
+    });
+    setCpuError(null);
+  };
+
+  // Handle human action in CPU match
+  const handleCpuHumanAction = (action: GameAction) => {
+    setCpuMatch((prev) => {
+      if (!prev) return prev;
+      const res = applyAction(prev.state, action);
+      if (res.error) {
+        setCpuError(res.error);
+        return prev;
+      }
+      setCpuError(null);
+      return { ...prev, state: res.state };
+    });
+  };
+
+  // Drive CPU AI actions automatically with natural visual pacing
+  useEffect(() => {
+    if (!cpuMatch) return;
+    const { state, opponent, rewardClaimed } = cpuMatch;
+
+    // Claim reward once on gameover
+    if (state.phase === 'gameover' && !rewardClaimed) {
+      const won = state.winner === 0;
+      setCpuMatch((prev) => (prev ? { ...prev, rewardClaimed: true } : prev));
+      updateProfile({
+        ...profile,
+        coins: profile.coins + (won ? opponent.rewardCoins : 0),
+        wins: profile.wins + (won ? 1 : 0),
+        losses: profile.losses + (won ? 0 : 1),
+      });
+      return;
+    }
+
+    if (state.phase === 'gameover') return;
+
+    const cpuNeedsAct =
+      (state.phase === 'mulligan' && !state.players[1].mulliganDone) ||
+      (state.pendingPrompt !== null && state.pendingPrompt.playerId === 1) ||
+      (state.phase === 'main' && state.pendingPrompt === null && state.activePlayer === 1);
+
+    if (!cpuNeedsAct) return;
+
+    const delay = state.phase === 'mulligan' ? 200 : 520;
+    cpuTimerRef.current = window.setTimeout(() => {
+      setCpuMatch((prev) => {
+        if (!prev) return prev;
+        const aiAction = chooseCpuAction(prev.state, 1);
+        if (!aiAction) return prev;
+        const res = applyAction(prev.state, aiAction);
+        if (res.error) {
+          // Fallback to END_TURN if AI somehow proposed invalid action
+          if (prev.state.activePlayer === 1 && prev.state.pendingPrompt === null) {
+            const fallback = applyAction(prev.state, { type: 'END_TURN', playerId: 1 });
+            return { ...prev, state: fallback.state };
+          }
+          return prev;
+        }
+        return { ...prev, state: res.state };
+      });
+    }, delay);
+
+    return () => {
+      if (cpuTimerRef.current !== null) {
+        window.clearTimeout(cpuTimerRef.current);
+        cpuTimerRef.current = null;
+      }
+    };
+  }, [cpuMatch]);
+
+  const stats = getCollectionStats(profile);
+
+  return (
+    <div className="app-shell">
+      {/* TOP NAVIGATION */}
+      <header className="top-nav">
+        <div
+          className="brand-logo font-display"
+          onClick={() => {
+            setCpuMatch(null);
+            setPage('home');
+          }}
+        >
+          <Sparkles size={20} color="#38bdf8" />
+          SOUL MEMORY TCG
+        </div>
+
+        <nav className="nav-tabs">
+          <button
+            className={`nav-tab ${page === 'home' && !cpuMatch ? 'active' : ''}`}
+            onClick={() => {
+              setCpuMatch(null);
+              setPage('home');
+            }}
+          >
+            <Home size={15} /> ホーム
+          </button>
+          <button
+            className={`nav-tab ${page === 'cpu' || cpuMatch ? 'active' : ''}`}
+            onClick={() => {
+              setCpuMatch(null);
+              setPage('cpu');
+            }}
+          >
+            <Bot size={15} /> CPUバトル
+          </button>
+          <button
+            className={`nav-tab ${page === 'pvp' && !cpuMatch ? 'active' : ''}`}
+            onClick={() => {
+              setCpuMatch(null);
+              setPage('pvp');
+            }}
+          >
+            <Globe size={15} /> オンラインPvP
+          </button>
+          <button
+            className={`nav-tab ${page === 'deck' && !cpuMatch ? 'active' : ''}`}
+            onClick={() => {
+              setCpuMatch(null);
+              setPage('deck');
+            }}
+          >
+            <Layers size={15} /> デッキ構築
+          </button>
+          <button
+            className={`nav-tab ${page === 'shop' && !cpuMatch ? 'active' : ''}`}
+            onClick={() => {
+              setCpuMatch(null);
+              setPage('shop');
+            }}
+          >
+            <PackageOpen size={15} /> パックショップ
+          </button>
+          <button
+            className={`nav-tab ${page === 'rules' && !cpuMatch ? 'active' : ''}`}
+            onClick={() => {
+              setCpuMatch(null);
+              setPage('rules');
+            }}
+          >
+            <BookOpen size={15} /> ルール
+          </button>
+        </nav>
+
+        <div className="nav-status">
+          <button
+            className={`audio-toggle-btn ${audioSettings.bgmMuted ? 'muted' : 'active'}`}
+            onClick={() => soundEngine.toggleBgmMute()}
+            title={audioSettings.bgmMuted ? 'バトルBGMをONにする' : 'バトルBGMをミュートする'}
+          >
+            <Music size={13} />
+            BGM {audioSettings.bgmMuted ? 'OFF' : 'ON'}
+          </button>
+          <button
+            className={`audio-toggle-btn ${audioSettings.seMuted ? 'muted' : 'active'}`}
+            onClick={() => soundEngine.toggleSeMute()}
+            title={audioSettings.seMuted ? '効果音(SE)をONにする' : '効果音(SE)をミュートする'}
+          >
+            {audioSettings.seMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            SE {audioSettings.seMuted ? 'OFF' : 'ON'}
+          </button>
+          <span style={{ color: '#94a3b8', fontWeight: 700 }}>
+            <Trophy size={14} style={{ verticalAlign: 'middle', marginRight: 4, color: '#fbbf24' }} />
+            {profile.wins}勝 {profile.losses}敗
+          </span>
+          <span style={{ color: '#94a3b8', fontWeight: 700 }}>
+            図鑑 {stats.uniqueOwned}/{stats.totalCards}
+          </span>
+          <span className="coin-pill">
+            <Coins size={15} /> {profile.coins}
+          </span>
+        </div>
+      </header>
+
+      {/* ACTIVE CPU BATTLE SCREEN */}
+      {cpuMatch ? (
+        <BattleBoard
+          state={cpuMatch.state}
+          viewerId={0}
+          mode="cpu"
+          rewardCoins={cpuMatch.opponent.rewardCoins}
+          errorToast={cpuError}
+          onAction={handleCpuHumanAction}
+          onRematch={() => startCpuBattle(cpuMatch.opponent, cpuMatch.playerDeck)}
+          onExit={() => {
+            setCpuMatch(null);
+            setPage('cpu');
+          }}
+        />
+      ) : (
+        <>
+          {/* HOME */}
+          {page === 'home' && (
+            <div className="page-container">
+              <div
+                className="glass-panel"
+                style={{
+                  padding: '28px 26px',
+                  marginBottom: 20,
+                  background:
+                    'radial-gradient(circle at 80% 20%, rgba(56,189,248,0.18), rgba(15,22,40,0.92) 60%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 24,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ maxWidth: 660 }}>
+                  <div
+                    className="font-display"
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 800,
+                      color: '#38bdf8',
+                      letterSpacing: '0.15em',
+                      marginBottom: 6,
+                    }}
+                  >
+                    6 CLASSES // 121 CARDS // 5-0-5 SHARED MEMORY GAUGE
+                  </div>
+                  <h1 style={{ margin: '0 0 10px', fontSize: 32, lineHeight: 1.2 }}>
+                    ソウルを刻み、メモリーを奪い合え。
+                  </h1>
+                  <p style={{ margin: '0 0 20px', fontSize: 14, color: '#cbd5e1', lineHeight: 1.65 }}>
+                    6色自由混色の40枚デッキ、共有シーソー型「5〜0〜5メモリーゲージ」、独立したソウルゾーン＆墓地、タップ／アンタップ＆ブロッカー攻防をブラウザで完全再現した1vs1トレーディングカードゲーム。
+                  </p>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button className="btn btn-primary" onClick={() => setPage('cpu')}>
+                      <Swords size={16} /> CPUバトルを始める
+                    </button>
+                    <button className="btn btn-emerald" onClick={() => setPage('pvp')}>
+                      <Globe size={16} /> オンライン1vs1対戦
+                    </button>
+                    <button className="btn btn-gold" onClick={() => setPage('shop')}>
+                      <PackageOpen size={16} /> パックを開封する ({profile.coins}コイン)
+                    </button>
+                    <button className="btn" onClick={() => setPage('deck')}>
+                      <Layers size={16} /> デッキを組む
+                    </button>
+                  </div>
+                </div>
+
+                {/* Featured Signature Cards */}
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                  <CardView card={CARD_MAP['rainbow_s01']} />
+                  <CardView card={CARD_MAP['blue_u12']} />
+                </div>
+              </div>
+
+              {/* 6 Classes Showcase */}
+              <h3 style={{ margin: '0 0 12px', fontSize: 16, color: '#cbd5e1' }}>
+                6大クラス ＆ 全{ALL_CARDS.length}種のカードプール
+              </h3>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                  gap: 12,
+                }}
+              >
+                {BASE_COLORS.map((col) => {
+                  const meta = COLOR_META[col];
+                  const count = ALL_CARDS.filter((c) => c.color === col).length;
+                  return (
+                    <div
+                      key={col}
+                      className="glass-panel"
+                      style={{
+                        padding: 15,
+                        borderTop: `4px solid ${meta.hex}`,
+                        background: 'rgba(15,23,42,0.85)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          marginBottom: 6,
+                        }}
+                      >
+                        <strong style={{ color: meta.hex, fontSize: 15 }}>
+                          {meta.className}
+                        </strong>
+                        <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700 }}>
+                          {meta.label} / {count}種
+                        </span>
+                      </div>
+                      <p style={{ margin: 0, fontSize: 12, color: '#cbd5e1', lineHeight: 1.5 }}>
+                        {meta.role}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* CPU LOBBY */}
+          {page === 'cpu' && (
+            <CpuLobby
+              profile={profile}
+              onSelectDeck={(deckId) =>
+                updateProfile({ ...profile, activeDeckId: deckId })
+              }
+              onStartBattle={startCpuBattle}
+            />
+          )}
+
+          {/* ONLINE PVP LOBBY */}
+          {page === 'pvp' && (
+            <PvPLobby
+              profile={profile}
+              onUpdateProfile={updateProfile}
+              onRecordResult={(won) =>
+                updateProfile({
+                  ...profile,
+                  wins: profile.wins + (won ? 1 : 0),
+                  losses: profile.losses + (won ? 0 : 1),
+                  coins: profile.coins + (won ? 150 : 40),
+                })
+              }
+            />
+          )}
+
+          {/* DECK BUILDER */}
+          {page === 'deck' && (
+            <DeckBuilder profile={profile} onUpdateProfile={updateProfile} />
+          )}
+
+          {/* PACK SHOP */}
+          {page === 'shop' && (
+            <ShopView profile={profile} onUpdateProfile={updateProfile} />
+          )}
+
+          {/* RULES GUIDE */}
+          {page === 'rules' && (
+            <div className="page-container" style={{ maxWidth: 900 }}>
+              <div className="glass-panel" style={{ padding: 24, lineHeight: 1.75 }}>
+                <h2 style={{ marginTop: 0 }}>📘 SOUL MEMORY 公式ルールガイド</h2>
+                <h3>1. 勝利条件 ＆ デッキ構築</h3>
+                <ul>
+                  <li>初期ライフは両者 <strong>30</strong>。相手のライフを0以下にすると勝利！</li>
+                  <li>山札からカードを引けなくなった（デッキ切れ）プレイヤーは敗北。</li>
+                  <li>特殊勝利スペル<strong>「ファイナルフラッシュ」</strong>を唱えると即座に勝利！</li>
+                  <li>デッキは<strong>40枚</strong>。6色すべて自由に混色でき、同名カードは最大<strong>4枚</strong>まで。</li>
+                </ul>
+
+                <h3>2. マリガン ＆ ターン進行</h3>
+                <ul>
+                  <li>対戦開始時に5枚ドローし、好きな枚数（0〜5枚）を山札に戻してシャッフル＆同数ドロー（マリガン）。</li>
+                  <li>先攻1ターン目は<strong>メモリー0開始・ドローなし</strong>。</li>
+                  <li>ターン開始時：自分のタップ済みユニットを全てアンタップ＆召喚酔いを解除 → 1ドロー → ターン開始パッシブ発動。</li>
+                </ul>
+
+                <h3>3. 共有「5〜0〜5」メモリーゲージ</h3>
+                <ul>
+                  <li>メモリーは自分側 <code>5・4・3・2・1</code> — <code>0</code> — 相手側 <code>1・2・3・4・5</code> のシーソー式！</li>
+                  <li>コスト C のカードをプレイすると、メモリーが相手側へ C 移動します（相手側5を超えるプレイは不可）。</li>
+                  <li>カードの効果（青のメモリー+1/+2など）を全て解決した時点でメモリーが<strong>相手側（0未満）</strong>にあれば、ターン自動終了し、相手はその数値から開始します！</li>
+                  <li>メモリー0以上の状態で<strong>「ターン終了（パス）」</strong>を押すと、相手の開始メモリーが<strong>2</strong>になってターン終了します。</li>
+                </ul>
+
+                <h3>4. ソウルゾーン・最低ソウル1条件 ＆ 無色カード・墓地</h3>
+                <ul>
+                  <li><strong>ソウルチャージ（1ターンに1回）</strong>：手札のカード1枚をソウルゾーンに置き、<strong>1枚ドロー</strong>します。</li>
+                  <li><strong>【重要】6色クラスカードの最低ソウル1条件</strong>：赤・青・緑・桃・白・黒の6クラスに属する全てのユニット・スペル・フィールドは、通常プレイ時に<strong>自色のソウルが最低1枚以上</strong>必要です（例：赤コスト1ユニットでも赤ソウル1以上が必要）。高コストカードは「赤2」「青5」「黒5」などさらに多くのソウルを要求します。</li>
+                  <li><strong>例外</strong>：キーワード能力<strong>「オーバーフロー (OF)」</strong>による登場や、サモナーの踏み倒し・ネクロマンサーの墓地蘇生などのカード効果による登場ではソウル条件を無視できます。</li>
+                  <li><strong>無色カード（例：ファイナルフラッシュ）</strong>：無色カードをソウルゾーンに置いても<strong>ソウルは一切たまりません（全色0加算）</strong>。代わりに「赤1・青1・緑1・桃1・白1・黒1」のような専用ソウル条件を満たして使用します。</li>
+                  <li>破壊されたユニットや使用済みスペルは<strong>墓地</strong>へ送られ、ネクロマンサー（黒）の蘇生・参照効果に利用されます。</li>
+                </ul>
+
+                <h3>5. バトル場の上限 ＆ キーワード能力「オーバーフロー (OF)」</h3>
+                <ul>
+                  <li><strong>バトル場の上限</strong>：ユニットやフィールドを出すゾーンを<strong>「バトル場」</strong>と呼びます。各プレイヤーのバトル場には、<strong>ユニット最大7体</strong>、<strong>フィールド最大3枚</strong>まで展開できます。</li>
+                  <li><strong>オーバーフロー（略称：OF）</strong>：<strong>コストやソウル条件を満たさずにバトル場へ登場させることができるキーワード能力</strong>です。</li>
+                  <li>例：青UR「星詠みの大賢者」（コスト5／青ソウル5／パワー20）は、<em>「OF：このターン、自分がカードを5枚以上プレイしていた場合、このカードをバトル場に登場させる。」</em>を持ち、条件達成時に手札から<strong>コスト0・ソウル無視</strong>でOF発動できます（もちろん通常のコスト5＋青ソウル5でもプレイ可能）。</li>
+                  <li>画面上部に<strong>「このターンのプレイ枚数」</strong>が常時表示されます。</li>
+                </ul>
+
+                <h3>6. タップ／アンタップ戦闘 ＆ パワー0破壊</h3>
+                <ul>
+                  <li>バトル場に出したターンのユニットは<strong>召喚酔い</strong>となり攻撃不可（「速攻」持ちを除く）。</li>
+                  <li>アンタップ状態のユニットをタップして攻撃宣言！ 対象は<strong>「相手プレイヤー」</strong>または<strong>「タップ状態の相手ユニット」</strong>のみ（アンタップ状態の相手ユニットには攻撃不可）。</li>
+                  <li>防御側にアンタップ状態の<strong>ブロッカー</strong>がいる場合、タップして攻撃を肩代わりできます。</li>
+                  <li>ユニット同士のバトルは現在パワー比較（高い方が勝利し低い方を破壊、同値なら相打ち）。</li>
+                  <li>デバフ等でユニットの現在パワーが<strong>0以下</strong>になると即座に破壊され墓地へ送られます！</li>
+                </ul>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
