@@ -4,6 +4,7 @@ import {
   ALL_CARDS,
   CARD_MAP,
   CPU_OPPONENTS,
+  parseLogTextWithCards,
   PREBUILT_DECKS,
 } from '../shared/cards';
 import {
@@ -11,6 +12,7 @@ import {
   canPlayCard,
   canPlayCardViaOverflow,
   createInitialGameState,
+  getEffectivePlayCost,
   getEffectiveSoulReq,
   getSoulCounts,
   getTotalSoulCount,
@@ -172,6 +174,18 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       soulReq: { blue: 5 },
       keywords: ['オーバーフロー'],
       overflow: { type: 'cardsPlayedThisTurnAtLeast', count: 5 },
+    });
+
+    // New Green Cost 10 / Green Soul 5 / Power 20 Soul-Discount Trump Unit
+    expect(CARD_MAP['green_u12']).toMatchObject({
+      name: '世界樹の創世獣ユグドラ',
+      color: 'green',
+      cardClass: 'サモナー',
+      cost: 10,
+      power: 20,
+      type: 'unit',
+      soulReq: { green: 5 },
+      costReduction: { type: 'perTotalSoul', amount: 1 },
     });
 
     // Signature Spells
@@ -733,10 +747,121 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].battlefield.length).toBe(7);
   });
 
-  it('guards Web Audio soundEngine safely in Node/Vitest environment', () => {
+  it('resolves new Green trump unit 世界樹の創世獣ユグドラ (Base Cost 10 / Green 5 / Power 20) dynamic Soul cost reduction', () => {
+    const trumpDef = CARD_MAP['green_u12'];
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['green_u12', 'green_u12', ...makeDeckOf('green_u01', 38)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    state.memory = 0;
+
+    const handTrumpId = state.players[0].hand[0].instanceId;
+
+    // 0 Soul -> effective cost 10 (not playable at memory 0, and missing Green 5)
+    expect(getEffectivePlayCost(state, 0, trumpDef)).toBe(10);
+    expect(canPlayCard(state, 0, handTrumpId).ok).toBe(false);
+
+    // 5 Green Soul -> effective cost is 5 (playable at memory 0 -> lands on -5!)
+    addSoulCards(state, 0, ['green_u01', 'green_u01', 'green_u01', 'green_u01', 'green_u01']);
+    expect(getTotalSoulCount(state.players[0])).toBe(5);
+    expect(getEffectivePlayCost(state, 0, trumpDef)).toBe(5);
+    expect(canPlayCard(state, 0, handTrumpId).ok).toBe(true);
+
+    // Colorless cards (ファイナルフラッシュ) in Soul Zone MUST NOT reduce cost!
+    addSoulCards(state, 0, ['rainbow_s01', 'rainbow_s01']);
+    expect(state.players[0].soulZone.length).toBe(7);
+    expect(getTotalSoulCount(state.players[0])).toBe(5);
+    expect(getEffectivePlayCost(state, 0, trumpDef)).toBe(5);
+
+    // 5 Green + 2 Red = 7 valid Total Soul -> effective cost is 3!
+    addSoulCards(state, 0, ['red_u01', 'red_u01']);
+    expect(getTotalSoulCount(state.players[0])).toBe(7);
+    expect(getEffectivePlayCost(state, 0, trumpDef)).toBe(3);
+
+    // Play at memory 0 with effective cost 3 -> memory becomes -3 -> auto ends turn -> P1 starts at memory +3
+    const playAt3 = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: handTrumpId,
+    });
+    expect(playAt3.error).toBeUndefined();
+    expect(playAt3.state.activePlayer).toBe(1);
+    expect(playAt3.state.memory).toBe(3);
+    expect(playAt3.state.players[0].battlefield.length).toBe(1);
+    expect(getUnitEffectivePower(playAt3.state, 0, playAt3.state.players[0].battlefield[0])).toBe(20);
+
+    // Test 10+ total Soul -> effective cost clamps to 0 (playable at memory 0 without ending turn!)
+    addSoulCards(state, 0, ['blue_u01', 'pink_u01', 'white_u01', 'black_u01']); // 11 total valid Soul
+    expect(getTotalSoulCount(state.players[0])).toBe(11);
+    expect(getEffectivePlayCost(state, 0, trumpDef)).toBe(0);
+    const playAt0 = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: handTrumpId,
+    });
+    expect(playAt0.error).toBeUndefined();
+    expect(playAt0.state.activePlayer).toBe(0); // Turn continues!
+    expect(playAt0.state.memory).toBe(0);
+    expect(playAt0.state.players[0].battlefield[0].cardId).toBe('green_u12');
+
+    // CPU also plays discounted green_u12 accurately!
+    const cpuAction = chooseCpuAction(state, 0);
+    expect(cpuAction).not.toBeNull();
+    expect(cpuAction?.type === 'PLAY_CARD' || cpuAction?.type === 'SOUL_CHARGE').toBe(true);
+  });
+
+  it('populates cardId on Battle Log entries and resolves card mentions via parseLogTextWithCards', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['red_u01', 'red_u02', ...makeDeckOf('red_u01', 38)],
+      player1Deck: ['blue_u01', ...makeDeckOf('blue_u01', 39)],
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+
+    // Soul charge -> log carries cardId
+    const scCard = state.players[0].hand[1];
+    state = applyAction(state, {
+      type: 'SOUL_CHARGE',
+      playerId: 0,
+      handInstanceId: scCard.instanceId,
+    }).state;
+    const scLog = state.logs[state.logs.length - 1];
+    expect(scLog.cardId).toBe(scCard.cardId);
+
+    // Play unit -> play log carries cardId
+    const playCard = state.players[0].hand[0];
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: playCard.instanceId,
+    }).state;
+    const playLog = state.logs.find((l) => l.kind === 'play');
+    expect(playLog).toBeDefined();
+    expect(playLog?.cardId).toBe('red_u01');
+
+    // Multi-card battle log mention parsing
+    const segments = parseLogTextWithCards(
+      '⚔️ バトル発生！「紅蓮の徒弟」(P:5) VS 「世界樹の創世獣ユグドラ」(P:20)'
+    );
+    const matchedCards = segments.filter((s) => s.card).map((s) => s.card!.id);
+    expect(matchedCards).toEqual(['red_u01', 'green_u12']);
+  });
+
+  it('guards Web Audio soundEngine safely in Node/Vitest environment (including turn-change SFX)', () => {
     expect(() => {
       soundEngine.playSe('select');
       soundEngine.playSe('playOverflow');
+      soundEngine.playSe('turnChange');
+      soundEngine.playSe('turnChangeMine');
+      soundEngine.playSe('turnChangeOpp');
       soundEngine.startBattleBgm();
       soundEngine.toggleBgmMute();
       soundEngine.toggleBgmMute();

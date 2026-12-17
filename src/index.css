@@ -375,6 +375,13 @@ button:disabled {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
 }
 
+.cost-orb.cost-reduced {
+  background: radial-gradient(circle at 30% 30%, #34d399, #065f46);
+  border-color: #a7f3d0;
+  color: #ecfdf5;
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.9), 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
 .tcg-card.compact .cost-orb {
   width: 20px;
   height: 20px;
@@ -912,6 +919,268 @@ button:disabled {
   background: rgba(251, 191, 36, 0.2);
   font-weight: 900;
   color: #fef08a;
+}
+
+.log-entry.has-card-ref {
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.log-entry.has-card-ref:hover {
+  background: rgba(51, 65, 85, 0.72);
+}
+
+.log-card-mention {
+  display: inline;
+  padding: 0 4px;
+  margin: 0 1px;
+  border-radius: 4px;
+  border-bottom: 1.5px solid #38bdf8;
+  font-weight: 800;
+  cursor: pointer;
+  transition: filter 0.12s ease, box-shadow 0.12s ease;
+}
+
+.log-card-mention:hover,
+.log-card-mention:focus-visible {
+  filter: brightness(1.22);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+  outline: none;
+}
+
+/* =========================================================================
+   CENTER CARD PLAY CUT-IN OVERLAY (non-blocking)
+   ========================================================================= */
+.play-cutin-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 80;
+}
+
+.play-cutin-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: playCutInAnim 1.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.play-cutin-overlay.is-overflow .play-cutin-stage {
+  animation-duration: 1.2s;
+}
+
+.play-cutin-aura {
+  position: absolute;
+  inset: -44px -68px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--cutin-glow, rgba(56, 189, 248, 0.55)) 0%,
+    rgba(15, 23, 42, 0.25) 52%,
+    transparent 74%
+  );
+  filter: blur(18px);
+  z-index: -1;
+}
+
+.play-cutin-overlay.is-overflow .play-cutin-aura {
+  inset: -60px -96px;
+  background: radial-gradient(
+    circle,
+    rgba(251, 191, 36, 0.85) 0%,
+    rgba(236, 72, 153, 0.52) 38%,
+    rgba(56, 189, 248, 0.38) 64%,
+    transparent 80%
+  );
+  filter: blur(22px);
+}
+
+.play-cutin-label {
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  background: rgba(7, 10, 20, 0.88);
+  border: 1.5px solid var(--cutin-color, #38bdf8);
+  color: #f8fafc;
+  box-shadow: 0 0 18px var(--cutin-glow, rgba(56, 189, 248, 0.55)), 0 6px 18px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+}
+
+.play-cutin-label.mine {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.play-cutin-label.opp {
+  border-color: #fb7185;
+  color: #ffe4e6;
+}
+
+.play-cutin-of-badge {
+  padding: 4px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  background: linear-gradient(135deg, #f59e0b, #ec4899, #38bdf8);
+  border: 1.5px solid #fef08a;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 0 28px rgba(251, 191, 36, 0.9), 0 0 14px rgba(56, 189, 248, 0.75);
+}
+
+.play-cutin-card-frame {
+  margin-top: 24px;
+  transform: scale(1.24);
+  transform-origin: center;
+  border-radius: 14px;
+  box-shadow:
+    0 0 32px var(--cutin-glow, rgba(56, 189, 248, 0.7)),
+    0 0 10px var(--cutin-color, #38bdf8),
+    0 18px 42px rgba(0, 0, 0, 0.75);
+}
+
+.play-cutin-overlay.is-overflow .play-cutin-card-frame {
+  margin-top: 28px;
+  transform: scale(1.3);
+  box-shadow:
+    0 0 42px rgba(251, 191, 36, 0.95),
+    0 0 24px rgba(236, 72, 153, 0.75),
+    0 20px 48px rgba(0, 0, 0, 0.85);
+}
+
+@keyframes playCutInAnim {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) translateY(18px);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.03) translateY(0);
+  }
+  26% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1) translateY(-2px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08) translateY(-16px);
+  }
+}
+
+/* =========================================================================
+   TURN CHANGE BANNER OVERLAY (non-blocking)
+   ========================================================================= */
+.turn-banner-overlay {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 85;
+}
+
+.turn-banner-bar {
+  width: min(100%, 760px);
+  padding: 14px 28px;
+  text-align: center;
+  position: relative;
+  backdrop-filter: blur(8px);
+  animation: turnBannerAnim 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.turn-banner-bar.your-turn {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(8, 47, 73, 0.9) 18%,
+    rgba(14, 116, 144, 0.92) 50%,
+    rgba(8, 47, 73, 0.9) 82%,
+    transparent 100%
+  );
+  border-top: 2px solid rgba(56, 189, 248, 0.85);
+  border-bottom: 2px solid rgba(251, 191, 36, 0.85);
+  box-shadow: 0 0 36px rgba(56, 189, 248, 0.5), 0 0 18px rgba(251, 191, 36, 0.35);
+}
+
+.turn-banner-bar.opp-turn {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(76, 5, 25, 0.9) 18%,
+    rgba(136, 19, 55, 0.92) 50%,
+    rgba(76, 5, 25, 0.9) 82%,
+    transparent 100%
+  );
+  border-top: 2px solid rgba(244, 63, 94, 0.85);
+  border-bottom: 2px solid rgba(168, 85, 247, 0.85);
+  box-shadow: 0 0 36px rgba(244, 63, 94, 0.5), 0 0 18px rgba(168, 85, 247, 0.35);
+}
+
+.turn-banner-title {
+  font-size: clamp(20px, 3vw, 28px);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+.turn-banner-bar.your-turn .turn-banner-title {
+  background: linear-gradient(90deg, #e0f2fe, #fde047, #7dd3fc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.turn-banner-bar.opp-turn .turn-banner-title {
+  background: linear-gradient(90deg, #ffe4e6, #f472b6, #c084fc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.turn-banner-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(241, 245, 249, 0.92);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+@keyframes turnBannerAnim {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.65) scaleY(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: scaleX(1.02) scaleY(1);
+  }
+  26% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(1);
+  }
+  78% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.06) scaleY(0.92);
+  }
 }
 
 /* Modals */

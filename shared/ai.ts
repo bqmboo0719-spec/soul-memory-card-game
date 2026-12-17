@@ -4,6 +4,7 @@ import {
   canPlayCardViaOverflow,
   canSoulCharge,
   canUnitAttack,
+  getEffectivePlayCost,
   getEffectiveSoulReq,
   getLegalAttackTargets,
   getSoulCounts,
@@ -277,25 +278,27 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
 
   // Play free/memory-gaining cards that keep memory >= 0 first!
   const nonTurnEndingCards = playableCards.filter(({ def }) => {
+    const effCost = getEffectivePlayCost(state, cpuId, def);
     const memGain = def.effects.reduce(
       (sum, e) => sum + (e.type === 'memoryGain' ? e.amount : 0),
       0
     );
-    return state.memory - def.cost + memGain >= 0;
+    return state.memory - effCost + memGain >= 0;
   });
 
   if (nonTurnEndingCards.length > 0) {
-    // Sort by: memory gainers first, then cost-0 spells, then fields/units
+    // Sort by: memory gainers first, then cost-0 plays, then fields/units
     nonTurnEndingCards.sort((a, b) => {
       const score = (def: ReturnType<typeof getCardDef>) => {
+        const effCost = getEffectivePlayCost(state, cpuId, def);
         let s = 0;
         if (def.effects.some((e) => e.type === 'winGame')) s += 1000;
         if (def.effects.some((e) => e.type === 'memoryGain')) s += 50;
         if (def.id === 'black_s05') s += 80;
-        if (def.cost === 0) s += 30;
+        if (effCost === 0) s += 30;
         if (def.type === 'field') s += 25;
-        if (def.type === 'unit') s += 20 + def.cost * 3 + (def.power ?? 0);
-        if (def.type === 'spell') s += 18 + def.cost * 2;
+        if (def.type === 'unit') s += 20 + effCost * 3 + (def.power ?? 0) * 1.5;
+        if (def.type === 'spell') s += 18 + effCost * 2;
         return s;
       };
       return score(b.def) - score(a.def);
@@ -366,14 +369,15 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
   if (playableCards.length > 0) {
     playableCards.sort((a, b) => {
       const score = (def: ReturnType<typeof getCardDef>) => {
+        const effCost = getEffectivePlayCost(state, cpuId, def);
         let s = 0;
         if (def.id === 'rainbow_s01') s += 1000;
         if (def.id === 'black_s05') s += 90 + me.graveyard.length * 5;
-        if (def.type === 'unit') s += 30 + def.cost * 6 + (def.power ?? 0) * 1.5;
-        if (def.type === 'field') s += 35 + def.cost * 4;
-        if (def.type === 'spell') s += 25 + def.cost * 3;
+        if (def.type === 'unit') s += 30 + effCost * 4 + (def.power ?? 0) * 2;
+        if (def.type === 'field') s += 35 + effCost * 4;
+        if (def.type === 'spell') s += 25 + effCost * 3;
         // Slight penalty for giving opponent 5 memory if a cheaper play is close in value
-        const oppMem = Math.max(0, -(state.memory - def.cost));
+        const oppMem = Math.max(0, -(state.memory - effCost));
         s -= oppMem * 2;
         return s;
       };
@@ -468,8 +472,13 @@ function pickBestSoulChargeCard(
     // Avoid charging OF finishers when we're actively building play count
     if (def.overflow && state.cardsPlayedThisTurn >= 2) score -= 25;
 
-    // Slight penalty for charging 0-cost spells that are already active
-    if (def.cost === 0 && canPlayCard(state, cpuId, id).ok) score -= 15;
+    // Avoid charging Soul-cost-reduction trump units once we are close to casting them
+    if (def.costReduction && getTotalSoulCount(me) >= 4) score -= 30;
+
+    // Slight penalty for charging 0-cost plays that are already active
+    if (getEffectivePlayCost(state, cpuId, def) === 0 && canPlayCard(state, cpuId, id).ok) {
+      score -= 15;
+    }
 
     if (score > bestScore) {
       bestScore = score;

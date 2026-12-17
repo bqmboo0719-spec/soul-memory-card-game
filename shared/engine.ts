@@ -63,15 +63,22 @@ function addLog(
   state: GameState,
   text: string,
   kind: LogEntry['kind'] = 'info',
-  playerId: PlayerId | null = null
+  playerId: PlayerId | null = null,
+  meta?: { cardId?: string; relatedCardIds?: string[]; viaOverflow?: boolean }
 ): void {
-  state.logs.push({
+  const entry: LogEntry = {
     id: state.nextLogSeq++,
     turn: state.turnNumber,
     playerId,
     text,
     kind,
-  });
+  };
+  if (meta?.cardId) entry.cardId = meta.cardId;
+  if (meta?.relatedCardIds && meta.relatedCardIds.length > 0) {
+    entry.relatedCardIds = meta.relatedCardIds;
+  }
+  if (meta?.viaOverflow) entry.viaOverflow = true;
+  state.logs.push(entry);
   if (state.logs.length > 150) {
     state.logs.shift();
   }
@@ -156,7 +163,7 @@ export function createInitialGameState(params: {
 // Zone, Soul, Keyword & Effective Power Helpers
 // =========================================================================
 
-export function getSoulCounts(player: PlayerState): Record<BaseColor, number> {
+export function getSoulCounts(player: Pick<PlayerState, 'soulZone'>): Record<BaseColor, number> {
   const counts: Record<BaseColor, number> = {
     red: 0,
     blue: 0,
@@ -174,13 +181,26 @@ export function getSoulCounts(player: PlayerState): Record<BaseColor, number> {
   return counts;
 }
 
-export function getTotalSoulCount(player: PlayerState): number {
+export function getTotalSoulCount(player: Pick<PlayerState, 'soulZone'>): number {
   const counts = getSoulCounts(player);
   let total = 0;
   for (const color of BASE_COLORS) {
     total += counts[color];
   }
   return total;
+}
+
+export function getEffectivePlayCost(
+  state: GameState | ClientGameState,
+  playerId: PlayerId,
+  cardDef: CardDef
+): number {
+  let cost = cardDef.cost;
+  if (cardDef.costReduction?.type === 'perTotalSoul') {
+    const totalSoul = getTotalSoulCount(state.players[playerId]);
+    cost -= totalSoul * cardDef.costReduction.amount;
+  }
+  return Math.max(0, cost);
 }
 
 export function getEffectiveSoulReq(def: CardDef): SoulRequirement {
@@ -202,18 +222,18 @@ export function meetsSoulReq(player: PlayerState, req: SoulRequirement): boolean
 
 function getAllPassivesForPlayer(
   player: PlayerState
-): Array<{ sourceId: string; passive: PassiveDef }> {
-  const list: Array<{ sourceId: string; passive: PassiveDef }> = [];
+): Array<{ sourceId: string; sourceCardId: string; passive: PassiveDef }> {
+  const list: Array<{ sourceId: string; sourceCardId: string; passive: PassiveDef }> = [];
   for (const field of player.fieldZone) {
     const def = getCardDef(field.cardId);
     for (const passive of def.passives) {
-      list.push({ sourceId: field.instanceId, passive });
+      list.push({ sourceId: field.instanceId, sourceCardId: field.cardId, passive });
     }
   }
   for (const unit of player.battlefield) {
     const def = getCardDef(unit.cardId);
     for (const passive of def.passives) {
-      list.push({ sourceId: unit.instanceId, passive });
+      list.push({ sourceId: unit.instanceId, sourceCardId: unit.cardId, passive });
     }
   }
   return list;
@@ -347,7 +367,8 @@ function destroyUnit(state: GameState, ownerId: PlayerId, unitId: string, reason
     state,
     `${owner.name}の「${def.name}」が破壊され墓地へ送られた${reason ? `（${reason}）` : ''}。`,
     'combat',
-    ownerId
+    ownerId,
+    { cardId: unit.cardId }
   );
 }
 
@@ -607,8 +628,11 @@ export function canPlayCard(
   if (!card) return { ok: false, reason: '手札にカードがありません' };
 
   const def = getCardDef(card.cardId);
-  if (!canPayMemory(state, def.cost)) {
-    return { ok: false, reason: `メモリー不足（必要: 相手5以内 / コスト${def.cost}）` };
+  const effectiveCost = getEffectivePlayCost(state, playerId, def);
+  if (!canPayMemory(state, effectiveCost)) {
+    const costLabel =
+      effectiveCost < def.cost ? `${effectiveCost} (軽減前${def.cost})` : `${effectiveCost}`;
+    return { ok: false, reason: `メモリー不足（必要: 相手5以内 / コスト${costLabel}）` };
   }
   const effectiveSoulReq = getEffectiveSoulReq(def);
   if (!meetsSoulReq(player as PlayerState, effectiveSoulReq)) {
@@ -736,17 +760,35 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
 
   // Trigger start-of-turn passives on Fields & Units
   const passives = getAllPassivesForPlayer(active);
-  for (const { passive } of passives) {
+  for (const { sourceCardId, passive } of passives) {
     if (isGameOver(state)) return;
     if (passive.type === 'startOfTurnDraw') {
       drawCards(state, state.activePlayer, passive.amount);
-      addLog(state, `ターン開始効果：${active.name}は${passive.amount}枚ドローした。`, 'effect', state.activePlayer);
+      addLog(
+        state,
+        `ターン開始効果：${active.name}は${passive.amount}枚ドローした。`,
+        'effect',
+        state.activePlayer,
+        { cardId: sourceCardId }
+      );
     } else if (passive.type === 'startOfTurnHeal') {
       active.life += passive.amount;
-      addLog(state, `ターン開始効果：${active.name}のライフが${passive.amount}回復（計${active.life}）。`, 'effect', state.activePlayer);
+      addLog(
+        state,
+        `ターン開始効果：${active.name}のライフが${passive.amount}回復（計${active.life}）。`,
+        'effect',
+        state.activePlayer,
+        { cardId: sourceCardId }
+      );
     } else if (passive.type === 'startOfTurnMemory') {
       state.memory = Math.min(state.rules.maxMemory, state.memory + passive.amount);
-      addLog(state, `ターン開始効果：メモリー+${passive.amount}（現在 ${state.memory}）。`, 'effect', state.activePlayer);
+      addLog(
+        state,
+        `ターン開始効果：メモリー+${passive.amount}（現在 ${state.memory}）。`,
+        'effect',
+        state.activePlayer,
+        { cardId: sourceCardId }
+      );
     } else if (passive.type === 'startOfTurnSoulFromDeck') {
       let colorlessCount = 0;
       let moved = 0;
@@ -764,7 +806,8 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
           state,
           `ターン開始効果：山札から${moved}枚ソウルチャージ${note}。`,
           'effect',
-          state.activePlayer
+          state.activePlayer,
+          { cardId: sourceCardId }
         );
       }
     } else if (passive.type === 'startOfTurnMill') {
@@ -776,14 +819,26 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
         }
       }
       if (milled > 0) {
-        addLog(state, `ターン開始効果：山札から${milled}枚墓地に落とした。`, 'effect', state.activePlayer);
+        addLog(
+          state,
+          `ターン開始効果：山札から${milled}枚墓地に落とした。`,
+          'effect',
+          state.activePlayer,
+          { cardId: sourceCardId }
+        );
       }
     } else if (passive.type === 'startOfTurnBuffAll') {
       for (const u of active.battlefield) {
         u.powerMod += passive.amount;
       }
       if (active.battlefield.length > 0) {
-        addLog(state, `ターン開始効果：味方ユニット全体のパワー+${passive.amount}。`, 'effect', state.activePlayer);
+        addLog(
+          state,
+          `ターン開始効果：味方ユニット全体のパワー+${passive.amount}。`,
+          'effect',
+          state.activePlayer,
+          { cardId: sourceCardId }
+        );
       }
     }
   }
@@ -834,7 +889,8 @@ function summonUnitToBoard(
       state,
       `パッシブ効果により「${def.name}」のパワーが+${summonBonus}された！`,
       'effect',
-      playerId
+      playerId,
+      { cardId: card.cardId }
     );
   }
 
@@ -878,16 +934,23 @@ function playCardInternal(
       state,
       `⚡ ${player.name}はオーバーフロー(OF)で「${def.name}」をバトル場に登場させた！（コスト0・ソウル無視）`,
       'play',
-      playerId
+      playerId,
+      { cardId: def.id, viaOverflow: true }
     );
   } else if (!options.free) {
-    state.memory -= def.cost;
+    const effectiveCost = getEffectivePlayCost(state, playerId, def);
+    state.memory -= effectiveCost;
     const zoneNote = def.type === 'spell' ? 'をプレイ' : 'をバトル場へプレイ';
+    const costNote =
+      effectiveCost < def.cost
+        ? `コスト${effectiveCost}←${def.cost}`
+        : `コスト${effectiveCost}`;
     addLog(
       state,
-      `${player.name}は「${def.name}」(コスト${def.cost})${zoneNote}！（メモリー: ${state.memory}）`,
+      `${player.name}は「${def.name}」(${costNote})${zoneNote}！（メモリー: ${state.memory}）`,
       'play',
-      playerId
+      playerId,
+      { cardId: def.id }
     );
   } else {
     const zoneNote = def.type === 'spell' ? 'を踏み倒してプレイ' : 'を踏み倒してバトル場へ登場させた';
@@ -895,7 +958,8 @@ function playCardInternal(
       state,
       `${player.name}は「${def.name}」${zoneNote}！`,
       'play',
-      playerId
+      playerId,
+      { cardId: def.id }
     );
   }
 
@@ -968,11 +1032,14 @@ function applyTargetedUnitEffect(
           state,
           `このターン中、「${def.name}」のパワーが+${effect.amount}された！`,
           'effect',
-          playerId
+          playerId,
+          { cardId: unit.cardId }
         );
       } else {
         unit.powerMod += effect.amount;
-        addLog(state, `「${def.name}」のパワーが+${effect.amount}された！`, 'effect', playerId);
+        addLog(state, `「${def.name}」のパワーが+${effect.amount}された！`, 'effect', playerId, {
+          cardId: unit.cardId,
+        });
       }
       break;
     }
@@ -982,7 +1049,9 @@ function applyTargetedUnitEffect(
       } else {
         unit.powerMod -= effect.amount;
       }
-      addLog(state, `「${def.name}」のパワーが-${effect.amount}された！`, 'effect', playerId);
+      addLog(state, `「${def.name}」のパワーが-${effect.amount}された！`, 'effect', playerId, {
+        cardId: unit.cardId,
+      });
       break;
     }
     case 'debuffByGraveyard': {
@@ -994,7 +1063,8 @@ function applyTargetedUnitEffect(
         state,
         `墓地${graveCount}枚の怨念で「${def.name}」のパワーが-${amount}された！`,
         'effect',
-        playerId
+        playerId,
+        { cardId: unit.cardId }
       );
       break;
     }
@@ -1006,12 +1076,16 @@ function applyTargetedUnitEffect(
     }
     case 'untapUnit': {
       unit.tapped = false;
-      addLog(state, `「${def.name}」をアンタップした！`, 'effect', playerId);
+      addLog(state, `「${def.name}」をアンタップした！`, 'effect', playerId, {
+        cardId: unit.cardId,
+      });
       break;
     }
     case 'tapEnemyUnit': {
       unit.tapped = true;
-      addLog(state, `「${def.name}」をタップした！`, 'effect', playerId);
+      addLog(state, `「${def.name}」をタップした！`, 'effect', playerId, {
+        cardId: unit.cardId,
+      });
       break;
     }
     case 'bounceUnit': {
@@ -1024,7 +1098,9 @@ function applyTargetedUnitEffect(
           cardId: removed.cardId,
           owner: removed.owner,
         });
-        addLog(state, `「${def.name}」を${owner.name}の手札に戻した！`, 'effect', playerId);
+        addLog(state, `「${def.name}」を${owner.name}の手札に戻した！`, 'effect', playerId, {
+          cardId: unit.cardId,
+        });
       }
       break;
     }
@@ -1048,7 +1124,9 @@ function processEffectQueue(state: GameState): void {
       }
       case 'draw': {
         drawCards(state, playerId, effect.amount);
-        addLog(state, `${player.name}は${effect.amount}枚ドローした。`, 'effect', playerId);
+        addLog(state, `${player.name}は${effect.amount}枚ドローした。`, 'effect', playerId, {
+          cardId: sourceCardId,
+        });
         break;
       }
       case 'memoryGain': {
@@ -1057,7 +1135,8 @@ function processEffectQueue(state: GameState): void {
           state,
           `${player.name}のメモリーが+${effect.amount}（現在 ${state.memory}）！`,
           'effect',
-          playerId
+          playerId,
+          { cardId: sourceCardId }
         );
         break;
       }
@@ -1077,7 +1156,8 @@ function processEffectQueue(state: GameState): void {
           state,
           `${player.name}は山札の上から${moved}枚をソウルゾーンに置いた${note}。`,
           'effect',
-          playerId
+          playerId,
+          { cardId: sourceCardId }
         );
         break;
       }
@@ -1087,7 +1167,8 @@ function processEffectQueue(state: GameState): void {
           state,
           `${player.name}のライフが${effect.amount}回復した（現在 ${player.life}）。`,
           'effect',
-          playerId
+          playerId,
+          { cardId: sourceCardId }
         );
         break;
       }
@@ -1097,7 +1178,8 @@ function processEffectQueue(state: GameState): void {
           state,
           `${opp.name}に${effect.amount}ダメージ！（残りライフ ${opp.life}）`,
           'effect',
-          playerId
+          playerId,
+          { cardId: sourceCardId }
         );
         checkLifeVictory(state);
         break;
@@ -1114,7 +1196,8 @@ function processEffectQueue(state: GameState): void {
           state,
           `${player.name}は山札の上から${milled}枚を墓地に落とした。`,
           'effect',
-          playerId
+          playerId,
+          { cardId: sourceCardId }
         );
         break;
       }
@@ -1134,7 +1217,8 @@ function processEffectQueue(state: GameState): void {
           state,
           `${targetPlayer.name}のユニット全体のパワーが${sign}された！`,
           'effect',
-          playerId
+          playerId,
+          { cardId: sourceCardId }
         );
         enforceZeroPowerDestruction(state);
         break;
@@ -1150,7 +1234,8 @@ function processEffectQueue(state: GameState): void {
               state,
               `墓地${player.graveyard.length}枚により「${sourceDef.name}」のパワー+${bonus}！`,
               'effect',
-              playerId
+              playerId,
+              { cardId: sourceCardId }
             );
           }
         }
@@ -1170,7 +1255,8 @@ function processEffectQueue(state: GameState): void {
               state,
               `ソウル${count}枚により「${sourceDef.name}」のパワー+${bonus}！`,
               'effect',
-              playerId
+              playerId,
+              { cardId: sourceCardId }
             );
           }
         }
@@ -1184,7 +1270,9 @@ function processEffectQueue(state: GameState): void {
         const amount = effect.maxDraw !== undefined ? Math.min(raw, effect.maxDraw) : raw;
         if (amount > 0) {
           drawCards(state, playerId, amount);
-          addLog(state, `ソウル${count}枚により${amount}枚ドローした！`, 'effect', playerId);
+          addLog(state, `ソウル${count}枚により${amount}枚ドローした！`, 'effect', playerId, {
+            cardId: sourceCardId,
+          });
         }
         break;
       }
@@ -1196,7 +1284,8 @@ function processEffectQueue(state: GameState): void {
             state,
             `味方${player.battlefield.length}体によりライフが${amount}回復（現在 ${player.life}）！`,
             'effect',
-            playerId
+            playerId,
+            { cardId: sourceCardId }
           );
         }
         break;
@@ -1209,7 +1298,8 @@ function processEffectQueue(state: GameState): void {
             state,
             `味方${player.battlefield.length}体により${opp.name}に${amount}ダメージ！（残りライフ ${opp.life}）`,
             'effect',
-            playerId
+            playerId,
+            { cardId: sourceCardId }
           );
           checkLifeVictory(state);
         }
@@ -1220,7 +1310,9 @@ function processEffectQueue(state: GameState): void {
           for (const u of player.battlefield) {
             u.tapped = false;
           }
-          addLog(state, `${player.name}のユニット全てをアンタップした！`, 'effect', playerId);
+          addLog(state, `${player.name}のユニット全てをアンタップした！`, 'effect', playerId, {
+            cardId: sourceCardId,
+          });
         } else {
           const candidates = getCandidateUnitsForEffect(state, playerId, effect);
           if (candidates.length > 0) {
@@ -1244,7 +1336,9 @@ function processEffectQueue(state: GameState): void {
           for (const u of opp.battlefield) {
             u.tapped = true;
           }
-          addLog(state, `${opp.name}のユニット全てをタップした！`, 'effect', playerId);
+          addLog(state, `${opp.name}のユニット全てをタップした！`, 'effect', playerId, {
+            cardId: sourceCardId,
+          });
         } else {
           const candidates = getCandidateUnitsForEffect(state, playerId, effect);
           if (candidates.length > 0) {
@@ -1433,7 +1527,8 @@ function resolveCombat(
       state,
       `⚔️ ${atkPlayer.name}の「${atkDef.name}」(パワー${atkPow})が${defPlayer.name}へダイレクトアタック！ ${dmg}ダメージ！（残りライフ ${defPlayer.life}）`,
       'combat',
-      attackerOwner
+      attackerOwner,
+      { cardId: attacker.cardId }
     );
     checkLifeVictory(state);
   } else {
@@ -1446,7 +1541,8 @@ function resolveCombat(
       state,
       `⚔️ バトル発生！「${atkDef.name}」(P:${atkPow}) VS 「${defDef.name}」(P:${defPow})`,
       'combat',
-      attackerOwner
+      attackerOwner,
+      { cardId: attacker.cardId, relatedCardIds: [attacker.cardId, defender.cardId] }
     );
 
     if (atkPow > defPow) {
@@ -1551,7 +1647,8 @@ export function applyAction(
             state,
             `🛡️ ${defender.name}の「${bDef.name}」がブロック！`,
             'combat',
-            prompt.playerId
+            prompt.playerId,
+            { cardId: blocker.cardId }
           );
           finalTarget = { kind: 'unit', unitId: blocker.instanceId };
         }
@@ -1611,7 +1708,8 @@ export function applyAction(
             state,
             `${player.name}は効果で「${cDef.name}」をソウルゾーンに置いた${colorlessNote}。`,
             'effect',
-            prompt.playerId
+            prompt.playerId,
+            { cardId: card.cardId }
           );
         }
       } else if (prompt.effect.type === 'cheatPlayFromHand') {
@@ -1653,7 +1751,8 @@ export function applyAction(
             state,
             `💀 ${player.name}は墓地から「${cDef.name}」をバトル場に蘇生した！`,
             'effect',
-            prompt.playerId
+            prompt.playerId,
+            { cardId: card.cardId }
           );
           summonUnitToBoard(state, prompt.playerId, card, true, false);
         }
@@ -1668,7 +1767,8 @@ export function applyAction(
             state,
             `${player.name}は墓地から「${cDef.name}」を手札に戻した。`,
             'effect',
-            prompt.playerId
+            prompt.playerId,
+            { cardId: card.cardId }
           );
         }
       }
@@ -1703,7 +1803,8 @@ export function applyAction(
           state,
           `${player.name}はソウルゾーンから「${cDef.name}」を手札に戻した。`,
           'effect',
-          prompt.playerId
+          prompt.playerId,
+          { cardId: card.cardId }
         );
       }
       processEffectQueue(state);
@@ -1734,7 +1835,8 @@ export function applyAction(
       state,
       `✨ ${player.name}は「${def.name}」をソウルチャージし、1枚ドローした${colorlessNote}！`,
       'info',
-      action.playerId
+      action.playerId,
+      { cardId: card.cardId }
     );
     drawCards(state, action.playerId, 1);
     return { state };
@@ -1806,7 +1908,8 @@ export function applyAction(
         state,
         `⚔️ ${state.players[action.playerId].name}の「${atkDef.name}」が攻撃宣言！（ブロッカー確認中）`,
         'combat',
-        action.playerId
+        action.playerId,
+        { cardId: attacker.cardId }
       );
       state.pendingPrompt = {
         type: 'blocker',

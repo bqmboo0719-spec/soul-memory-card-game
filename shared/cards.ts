@@ -822,18 +822,20 @@ export const ALL_CARDS: CardDef[] = [
   },
   {
     id: 'green_u12',
-    name: '世界樹の化身ユグドラシル',
+    name: '世界樹の創世獣ユグドラ',
     color: 'green',
     cardClass: 'サモナー',
     type: 'unit',
-    cost: 5,
-    power: 12,
-    soulReq: { green: 4 },
-    keywords: ['ブロッカー'],
-    effects: [{ type: 'soulChargeFromDeck', amount: 2 }],
-    passives: [{ type: 'soulPowerBonus', perCard: 1, target: 'allAllies' }],
+    cost: 10,
+    power: 20,
+    soulReq: { green: 5 },
+    keywords: [],
+    costReduction: { type: 'perTotalSoul', amount: 1 },
+    effects: [],
+    passives: [],
     rarity: 'UR',
-    text: 'ブロッカー。登場時：山札の上から2枚をソウルへ。パッシブ：自分のソウル1枚につき味方全体のパワー+1。',
+    text: 'このカードは自分のソウルの数だけコストが減少する。',
+    flavor: '積み上げた万の魂に呼応し、世界樹の根源より降臨する緑の究極創世獣。',
   },
   {
     id: 'green_s01',
@@ -1923,6 +1925,47 @@ export const CARD_MAP: Record<string, CardDef> = Object.fromEntries(
   ALL_CARDS.map((card) => [card.id, card])
 );
 
+export const CARD_BY_NAME: Record<string, CardDef> = Object.fromEntries(
+  ALL_CARDS.map((card) => [card.name, card])
+);
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const CARD_NAME_REGEX = new RegExp(
+  `(${[...ALL_CARDS]
+    .sort((a, b) => b.name.length - a.name.length)
+    .map((c) => escapeRegExp(c.name))
+    .join('|')})`,
+  'g'
+);
+
+export interface LogTextSegment {
+  text: string;
+  card?: CardDef;
+}
+
+/**
+ * Splits a battle log message into plain text and interactive card-name mentions
+ * so every card referenced anywhere in the log can be hovered/clicked for inspection.
+ */
+export function parseLogTextWithCards(text: string): LogTextSegment[] {
+  if (!text) return [];
+  const parts = text.split(CARD_NAME_REGEX);
+  const segments: LogTextSegment[] = [];
+  for (const part of parts) {
+    if (!part) continue;
+    const card = CARD_BY_NAME[part];
+    if (card) {
+      segments.push({ text: part, card });
+    } else {
+      segments.push({ text: part });
+    }
+  }
+  return segments;
+}
+
 export function getCardDef(cardId: string): CardDef {
   const def = CARD_MAP[cardId];
   if (!def) {
@@ -2032,6 +2075,27 @@ export const PREBUILT_DECKS: DeckPreset[] = [
       ['black_f01', 3],
     ]),
   },
+  {
+    id: 'preset_green_summoner',
+    name: '世界樹の創世サモナー',
+    description: 'ソウルを高速で積み上げ、コスト軽減でパワー20の切札「世界樹の創世獣ユグドラ」を降臨させる。',
+    colors: ['green'],
+    cards: buildDeck([
+      ['green_u01', 4],
+      ['green_u03', 4],
+      ['green_u02', 4],
+      ['green_u04', 4],
+      ['green_u06', 3],
+      ['green_u07', 4],
+      ['green_u08', 3],
+      ['green_u09', 3],
+      ['green_u11', 2],
+      ['green_u12', 2],
+      ['green_s01', 3],
+      ['green_s02', 2],
+      ['green_f01', 2],
+    ]),
+  },
 ];
 
 export interface CpuOpponent {
@@ -2073,22 +2137,8 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
     difficulty: '中級',
     rewardCoins: 160,
     accentColor: 'green',
-    description: 'ソウル加速と踏み倒し召喚で大型獣を次々展開するサモナーデッキ。',
-    deck: buildDeck([
-      ['green_u01', 4],
-      ['green_u03', 4],
-      ['green_u02', 4],
-      ['green_u04', 4],
-      ['green_u06', 3],
-      ['green_u07', 4],
-      ['green_u08', 3],
-      ['green_u09', 3],
-      ['green_u11', 2],
-      ['green_u12', 2],
-      ['green_s01', 3],
-      ['green_s02', 2],
-      ['green_f01', 2],
-    ]),
+    description: 'ソウルを高速加速し、コスト軽減でパワー20の切札「世界樹の創世獣ユグドラ」を降臨させるサモナーデッキ。',
+    deck: PREBUILT_DECKS[4].cards,
   },
   {
     id: 'cpu_pink',

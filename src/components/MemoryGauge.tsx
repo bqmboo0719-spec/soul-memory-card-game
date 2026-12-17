@@ -7,6 +7,7 @@ interface MemoryGaugeProps {
   activePlayer: PlayerId;
   viewerId: PlayerId;
   previewCard?: CardDef | null;
+  previewEffectiveCost?: number;
 }
 
 const SLOTS = [5, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5];
@@ -16,9 +17,11 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
   activePlayer,
   viewerId,
   previewCard,
+  previewEffectiveCost,
 }) => {
   const isMyTurn = activePlayer === viewerId;
   const viewerMemory = isMyTurn ? activeMemory : -activeMemory;
+  const effectiveCost = previewCard ? (previewEffectiveCost ?? previewCard.cost) : 0;
 
   // Calculate preview landing spot if viewer hovers/selects a card on their turn
   let previewLanding: number | null = null;
@@ -26,7 +29,7 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
   let previewUnplayable = false;
 
   if (isMyTurn && previewCard && activeMemory >= 0) {
-    const rawAfterCost = activeMemory - previewCard.cost;
+    const rawAfterCost = activeMemory - effectiveCost;
     if (rawAfterCost < -5) {
       previewUnplayable = true;
     } else {
@@ -59,7 +62,7 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
               }}
             >
               {previewUnplayable
-                ? `✕ コスト${previewCard.cost}：相手5超過のためプレイ不可`
+                ? `✕ コスト${effectiveCost}：相手5超過のためプレイ不可`
                 : previewWillEndTurn
                 ? `→ 相手側 ${Math.abs(previewLanding!)}（効果後にターン自動終了）`
                 : `→ 自分側 ${previewLanding}（ターン継続！）`}

@@ -16,12 +16,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getCardDef } from '../../shared/cards';
+import { CARD_MAP, getCardDef, parseLogTextWithCards } from '../../shared/cards';
 import {
   canPlayCard,
   canPlayCardViaOverflow,
   canSoulCharge,
   canUnitAttack,
+  getEffectivePlayCost,
   getEffectiveSoulReq,
   getSoulCounts,
   getTotalSoulCount,
@@ -62,6 +63,28 @@ interface BattleBoardProps {
   onRematch?: () => void;
 }
 
+const CARD_TYPE_LABEL: Record<CardDef['type'], string> = {
+  unit: 'ユニット',
+  spell: 'スペル',
+  field: 'フィールド',
+};
+
+interface PlayCutInState {
+  key: number;
+  card: CardDef;
+  playerId: PlayerId;
+  playerName: string;
+  isMe: boolean;
+  viaOverflow: boolean;
+}
+
+interface TurnBannerState {
+  key: number;
+  turnNumber: number;
+  isMyTurn: boolean;
+  activePlayerName: string;
+}
+
 export const BattleBoard: React.FC<BattleBoardProps> = ({
   state,
   viewerId,
@@ -88,6 +111,12 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     title: string;
     cards: CardInstance[];
   } | null>(null);
+  const [playCutIn, setPlayCutIn] = useState<PlayCutInState | null>(null);
+  const [turnBanner, setTurnBanner] = useState<TurnBannerState | null>(null);
+
+  const cutInTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const turnDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const turnHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Battle BGM lifecycle
   useEffect(() => {
@@ -101,13 +130,18 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   useEffect(() => {
     return () => {
       soundEngine.stopBattleBgm();
+      if (cutInTimerRef.current) clearTimeout(cutInTimerRef.current);
+      if (turnDelayTimerRef.current) clearTimeout(turnDelayTimerRef.current);
+      if (turnHideTimerRef.current) clearTimeout(turnHideTimerRef.current);
     };
   }, []);
 
-  // State-driven Sound Effects (works for both player, CPU, and PvP opponent actions)
+  // State-driven Sound Effects, Card Play Cut-In, and Turn Change Banner
+  // (works reliably for both local player, CPU, and Online PvP opponent actions)
   const prevAudioSnapRef = useRef<{
     phase: GameState['phase'];
     turnNumber: number;
+    activePlayer: PlayerId;
     p0Life: number;
     p1Life: number;
     lastLogId: number;
@@ -119,6 +153,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     prevAudioSnapRef.current = {
       phase: state.phase,
       turnNumber: state.turnNumber,
+      activePlayer: state.activePlayer,
       p0Life: state.players[0].life,
       p1Life: state.players[1].life,
       lastLogId,
@@ -127,12 +162,17 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     if (!prev) return;
 
     if (prev.phase !== 'gameover' && state.phase === 'gameover') {
+      if (turnDelayTimerRef.current) clearTimeout(turnDelayTimerRef.current);
       soundEngine.playSe(state.winner === viewerId ? 'victory' : 'defeat');
       return;
     }
 
     const newLogs = state.logs.filter((l) => l.id > prev.lastLogId);
-    const hasOverflowLog = newLogs.some((l) => l.text.includes('オーバーフロー(OF)'));
+    const playLogs = newLogs.filter((l) => l.kind === 'play');
+    const latestPlayLog = playLogs.length > 0 ? playLogs[playLogs.length - 1] : null;
+    const hasOverflowLog = playLogs.some(
+      (l) => l.viaOverflow || l.text.includes('オーバーフロー(OF)')
+    );
     const hasSoulChargeLog = newLogs.some((l) => l.text.includes('ソウルチャージ'));
     const hasDestroyLog = newLogs.some((l) => l.text.includes('が破壊され'));
     const hasAttackLog = newLogs.some(
@@ -141,15 +181,39 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         l.text.includes('ダイレクトアタック') ||
         l.text.includes('バトル発生')
     );
-    const playLog = newLogs.find(
-      (l) => l.kind === 'play' && !l.text.includes('オーバーフロー(OF)')
-    );
 
     const lifeHealed =
       state.players[0].life > prev.p0Life || state.players[1].life > prev.p1Life;
     const lifeDamaged =
       state.players[0].life < prev.p0Life || state.players[1].life < prev.p1Life;
 
+    // 1. Trigger Center Card Play Cut-In Animation for ANY played card (self or opponent, normal or OF)
+    if (latestPlayLog) {
+      const resolvedCard =
+        (latestPlayLog.cardId ? CARD_MAP[latestPlayLog.cardId] : undefined) ??
+        parseLogTextWithCards(latestPlayLog.text).find((seg) => seg.card)?.card;
+      if (resolvedCard) {
+        const actorId: PlayerId = latestPlayLog.playerId ?? state.activePlayer;
+        const viaOverflow = Boolean(
+          latestPlayLog.viaOverflow || latestPlayLog.text.includes('オーバーフロー(OF)')
+        );
+        if (cutInTimerRef.current) clearTimeout(cutInTimerRef.current);
+        setPlayCutIn({
+          key: latestPlayLog.id,
+          card: resolvedCard,
+          playerId: actorId,
+          playerName: state.players[actorId].name,
+          isMe: actorId === viewerId,
+          viaOverflow,
+        });
+        cutInTimerRef.current = setTimeout(
+          () => setPlayCutIn(null),
+          viaOverflow ? 1200 : 1100
+        );
+      }
+    }
+
+    // 2. Action SFX
     if (hasOverflowLog) {
       soundEngine.playSe('playOverflow');
     } else if (hasDestroyLog) {
@@ -162,14 +226,50 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       soundEngine.playSe('heal');
     } else if (hasSoulChargeLog) {
       soundEngine.playSe('soulCharge');
-    } else if (playLog) {
-      if (playLog.text.includes('バトル場')) {
+    } else if (latestPlayLog) {
+      const playedCard = latestPlayLog.cardId ? CARD_MAP[latestPlayLog.cardId] : undefined;
+      if (playedCard?.type === 'field') {
+        soundEngine.playSe('playField');
+      } else if (playedCard?.type === 'unit' || latestPlayLog.text.includes('バトル場')) {
         soundEngine.playSe('playUnit');
       } else {
         soundEngine.playSe('playSpell');
       }
-    } else if (state.turnNumber > prev.turnNumber) {
-      soundEngine.playSe('turnChange');
+    }
+
+    // 3. Turn Change Banner & Dedicated SFX (independent of card play SFX, including Turn 1 after mulligan!)
+    const turnChanged =
+      state.phase === 'main' &&
+      (prev.phase !== 'main' ||
+        state.turnNumber > prev.turnNumber ||
+        state.activePlayer !== prev.activePlayer);
+
+    if (turnChanged) {
+      const nextIsMyTurn = state.activePlayer === viewerId;
+      const nextTurnNumber = state.turnNumber;
+      const nextActiveName = state.players[state.activePlayer].name;
+      const bannerKey = Date.now() + nextTurnNumber;
+      const delayMs = latestPlayLog ? 450 : 0;
+
+      if (turnDelayTimerRef.current) clearTimeout(turnDelayTimerRef.current);
+      if (turnHideTimerRef.current) clearTimeout(turnHideTimerRef.current);
+
+      const triggerTurnCue = () => {
+        soundEngine.playSe(nextIsMyTurn ? 'turnChangeMine' : 'turnChangeOpp');
+        setTurnBanner({
+          key: bannerKey,
+          turnNumber: nextTurnNumber,
+          isMyTurn: nextIsMyTurn,
+          activePlayerName: nextActiveName,
+        });
+        turnHideTimerRef.current = setTimeout(() => setTurnBanner(null), 950);
+      };
+
+      if (delayMs > 0) {
+        turnDelayTimerRef.current = setTimeout(triggerTurnCue, delayMs);
+      } else {
+        triggerTurnCue();
+      }
     }
   }, [state, viewerId]);
 
@@ -183,6 +283,9 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     [me.hand, selectedHandId]
   );
   const selectedHandDef = selectedHandCard ? getCardDef(selectedHandCard.cardId) : null;
+  const selectedEffectiveCost = selectedHandDef
+    ? getEffectivePlayCost(state, viewerId, selectedHandDef)
+    : 0;
   const selectedPlayCheck = selectedHandCard
     ? canPlayCard(state, viewerId, selectedHandCard.instanceId)
     : { ok: false, reason: '' };
@@ -208,6 +311,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     }
     return selectedHandDef;
   }, [hoveredCard, isMyTurn, me.hand, prompt, selectedHandDef]);
+
+  const memoryPreviewEffectiveCost = useMemo(() => {
+    if (!memoryPreviewCard) return undefined;
+    return getEffectivePlayCost(state, viewerId, memoryPreviewCard);
+  }, [memoryPreviewCard, state, viewerId]);
 
   const mySoulCounts = getSoulCounts(me as PlayerState);
   const oppSoulCounts = getSoulCounts(opp as PlayerState);
@@ -239,9 +347,6 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
 
   const handlePlaySelected = (useOverflow = false) => {
     if (!selectedHandCard || !selectedHandDef) return;
-    if (!useOverflow && selectedHandDef.type === 'field') {
-      soundEngine.playSe('playField');
-    }
     onAction({
       type: 'PLAY_CARD',
       playerId: viewerId,
@@ -567,6 +672,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           activePlayer={state.activePlayer}
           viewerId={viewerId}
           previewCard={memoryPreviewCard}
+          previewEffectiveCost={memoryPreviewEffectiveCost}
         />
 
         {/* INTERACTIVE BANNERS (Targeting / Attacking / Waiting for Opp Prompt) */}
@@ -790,7 +896,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   onClick={() => handlePlaySelected(false)}
                   title={selectedPlayCheck.reason}
                 >
-                  <Flame size={13} /> プレイ (コスト{selectedHandDef.cost})
+                  <Flame size={13} /> プレイ (コスト{selectedEffectiveCost}
+                  {selectedEffectiveCost < selectedHandDef.cost
+                    ? ` ← ${selectedHandDef.cost}`
+                    : ''}
+                  )
                 </button>
                 {selectedHandDef.overflow && (
                   <button
@@ -841,6 +951,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             ) : (
               me.hand.map((cardInst) => {
                 const def = getCardDef(cardInst.cardId);
+                const effCost = getEffectivePlayCost(state, viewerId, def);
                 const playCheck = canPlayCard(state, viewerId, cardInst.instanceId);
                 const ofCheck = canPlayCardViaOverflow(state, viewerId, cardInst.instanceId);
                 const isSelected = selectedHandId === cardInst.instanceId;
@@ -848,6 +959,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   <CardView
                     key={cardInst.instanceId}
                     card={def}
+                    effectiveCost={effCost}
                     playable={playCheck.ok || ofCheck.ok}
                     selected={isSelected}
                     onClick={() => {
@@ -885,7 +997,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           </div>
           {inspectedCard ? (
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span
                   style={{
                     fontSize: 11,
@@ -895,26 +1007,57 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 >
                   {inspectedCard.cardClass} / {COLOR_META[inspectedCard.color].label}
                 </span>
-                <span className={`rarity-badge rarity-${inspectedCard.rarity}`}>
-                  {inspectedCard.rarity}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <span className="card-type-pill">{CARD_TYPE_LABEL[inspectedCard.type]}</span>
+                  <span className={`rarity-badge rarity-${inspectedCard.rarity}`}>
+                    {inspectedCard.rarity}
+                  </span>
+                </div>
               </div>
               <div style={{ fontSize: 16, fontWeight: 900, marginTop: 4 }}>
                 {inspectedCard.name}
               </div>
-              <div
-                style={{
-                  display: 'flex',
-                  gap: 10,
-                  marginTop: 6,
-                  fontSize: 12,
-                  color: '#cbd5e1',
-                  fontWeight: 700,
-                }}
-              >
-                <span>コスト: {inspectedCard.cost}</span>
-                {inspectedCard.type === 'unit' && <span>基本パワー: {inspectedCard.power}</span>}
-              </div>
+              {(() => {
+                const inspectedEffCost = getEffectivePlayCost(state, viewerId, inspectedCard);
+                const hasDiscount = inspectedEffCost < inspectedCard.cost;
+                return (
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: 10,
+                      marginTop: 6,
+                      fontSize: 12,
+                      color: '#cbd5e1',
+                      fontWeight: 700,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span>
+                      コスト: {inspectedCard.cost}
+                      {hasDiscount && (
+                        <strong style={{ color: '#34d399', marginLeft: 5 }}>
+                          (現在 {inspectedEffCost})
+                        </strong>
+                      )}
+                    </span>
+                    {inspectedCard.type === 'unit' && <span>基本パワー: {inspectedCard.power}</span>}
+                  </div>
+                );
+              })()}
+              {inspectedCard.keywords.length > 0 && (
+                <div className="keyword-chips" style={{ marginTop: 6 }}>
+                  {inspectedCard.keywords.map((kw) => (
+                    <span
+                      key={kw}
+                      className={`keyword-chip ${
+                        kw === '速攻' ? 'haste' : kw === 'オーバーフロー' ? 'overflow' : ''
+                      }`}
+                    >
+                      {kw === 'ブロッカー' ? '🛡ブロッカー' : kw === '速攻' ? '⚡速攻' : '✦オーバーフロー'}
+                    </span>
+                  ))}
+                </div>
+              )}
               {(() => {
                 const req = getEffectiveSoulReq(inspectedCard);
                 const cols = BASE_COLORS.filter((c) => (req[c] ?? 0) > 0);
@@ -972,26 +1115,155 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             </div>
           ) : (
             <div style={{ fontSize: 12, color: '#64748b', paddingTop: 20 }}>
-              カードにカーソルを合わせると詳細な効果テキストが表示されます。
+              カードやバトルログ内のカード名にカーソルを合わせる（またはクリックする）と詳細な能力が表示されます。
             </div>
           )}
         </div>
 
         <div className="glass-panel log-box">
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', marginBottom: 4 }}>
-            <Layers size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-            バトルログ
+          <div
+            style={{
+              fontSize: 11,
+              fontWeight: 800,
+              color: '#94a3b8',
+              marginBottom: 4,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+            }}
+          >
+            <span>
+              <Layers size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+              バトルログ
+            </span>
+            <span style={{ fontSize: 9.5, fontWeight: 600, color: '#64748b' }}>
+              カード名ホバー/クリックで詳細
+            </span>
           </div>
-          {[...state.logs].reverse().map((log) => (
-            <div key={log.id} className={`log-entry kind-${log.kind}`}>
-              {log.turn > 0 && (
-                <span style={{ color: '#64748b', marginRight: 5 }}>[T{log.turn}]</span>
-              )}
-              {log.text}
-            </div>
-          ))}
+          {[...state.logs].reverse().map((log) => {
+            const segments = parseLogTextWithCards(log.text);
+            const fallbackCard = log.cardId ? CARD_MAP[log.cardId] : undefined;
+            const hasInlineCard = segments.some((seg) => Boolean(seg.card));
+            return (
+              <div
+                key={log.id}
+                className={`log-entry kind-${log.kind} ${fallbackCard ? 'has-card-ref' : ''}`}
+                onMouseEnter={() => {
+                  if (fallbackCard && !hasInlineCard) {
+                    setHoveredCard(fallbackCard);
+                  }
+                }}
+                onClick={() => {
+                  if (fallbackCard && !hasInlineCard) {
+                    setHoveredCard(fallbackCard);
+                  }
+                }}
+                title={
+                  fallbackCard && !hasInlineCard
+                    ? `関連カード「${fallbackCard.name}」の詳細を表示`
+                    : undefined
+                }
+              >
+                {log.turn > 0 && (
+                  <span style={{ color: '#64748b', marginRight: 5 }}>[T{log.turn}]</span>
+                )}
+                {segments.map((seg, idx) =>
+                  seg.card ? (
+                    <span
+                      key={idx}
+                      role="button"
+                      tabIndex={0}
+                      className="log-card-mention"
+                      style={{
+                        borderBottomColor: COLOR_META[seg.card.color].hex,
+                        color:
+                          seg.card.color === 'white'
+                            ? '#f8fafc'
+                            : seg.card.color === 'rainbow'
+                            ? '#fde047'
+                            : '#f1f5f9',
+                        backgroundColor: `${COLOR_META[seg.card.color].hex}22`,
+                      }}
+                      onMouseEnter={() => setHoveredCard(seg.card!)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setHoveredCard(seg.card!);
+                        soundEngine.playSe('select');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setHoveredCard(seg.card!);
+                        }
+                      }}
+                      title={`「${seg.card.name}」の詳細をプレビュー`}
+                    >
+                      {seg.text}
+                    </span>
+                  ) : (
+                    <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                  )
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
+
+      {/* ================= NON-BLOCKING ANIMATION OVERLAYS ================= */}
+
+      {/* A. CENTER CARD PLAY CUT-IN OVERLAY */}
+      {playCutIn && (
+        <div
+          key={playCutIn.key}
+          className={`play-cutin-overlay ${playCutIn.viaOverflow ? 'is-overflow' : ''}`}
+          aria-hidden="true"
+        >
+          <div
+            className="play-cutin-stage"
+            style={
+              {
+                '--cutin-color': COLOR_META[playCutIn.card.color].hex,
+                '--cutin-glow': COLOR_META[playCutIn.card.color].glow,
+              } as React.CSSProperties
+            }
+          >
+            <div className="play-cutin-aura" />
+            <div className={`play-cutin-label ${playCutIn.isMe ? 'mine' : 'opp'}`}>
+              {playCutIn.isMe ? '🔵 あなたのプレイ' : `🔴 相手のプレイ（${playCutIn.playerName}）`}
+            </div>
+            {playCutIn.viaOverflow && (
+              <div className="play-cutin-of-badge font-display">
+                ⚡ OVERFLOW ACTIVATED!
+              </div>
+            )}
+            <div className="play-cutin-card-frame">
+              <CardView card={playCutIn.card} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* B. TURN CHANGE BANNER OVERLAY */}
+      {turnBanner && (
+        <div
+          key={turnBanner.key}
+          className="turn-banner-overlay"
+          aria-hidden="true"
+        >
+          <div className={`turn-banner-bar ${turnBanner.isMyTurn ? 'your-turn' : 'opp-turn'}`}>
+            <div className="turn-banner-title font-display">
+              {turnBanner.isMyTurn ? 'YOUR TURN' : 'OPPONENT TURN'} — TURN {turnBanner.turnNumber}
+            </div>
+            <div className="turn-banner-sub">
+              {turnBanner.isMyTurn
+                ? `${turnBanner.activePlayerName}（あなた）のターン`
+                : `${turnBanner.activePlayerName} のターン`}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ================= MODALS ================= */}
 

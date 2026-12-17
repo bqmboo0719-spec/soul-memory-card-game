@@ -20,6 +20,11 @@ export type OverflowCondition = {
   count: number;
 };
 
+export type CostReductionDef = {
+  type: 'perTotalSoul';
+  amount: number;
+};
+
 export type SoulRequirement = Partial<Record<BaseColor, number>>;
 
 export type EffectDef =
@@ -127,6 +132,7 @@ export interface CardDef {
   soulReq: SoulRequirement;
   keywords: Keyword[];
   overflow?: OverflowCondition;
+  costReduction?: CostReductionDef;
   effects: EffectDef[];
   passives: PassiveDef[];
   rarity: Rarity;
@@ -248,6 +254,9 @@ export interface LogEntry {
   playerId: PlayerId | null;
   text: string;
   kind: 'info' | 'play' | 'combat' | 'effect' | 'turn' | 'win';
+  cardId?: string;
+  relatedCardIds?: string[];
+  viaOverflow?: boolean;
 }
 
 export interface GameState {

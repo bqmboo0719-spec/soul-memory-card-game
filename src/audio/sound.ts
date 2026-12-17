@@ -10,6 +10,8 @@ export type SoundEffect =
   | 'heal'
   | 'damage'
   | 'turnChange'
+  | 'turnChangeMine'
+  | 'turnChangeOpp'
   | 'packOpen'
   | 'packHighRarity'
   | 'victory'
@@ -486,6 +488,40 @@ class SoundEngine {
       case 'turnChange': {
         this.playTone({ dest, type: 'triangle', freq: 440, startTime: now, duration: 0.1, peakGain: 0.2 });
         this.playTone({ dest, type: 'triangle', freq: 587.33, startTime: now + 0.08, duration: 0.16, peakGain: 0.22 });
+        break;
+      }
+      case 'turnChangeMine': {
+        // Crisp, bright ascending chime for YOUR TURN
+        const notes = [587.33, 739.99, 880.0, 1174.66]; // D5 -> F#5 -> A5 -> D6
+        notes.forEach((f, idx) => {
+          this.playTone({
+            dest,
+            type: idx < 2 ? 'triangle' : 'sine',
+            freq: f,
+            startTime: now + idx * 0.055,
+            duration: idx === notes.length - 1 ? 0.28 : 0.14,
+            peakGain: idx === notes.length - 1 ? 0.28 : 0.22,
+            attack: 0.006,
+          });
+        });
+        break;
+      }
+      case 'turnChangeOpp': {
+        // Lower, tense descending cue for OPPONENT TURN
+        this.playKick(dest, now, 0.24);
+        const notes = [440.0, 349.23, 293.66]; // A4 -> F4 -> D4
+        notes.forEach((f, idx) => {
+          this.playTone({
+            dest,
+            type: idx === 0 ? 'sawtooth' : 'triangle',
+            freq: f,
+            startTime: now + idx * 0.065,
+            duration: idx === notes.length - 1 ? 0.24 : 0.14,
+            peakGain: idx === 0 ? 0.16 : 0.22,
+            attack: 0.006,
+            filterFreq: 1150,
+          });
+        });
         break;
       }
       case 'packOpen': {

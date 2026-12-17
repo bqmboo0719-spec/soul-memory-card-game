@@ -11,6 +11,7 @@ import {
 interface CardViewProps {
   card: CardDef;
   unit?: UnitInstance;
+  effectiveCost?: number;
   effectivePower?: number;
   effectiveKeywords?: Keyword[];
   size?: 'normal' | 'compact' | 'mini';
@@ -34,6 +35,7 @@ const TYPE_LABEL = {
 export const CardView: React.FC<CardViewProps> = ({
   card,
   unit,
+  effectiveCost,
   effectivePower,
   effectiveKeywords,
   size = 'normal',
@@ -51,6 +53,8 @@ export const CardView: React.FC<CardViewProps> = ({
   const keywords = effectiveKeywords ?? card.keywords;
   const basePower = card.power ?? 0;
   const dispPower = effectivePower ?? basePower;
+  const dispCost = effectiveCost ?? card.cost;
+  const isCostReduced = effectiveCost !== undefined && effectiveCost < card.cost;
 
   const effectiveSoulReq = getEffectiveSoulReq(card);
   const soulEntries = BASE_COLORS.filter((c) => (effectiveSoulReq[c] ?? 0) > 0).map((c) => ({
@@ -105,7 +109,12 @@ export const CardView: React.FC<CardViewProps> = ({
       {/* Top row: Cost, Type, Rarity */}
       <div>
         <div className="card-top-row">
-          <span className="cost-orb">{card.cost}</span>
+          <span
+            className={`cost-orb ${isCostReduced ? 'cost-reduced' : ''}`}
+            title={isCostReduced ? `コスト軽減中: 基本コスト ${card.cost} → ${dispCost}` : `コスト: ${card.cost}`}
+          >
+            {dispCost}
+          </span>
           <span className="card-type-pill">{TYPE_LABEL[card.type]}</span>
           <span className={`rarity-badge rarity-${card.rarity}`}>{card.rarity}</span>
         </div>
