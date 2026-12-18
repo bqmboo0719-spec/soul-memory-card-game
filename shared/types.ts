@@ -79,10 +79,11 @@ export type EffectDef =
       cardTypeFilter?: CardType;
       optional?: boolean;
     }
-  | {
+    | {
       type: 'destroyUnitWithPowerAtMost';
       maxPower: number;
       target: 'enemy' | 'any';
+      all?: boolean;
       optional?: boolean;
     }
   | {
@@ -120,6 +121,15 @@ export type EffectDef =
   | { type: 'healPerAlly'; perAlly: number }
   | { type: 'damagePerAlly'; perAlly: number }
   | { type: 'soulToHand'; optional?: boolean }
+  | {
+      type: 'recruitFromDeck';
+      exactCost?: number;
+      maxCost?: number;
+      colorFilter?: BaseColor;
+      cardTypeFilter?: CardType;
+      maxCount: number;
+      optional?: boolean;
+    }
   | { type: 'winGame' };
 
 export type PassiveDef =
@@ -147,7 +157,8 @@ export type PassiveDef =
   | { type: 'startOfTurnBuffAll'; amount: number }
   | { type: 'grantKeywordToAllies'; keyword: Keyword; colorFilter?: BaseColor }
   | { type: 'antiCheatSummonToDeckBottom' }
-  | { type: 'taxEnemySpellCost'; amount: number };
+  | { type: 'taxEnemySpellCost'; amount: number }
+  | { type: 'effectDamageBonus'; amount: number };
 
 export interface CardDef {
   id: string;
@@ -285,6 +296,16 @@ export type PendingPrompt =
       candidateInstanceIds: string[];
       optional: boolean;
       message: string;
+    }
+  | {
+      type: 'selectDeck';
+      playerId: PlayerId;
+      sourceCardId: string;
+      effect: EffectDef;
+      candidateCards: CardInstance[];
+      maxSelect: number;
+      optional: boolean;
+      message: string;
     };
 
 export interface LogEntry {
@@ -338,6 +359,7 @@ export type GameAction =
   | { type: 'RESPOND_SELECT_HAND'; playerId: PlayerId; instanceId: string | null }
   | { type: 'RESPOND_SELECT_GRAVE'; playerId: PlayerId; instanceIds: string[] }
   | { type: 'RESPOND_SELECT_SOUL'; playerId: PlayerId; instanceId: string | null }
+  | { type: 'RESPOND_SELECT_DECK'; playerId: PlayerId; instanceIds: string[] }
   | { type: 'END_TURN'; playerId: PlayerId }
   | { type: 'SURRENDER'; playerId: PlayerId };
 
@@ -420,7 +442,7 @@ export const COLOR_META: Record<
     hex: '#3b82f6',
     glow: 'rgba(59, 130, 246, 0.55)',
     bgGrad: 'linear-gradient(145deg, #0c1f4a 0%, #1d4ed8 55%, #07122b 100%)',
-    role: 'ドロー・メモリー操作の手数コンボ',
+    role: 'ドロー・エナジー操作の手数コンボ',
   },
   green: {
     label: 'グリーン',

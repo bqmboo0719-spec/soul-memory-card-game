@@ -15,9 +15,9 @@ import {
 import { BaseColor, GameAction, GameState, PlayerId } from './types';
 
 /**
- * Competent CPU AI for Soul Memory TCG.
+ * Competent CPU AI for Soul Energy TCG.
  * Evaluates mulligan, soul charging (prioritizing missing soul colors),
- * card play order (memory-gainers & low-cost combos first, winGame immediate!),
+ * card play order (energy-gainers & low-cost combos first),
  * combat (lethal checks, favorable trades on tapped units), and Blocker defense.
  */
 export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction | null {
@@ -30,11 +30,11 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
   // 1. Mulligan
   if (state.phase === 'mulligan') {
     if (me.mulliganDone) return null;
-    // Return cards with cost >= 4 or unplayable early spells (like Final Flash / Inferno Sign)
+    // Return cards with cost >= 4 or unplayable early spells (like Inferno Summon)
     const toReturn = me.hand
       .filter((c) => {
         const def = getCardDef(c.cardId);
-        if (def.id === 'rainbow_s01' || def.id === 'black_s05') return true;
+        if (def.id === 'black_s05') return true;
         if (def.cost >= 4) return true;
         if (def.type === 'spell' && Object.keys(def.soulReq).length >= 2) return true;
         return false;
@@ -222,17 +222,31 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
       }
       return { type: 'RESPOND_SELECT_SOUL', playerId: cpuId, instanceId: null };
     }
+
+    if (prompt.type === 'selectDeck') {
+      // Pick the best Cost-1 units from deck (prefer aura buffers like リボン振りのチアリーダー & ETB buffers like 桜舞う見習い踊り子)
+      const sorted = [...prompt.candidateCards].sort((a, b) => {
+        const scoreCard = (cardId: string) => {
+          const def = getCardDef(cardId);
+          let s = (def.power ?? 0) * 3 + def.cost * 2;
+          if (def.id === 'pink_u03') s += 20; // Aura +1 to all other allies
+          if (def.id === 'pink_u01') s += 18; // ETB +2 buff
+          if (def.passives.length > 0) s += 8;
+          if (def.effects.length > 0) s += 6;
+          return s;
+        };
+        return scoreCard(b.cardId) - scoreCard(a.cardId);
+      });
+      return {
+        type: 'RESPOND_SELECT_DECK',
+        playerId: cpuId,
+        instanceIds: sorted.slice(0, prompt.maxSelect).map((c) => c.instanceId),
+      };
+    }
   }
 
   // 3. Active Player Turn Actions
   if (state.activePlayer !== cpuId) return null;
-
-  // 3a. Immediate Win Check (ファイナルフラッシュ!)
-  for (const c of me.hand) {
-    if (c.cardId === 'rainbow_s01' && canPlayCard(state, cpuId, c.instanceId).ok) {
-      return { type: 'PLAY_CARD', playerId: cpuId, handInstanceId: c.instanceId };
-    }
-  }
 
   // 3b. Soul Charge (once per turn — mandatory to unlock minimum 1 Soul for colored cards!)
   const currentSouls = getSoulCounts(me);
@@ -391,7 +405,6 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
       const score = (def: ReturnType<typeof getCardDef>) => {
         const effCost = getEffectivePlayCost(state, cpuId, def);
         let s = 0;
-        if (def.id === 'rainbow_s01') s += 1000;
         if (def.id === 'black_s05') s += 90 + me.graveyard.length * 5;
         if (
           def.effects.some((e) => e.type === 'tapEnemyUnit' && e.all && e.freeze) &&
@@ -427,7 +440,6 @@ function pickBestSoulChargeCard(
 ): string | null {
   const me = state.players[cpuId];
   const soulCounts = getSoulCounts(me);
-  const hasFinalFlash = me.hand.some((c) => c.cardId === 'rainbow_s01');
 
   // Count how many cards of each base color are in hand
   const handColorCounts: Record<BaseColor, number> = {
@@ -466,10 +478,8 @@ function pickBestSoulChargeCard(
       if (handColorCounts[col] >= 2) {
         score += 70; // Charging 1 immediately unlocks the remaining cards of this color in hand!
       } else {
-        score += hasFinalFlash ? 55 : 40;
+        score += 40;
       }
-    } else if (hasFinalFlash && current === 0) {
-      score += 55;
     } else if (current < 2) {
       score += 22;
     } else if (current < 4) {

@@ -1292,3 +1292,168 @@ button:disabled {
   gap: 12px;
   justify-items: center;
 }
+
+/* =========================================================================
+   BATTLE UX UPGRADES: ZOOM BUTTON, ZOOM MODAL, PARKED DOCK, CONFIRM MODAL
+   ========================================================================= */
+.card-zoom-btn {
+  position: absolute;
+  bottom: 26px;
+  right: 4px;
+  z-index: 8;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.7);
+  background: rgba(7, 10, 20, 0.86);
+  color: #e0f2fe;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.card-zoom-btn:hover {
+  transform: scale(1.15);
+  background: rgba(14, 165, 233, 0.92);
+  border-color: #ffffff;
+}
+
+.field-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.field-chip:hover {
+  transform: translateY(-1px);
+  border-color: #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+
+.field-chip-zoom {
+  font-size: 10px;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.modal-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.btn-park-board {
+  background: rgba(14, 165, 233, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+}
+
+.btn-park-board:hover:not(:disabled) {
+  background: rgba(14, 165, 233, 0.32);
+  border-color: #7dd3fc;
+}
+
+.parked-dock-stack {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 24px));
+}
+
+.parked-modal-dock {
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.96), rgba(30, 27, 75, 0.96));
+  border: 2px solid #38bdf8;
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.72),
+    0 0 22px rgba(56, 189, 248, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: dockGlowPulse 2.2s infinite ease-in-out;
+}
+
+.parked-modal-dock.zone-dock {
+  border-color: #a855f7;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(168, 85, 247, 0.4);
+  animation: none;
+}
+
+@keyframes dockGlowPulse {
+  0%,
+  100% {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 16px rgba(56, 189, 248, 0.4);
+  }
+  50% {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 28px rgba(251, 191, 36, 0.6);
+  }
+}
+
+.zoom-modal-backdrop {
+  z-index: 120;
+}
+
+.zoom-modal-card {
+  max-width: 600px;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+}
+
+.zoom-modal-layout {
+  display: grid;
+  grid-template-columns: 184px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 600px) {
+  .zoom-modal-layout {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}
+
+.zoom-card-showcase {
+  display: flex;
+  justify-content: center;
+  padding: 18px 8px;
+}
+
+.zoom-card-scale {
+  transform: scale(1.22);
+  transform-origin: center;
+}
+
+.zoom-power-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  font-size: 12px;
+  align-items: center;
+}
+
+.confirm-modal-backdrop {
+  z-index: 130;
+}

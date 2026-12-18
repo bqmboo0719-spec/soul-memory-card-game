@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Coins,
   Eye,
@@ -7,6 +8,8 @@ import {
   Flame,
   Heart,
   Layers,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   RotateCcw,
   Shield,
@@ -40,6 +43,7 @@ import {
   GameState,
   PlayerId,
   PlayerState,
+  UnitInstance,
 } from '../../shared/types';
 import { soundEngine } from '../audio/sound';
 import { CardView } from './CardView';
@@ -85,6 +89,15 @@ interface TurnBannerState {
   activePlayerName: string;
 }
 
+type PendingPassConfirm =
+  | { kind: 'endTurn' }
+  | { kind: 'playCard'; handInstanceId: string; cardName: string; useOverflow: boolean };
+
+type ZoomedCardState =
+  | { kind: 'unit'; ownerId: PlayerId; unitInstanceId: string; card: CardDef }
+  | { kind: 'field'; ownerId: PlayerId; card: CardDef }
+  | { kind: 'card'; card: CardDef };
+
 export const BattleBoard: React.FC<BattleBoardProps> = ({
   state,
   viewerId,
@@ -107,10 +120,15 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const [selectedAttackerId, setSelectedAttackerId] = useState<string | null>(null);
   const [mulliganSelected, setMulliganSelected] = useState<string[]>([]);
   const [graveSelected, setGraveSelected] = useState<string[]>([]);
+  const [deckSelected, setDeckSelected] = useState<string[]>([]);
   const [inspectZone, setInspectZone] = useState<{
     title: string;
     cards: CardInstance[];
   } | null>(null);
+  const [promptParked, setPromptParked] = useState(false);
+  const [inspectZoneParked, setInspectZoneParked] = useState(false);
+  const [confirmPassAction, setConfirmPassAction] = useState<PendingPassConfirm | null>(null);
+  const [zoomedCard, setZoomedCard] = useState<ZoomedCardState | null>(null);
   const [playCutIn, setPlayCutIn] = useState<PlayCutInState | null>(null);
   const [turnBanner, setTurnBanner] = useState<TurnBannerState | null>(null);
 
@@ -277,6 +295,53 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const prompt = state.pendingPrompt;
   const isMyPrompt = prompt !== null && prompt.playerId === viewerId;
 
+  const promptKey = prompt
+    ? `${prompt.type}:${prompt.playerId}:${
+        'sourceCardId' in prompt ? prompt.sourceCardId : prompt.attackerId
+      }:${state.turnNumber}:${state.logs.length}`
+    : null;
+
+  // Automatically reset parked state & multi-select buffers when a prompt arrives or resolves
+  useEffect(() => {
+    setPromptParked(false);
+    setGraveSelected([]);
+    setDeckSelected([]);
+  }, [promptKey]);
+
+  // Automatically reset zone inspector parked state when opening/closing a zone
+  useEffect(() => {
+    setInspectZoneParked(false);
+  }, [inspectZone]);
+
+  // Clear turn-pass confirmation if turn/phase/prompt changes
+  useEffect(() => {
+    setConfirmPassAction(null);
+  }, [state.phase, state.activePlayer, state.turnNumber, promptKey]);
+
+  // Escape key closes zoomed card modal or turn-pass confirmation
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (confirmPassAction) {
+          setConfirmPassAction(null);
+        } else if (zoomedCard) {
+          setZoomedCard(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmPassAction, zoomedCard]);
+
+  const attackableUnits = useMemo(
+    () =>
+      isMyTurn && prompt === null
+        ? me.battlefield.filter((u) => canUnitAttack(state, viewerId, u))
+        : [],
+    [isMyTurn, prompt, me.battlefield, state, viewerId]
+  );
+  const hasAttackableUnits = attackableUnits.length > 0;
+
   // Validate selections still exist
   const selectedHandCard = useMemo(
     () => me.hand.find((c) => c.instanceId === selectedHandId) ?? null,
@@ -345,16 +410,97 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     setMulliganSelected([]);
   };
 
-  const handlePlaySelected = (useOverflow = false) => {
-    if (!selectedHandCard || !selectedHandDef) return;
+  const executePlayCard = (handInstanceId: string, useOverflow = false) => {
     onAction({
       type: 'PLAY_CARD',
       playerId: viewerId,
-      handInstanceId: selectedHandCard.instanceId,
+      handInstanceId,
       useOverflow,
     });
     setSelectedHandId(null);
     setSelectedAttackerId(null);
+  };
+
+  const executeEndTurn = () => {
+    setSelectedHandId(null);
+    setSelectedAttackerId(null);
+    onAction({ type: 'END_TURN', playerId: viewerId });
+  };
+
+  const handlePlaySelected = (useOverflow = false) => {
+    if (!selectedHandCard || !selectedHandDef) return;
+    if (!useOverflow && hasAttackableUnits) {
+      const guaranteedEnergyGain = selectedHandDef.effects.reduce(
+        (sum, e) => sum + (e.type === 'memoryGain' ? e.amount : 0),
+        0
+      );
+      const projectedEnergy = Math.min(
+        state.rules.maxMemory,
+        state.memory - selectedEffectiveCost + guaranteedEnergyGain
+      );
+      if (projectedEnergy < 0) {
+        soundEngine.playSe('select');
+        setConfirmPassAction({
+          kind: 'playCard',
+          handInstanceId: selectedHandCard.instanceId,
+          cardName: selectedHandDef.name,
+          useOverflow: false,
+        });
+        return;
+      }
+    }
+    executePlayCard(selectedHandCard.instanceId, useOverflow);
+  };
+
+  const handleRequestEndTurn = () => {
+    if (hasAttackableUnits) {
+      soundEngine.playSe('select');
+      setConfirmPassAction({ kind: 'endTurn' });
+      return;
+    }
+    executeEndTurn();
+  };
+
+  const handleConfirmPassTurn = () => {
+    if (!confirmPassAction) return;
+    const pending = confirmPassAction;
+    setConfirmPassAction(null);
+    if (pending.kind === 'endTurn') {
+      executeEndTurn();
+    } else {
+      executePlayCard(pending.handInstanceId, pending.useOverflow);
+    }
+  };
+
+  const openZoomUnit = (ownerId: PlayerId, unit: UnitInstance) => {
+    const def = getCardDef(unit.cardId);
+    soundEngine.playSe('select');
+    setHoveredCard(def);
+    setZoomedCard({
+      kind: 'unit',
+      ownerId,
+      unitInstanceId: unit.instanceId,
+      card: def,
+    });
+  };
+
+  const openZoomField = (ownerId: PlayerId, def: CardDef) => {
+    soundEngine.playSe('select');
+    setHoveredCard(def);
+    setZoomedCard({
+      kind: 'field',
+      ownerId,
+      card: def,
+    });
+  };
+
+  const openZoomCard = (def: CardDef) => {
+    soundEngine.playSe('select');
+    setHoveredCard(def);
+    setZoomedCard({
+      kind: 'card',
+      card: def,
+    });
   };
 
   const handleSoulChargeSelected = () => {
@@ -377,10 +523,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       return;
     }
 
-    // 2. If attacking mode & clicked enemy tapped unit
-    if (activeAttacker && ownerId === oppId) {
+    // 2. If attacking mode & clicked enemy tapped unit -> attack it; otherwise zoom inspect enemy unit
+    if (ownerId === oppId) {
       const targetUnit = opp.battlefield.find((u) => u.instanceId === unitId);
-      if (targetUnit && targetUnit.tapped) {
+      if (!targetUnit) return;
+      if (activeAttacker && targetUnit.tapped) {
         onAction({
           type: 'ATTACK',
           playerId: viewerId,
@@ -388,17 +535,22 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           target: { kind: 'unit', unitId },
         });
         setSelectedAttackerId(null);
+      } else {
+        openZoomUnit(oppId, targetUnit);
       }
       return;
     }
 
-    // 3. Clicking own unit selects/deselects attacker
-    if (ownerId === viewerId && isMyTurn && !prompt) {
+    // 3. Clicking own unit: if attackable during own turn without prompt -> select/deselect attacker; otherwise zoom inspect!
+    if (ownerId === viewerId) {
       const unit = me.battlefield.find((u) => u.instanceId === unitId);
-      if (unit && canUnitAttack(state, viewerId, unit)) {
+      if (!unit) return;
+      if (isMyTurn && !prompt && canUnitAttack(state, viewerId, unit)) {
         soundEngine.playSe('select');
         setSelectedHandId(null);
         setSelectedAttackerId((prev) => (prev === unitId ? null : unitId));
+      } else {
+        openZoomUnit(viewerId, unit);
       }
     }
   };
@@ -630,11 +782,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       effectiveKeywords={effKw}
                       size="compact"
                       targetable={isSelectTarget || isAttackTarget}
-                      onClick={
-                        isSelectTarget || isAttackTarget
-                          ? () => handleClickUnit(oppId, u.instanceId)
-                          : undefined
-                      }
+                      onClick={() => handleClickUnit(oppId, u.instanceId)}
+                      onZoom={() => openZoomUnit(oppId, u)}
                       onMouseEnter={() => setHoveredCard(def)}
                     />
                   );
@@ -656,17 +805,19 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   key={f.instanceId}
                   className="field-chip"
                   style={{ background: COLOR_META[def.color].bgGrad }}
+                  onClick={() => openZoomField(oppId, def)}
                   onMouseEnter={() => setHoveredCard(def)}
-                  title={def.text}
+                  title={`クリックで詳細を拡大表示：${def.text}`}
                 >
                   <div>{def.name}</div>
+                  <span className="field-chip-zoom" aria-hidden="true">🔍</span>
                 </div>
               );
             })}
           </div>
         </div>
 
-        {/* SHARED 5-0-5 MEMORY GAUGE */}
+        {/* SHARED 5-0-5 ENERGY GAUGE */}
         <MemoryGauge
           activeMemory={state.memory}
           activePlayer={state.activePlayer}
@@ -722,7 +873,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           >
             <span>
               ⏳ {opp.name} が
-              {prompt.type === 'blocker' ? 'ブロッカーの使用' : 'カード効果の対象'}
+              {prompt.type === 'blocker'
+                ? 'ブロッカーの使用'
+                : prompt.type === 'selectDeck'
+                ? '山札からの選択'
+                : 'カード効果の対象'}
               を選択しています...
             </span>
           </div>
@@ -766,11 +921,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       selected={activeAttacker?.instanceId === u.instanceId}
                       targetable={isSelectTarget}
                       blockerHighlight={isBlockerOpt}
-                      onClick={
-                        isSelectTarget || canAtk
-                          ? () => handleClickUnit(viewerId, u.instanceId)
-                          : undefined
-                      }
+                      onClick={() => handleClickUnit(viewerId, u.instanceId)}
+                      onZoom={() => openZoomUnit(viewerId, u)}
                       onMouseEnter={() => setHoveredCard(def)}
                     />
                   );
@@ -792,10 +944,12 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   key={f.instanceId}
                   className="field-chip"
                   style={{ background: COLOR_META[def.color].bgGrad }}
+                  onClick={() => openZoomField(viewerId, def)}
                   onMouseEnter={() => setHoveredCard(def)}
-                  title={def.text}
+                  title={`クリックで詳細を拡大表示：${def.text}`}
                 >
                   <div>{def.name}</div>
+                  <span className="field-chip-zoom" aria-hidden="true">🔍</span>
                 </div>
               );
             })}
@@ -852,14 +1006,10 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             <button
               className="btn btn-gold btn-sm"
               disabled={!isMyTurn || prompt !== null || state.memory < 0}
-              onClick={() => {
-                setSelectedHandId(null);
-                setSelectedAttackerId(null);
-                onAction({ type: 'END_TURN', playerId: viewerId });
-              }}
-              title="手動パス：相手の開始メモリーを2にしてターン終了します"
+              onClick={handleRequestEndTurn}
+              title="手動パス：相手の開始エナジーを2にしてターン終了します"
             >
-              ターン終了 (パス → 相手メモリー2)
+              ターン終了 (パス → 相手エナジー2)
             </button>
           </div>
         </div>
@@ -1291,7 +1441,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 <p style={{ margin: '0 0 14px', fontSize: 13, color: '#94a3b8' }}>
                   山札に戻して引き直したいカードを好きな枚数（0〜5枚）クリックで選択してください。
                   <br />
-                  先攻：<strong>{state.players[state.firstPlayer].name}</strong>（1ターン目ドローなし・メモリー0開始）
+                  先攻：<strong>{state.players[state.firstPlayer].name}</strong>（1ターン目ドローなし・エナジー0開始）
                 </p>
                 <div
                   style={{
@@ -1341,12 +1491,23 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       )}
 
       {/* 2. BLOCKER INTERCEPTION MODAL */}
-      {isMyPrompt && prompt?.type === 'blocker' && (
+      {isMyPrompt && prompt?.type === 'blocker' && !promptParked && (
         <div className="modal-backdrop">
           <div className="modal-card">
-            <h2 style={{ margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Shield color="#34d399" /> ブロッカー発動確認
-            </h2>
+            <div className="modal-header-bar">
+              <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Shield color="#34d399" /> ブロッカー発動確認
+              </h2>
+              <button
+                className="btn btn-sm btn-park-board"
+                onClick={() => {
+                  soundEngine.playSe('select');
+                  setPromptParked(true);
+                }}
+              >
+                <Minimize2 size={14} /> 盤面を見る（右下に保留）
+              </button>
+            </div>
             {(() => {
               const atkUnit = opp.battlefield.find((u) => u.instanceId === prompt.attackerId);
               const atkDef = atkUnit ? getCardDef(atkUnit.cardId) : null;
@@ -1384,6 +1545,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     effectivePower={getUnitEffectivePower(state, viewerId, u)}
                     effectiveKeywords={getUnitKeywords(state, viewerId, u)}
                     blockerHighlight
+                    onZoom={() => openZoomUnit(viewerId, u)}
                     onClick={() =>
                       onAction({
                         type: 'RESPOND_BLOCKER',
@@ -1395,7 +1557,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 );
               })}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
               <button
                 className="btn btn-danger"
                 onClick={() =>
@@ -1414,10 +1576,21 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       )}
 
       {/* 3. SELECT HAND CARD MODAL (Soul charge from hand / Cheat play) */}
-      {isMyPrompt && prompt?.type === 'selectHandCard' && (
+      {isMyPrompt && prompt?.type === 'selectHandCard' && !promptParked && (
         <div className="modal-backdrop">
           <div className="modal-card">
-            <h2 style={{ margin: '0 0 10px', fontSize: 18 }}>✨ {prompt.message}</h2>
+            <div className="modal-header-bar">
+              <h2 style={{ margin: 0, fontSize: 18 }}>✨ {prompt.message}</h2>
+              <button
+                className="btn btn-sm btn-park-board"
+                onClick={() => {
+                  soundEngine.playSe('select');
+                  setPromptParked(true);
+                }}
+              >
+                <Minimize2 size={14} /> 盤面を見る（右下に保留）
+              </button>
+            </div>
             <div
               style={{
                 display: 'flex',
@@ -1430,11 +1603,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               {prompt.candidateInstanceIds.map((cid) => {
                 const c = me.hand.find((h) => h.instanceId === cid);
                 if (!c) return null;
+                const def = getCardDef(c.cardId);
                 return (
                   <CardView
                     key={cid}
-                    card={getCardDef(c.cardId)}
+                    card={def}
                     playable
+                    onZoom={() => openZoomCard(def)}
                     onClick={() =>
                       onAction({
                         type: 'RESPOND_SELECT_HAND',
@@ -1466,11 +1641,22 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         </div>
       )}
 
-      {/* 4. SELECT GRAVEYARD CARD MODAL (Single revive or Inferno Sign multi-select!) */}
-      {isMyPrompt && prompt?.type === 'selectGraveCard' && (
+      {/* 4. SELECT GRAVEYARD CARD MODAL (Single revive or Inferno Summon multi-select!) */}
+      {isMyPrompt && prompt?.type === 'selectGraveCard' && !promptParked && (
         <div className="modal-backdrop">
           <div className="modal-card">
-            <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>💀 {prompt.message}</h2>
+            <div className="modal-header-bar">
+              <h2 style={{ margin: 0, fontSize: 18 }}>💀 {prompt.message}</h2>
+              <button
+                className="btn btn-sm btn-park-board"
+                onClick={() => {
+                  soundEngine.playSe('select');
+                  setPromptParked(true);
+                }}
+              >
+                <Minimize2 size={14} /> 盤面を見る（右下に保留）
+              </button>
+            </div>
             <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 0 }}>
               選択中: {graveSelected.length} / 最大 {prompt.maxSelect}枚
             </p>
@@ -1486,13 +1672,16 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               {prompt.candidateInstanceIds.map((cid) => {
                 const c = me.graveyard.find((g) => g.instanceId === cid);
                 if (!c) return null;
+                const def = getCardDef(c.cardId);
                 const isSel = graveSelected.includes(cid);
                 return (
                   <CardView
                     key={cid}
-                    card={getCardDef(c.cardId)}
+                    card={def}
                     selected={isSel}
                     playable={!isSel && graveSelected.length < prompt.maxSelect}
+                    onZoom={() => openZoomCard(def)}
+                    onMouseEnter={() => setHoveredCard(def)}
                     onClick={() => {
                       if (prompt.maxSelect === 1) {
                         setGraveSelected([cid]);
@@ -1556,12 +1745,23 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       )}
 
       {/* 5. SELECT SOUL CARD MODAL (Green Soul-Zone Summon or Soul-to-Hand) */}
-      {isMyPrompt && prompt?.type === 'selectSoulCard' && (
+      {isMyPrompt && prompt?.type === 'selectSoulCard' && !promptParked && (
         <div className="modal-backdrop">
           <div className="modal-card">
-            <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>
-              {prompt.effect.type === 'cheatPlayFromSoul' ? '🌿' : '✨'} {prompt.message}
-            </h2>
+            <div className="modal-header-bar">
+              <h2 style={{ margin: 0, fontSize: 18 }}>
+                {prompt.effect.type === 'cheatPlayFromSoul' ? '🌿' : '✨'} {prompt.message}
+              </h2>
+              <button
+                className="btn btn-sm btn-park-board"
+                onClick={() => {
+                  soundEngine.playSe('select');
+                  setPromptParked(true);
+                }}
+              >
+                <Minimize2 size={14} /> 盤面を見る（右下に保留）
+              </button>
+            </div>
             <p style={{ margin: '0 0 10px', fontSize: 12, color: '#94a3b8' }}>
               {prompt.effect.type === 'cheatPlayFromSoul'
                 ? '選択したカードをソウルゾーンから取り除き、コストを支払わずバトル場に登場させます。'
@@ -1585,6 +1785,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     key={cid}
                     card={def}
                     playable
+                    onZoom={() => openZoomCard(def)}
                     onMouseEnter={() => setHoveredCard(def)}
                     onClick={() =>
                       onAction({
@@ -1617,22 +1818,132 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         </div>
       )}
 
-      {/* 6. ZONE INSPECTOR MODAL */}
-      {inspectZone && (
-        <div className="modal-backdrop" onClick={() => setInspectZone(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      {/* 5b. SELECT DECK CARD MODAL (Pink Deck Recruit: セレナ / プリマドンナ) */}
+      {isMyPrompt && prompt?.type === 'selectDeck' && !promptParked && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <div className="modal-header-bar">
+              <h2 style={{ margin: 0, fontSize: 18 }}>🌸 {prompt.message}</h2>
+              <button
+                className="btn btn-sm btn-park-board"
+                onClick={() => {
+                  soundEngine.playSe('select');
+                  setPromptParked(true);
+                }}
+              >
+                <Minimize2 size={14} /> 盤面を見る（右下に保留）
+              </button>
+            </div>
+            <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 0 }}>
+              選択中: {deckSelected.length} / 最大 {prompt.maxSelect}体（選択後、山札は自動でシャッフルされます）
+            </p>
             <div
               style={{
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 14,
+                gap: 10,
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                margin: '14px 0',
               }}
             >
-              <h3 style={{ margin: 0 }}>{inspectZone.title}</h3>
-              <button className="btn btn-sm" onClick={() => setInspectZone(null)}>
-                <X size={14} /> 閉じる
+              {prompt.candidateCards.map((c) => {
+                const def = getCardDef(c.cardId);
+                const isSel = deckSelected.includes(c.instanceId);
+                return (
+                  <CardView
+                    key={c.instanceId}
+                    card={def}
+                    selected={isSel}
+                    playable={!isSel && deckSelected.length < prompt.maxSelect}
+                    onZoom={() => openZoomCard(def)}
+                    onMouseEnter={() => setHoveredCard(def)}
+                    onClick={() => {
+                      soundEngine.playSe('select');
+                      if (prompt.maxSelect === 1) {
+                        setDeckSelected((prev) =>
+                          prev.includes(c.instanceId) ? [] : [c.instanceId]
+                        );
+                      } else {
+                        setDeckSelected((prev) =>
+                          prev.includes(c.instanceId)
+                            ? prev.filter((x) => x !== c.instanceId)
+                            : prev.length < prompt.maxSelect
+                            ? [...prev, c.instanceId]
+                            : prev
+                        );
+                      }
+                    }}
+                  />
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+              {prompt.maxSelect > 1 && prompt.candidateCards.length > 0 && (
+                <button
+                  className="btn btn-gold"
+                  onClick={() =>
+                    setDeckSelected(
+                      prompt.candidateCards.slice(0, prompt.maxSelect).map((c) => c.instanceId)
+                    )
+                  }
+                >
+                  最大数を選択 ({prompt.maxSelect}体)
+                </button>
+              )}
+              <button
+                className="btn btn-primary"
+                disabled={deckSelected.length === 0 && !prompt.optional}
+                onClick={() => {
+                  onAction({
+                    type: 'RESPOND_SELECT_DECK',
+                    playerId: viewerId,
+                    instanceIds: deckSelected,
+                  });
+                  setDeckSelected([]);
+                }}
+              >
+                <Check size={14} /> 決定 ({deckSelected.length}体)
               </button>
+              {prompt.optional && (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setDeckSelected([]);
+                    onAction({
+                      type: 'RESPOND_SELECT_DECK',
+                      playerId: viewerId,
+                      instanceIds: [],
+                    });
+                  }}
+                >
+                  選ばずにスキップ
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. ZONE INSPECTOR MODAL */}
+      {inspectZone && !inspectZoneParked && (
+        <div className="modal-backdrop" onClick={() => setInspectZone(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header-bar">
+              <h3 style={{ margin: 0 }}>{inspectZone.title}</h3>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  className="btn btn-sm btn-park-board"
+                  onClick={() => {
+                    soundEngine.playSe('select');
+                    setInspectZoneParked(true);
+                  }}
+                >
+                  <Minimize2 size={14} /> 盤面を見る（右下に保留）
+                </button>
+                <button className="btn btn-sm" onClick={() => setInspectZone(null)}>
+                  <X size={14} /> 閉じる
+                </button>
+              </div>
             </div>
             {inspectZone.cards.length === 0 ? (
               <p style={{ color: '#94a3b8', textAlign: 'center', padding: 20 }}>
@@ -1647,16 +1958,434 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   justifyContent: 'center',
                 }}
               >
-                {inspectZone.cards.map((c) => (
-                  <CardView key={c.instanceId} card={getCardDef(c.cardId)} size="compact" />
-                ))}
+                {inspectZone.cards.map((c) => {
+                  const def = getCardDef(c.cardId);
+                  return (
+                    <CardView
+                      key={c.instanceId}
+                      card={def}
+                      size="compact"
+                      onClick={() => openZoomCard(def)}
+                      onZoom={() => openZoomCard(def)}
+                      onMouseEnter={() => setHoveredCard(def)}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* 7. GAMEOVER RESULT MODAL */}
+      {/* PARKED BOTTOM-RIGHT DOCKS (Prompt & Zone Inspector) */}
+      {((isMyPrompt &&
+        prompt &&
+        promptParked &&
+        (prompt.type === 'blocker' ||
+          prompt.type === 'selectHandCard' ||
+          prompt.type === 'selectGraveCard' ||
+          prompt.type === 'selectSoulCard' ||
+          prompt.type === 'selectDeck')) ||
+        (inspectZone && inspectZoneParked)) && (
+        <div className="parked-dock-stack">
+          {isMyPrompt &&
+            prompt &&
+            promptParked &&
+            prompt.type !== 'selectUnit' && (
+              <div className="parked-modal-dock">
+                <div style={{ fontSize: 12.5, fontWeight: 900, color: '#fde047' }}>
+                  保留中：
+                  {prompt.type === 'blocker'
+                    ? 'ブロッカー選択'
+                    : prompt.type === 'selectGraveCard'
+                    ? '墓地回収 / 蘇生選択'
+                    : prompt.type === 'selectSoulCard'
+                    ? 'ソウル選択'
+                    : prompt.type === 'selectDeck'
+                    ? '山札リクルート選択'
+                    : '手札選択'}
+                </div>
+                <div style={{ fontSize: 11.5, color: '#cbd5e1', lineHeight: 1.4 }}>
+                  盤面・エナジー・各カード詳細（クリックで拡大）を確認できます。
+                </div>
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    soundEngine.playSe('select');
+                    setPromptParked(false);
+                  }}
+                >
+                  <Maximize2 size={14} /> 選択画面に戻る
+                </button>
+              </div>
+            )}
+
+          {inspectZone && inspectZoneParked && (
+            <div className="parked-modal-dock zone-dock">
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#e9d5ff' }}>
+                保留中：{inspectZone.title}
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  className="btn btn-primary btn-sm"
+                  style={{ flex: 1 }}
+                  onClick={() => {
+                    soundEngine.playSe('select');
+                    setInspectZoneParked(false);
+                  }}
+                >
+                  <Maximize2 size={13} /> 選択画面に戻る
+                </button>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setInspectZone(null);
+                    setInspectZoneParked(false);
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 7. CONFIRM PASS TURN MODAL (When attackable units exist!) */}
+      {confirmPassAction && (
+        <div
+          className="modal-backdrop confirm-modal-backdrop"
+          onClick={() => setConfirmPassAction(null)}
+        >
+          <div
+            className="modal-card"
+            style={{ maxWidth: 460, textAlign: 'center', borderColor: 'rgba(251, 191, 36, 0.65)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+              <AlertTriangle size={36} color="#fbbf24" />
+            </div>
+            <h3 style={{ margin: '0 0 10px', fontSize: 17, lineHeight: 1.5, color: '#fef08a' }}>
+              攻撃可能なユニットが存在しますが、相手にターンを渡してもよろしいですか？
+            </h3>
+            <p style={{ margin: '0 0 18px', fontSize: 12.5, color: '#cbd5e1' }}>
+              攻撃可能な自分のユニットが <strong>{attackableUnits.length}体</strong> います。
+              {confirmPassAction.kind === 'playCard' && (
+                <>
+                  <br />「{confirmPassAction.cardName}」をプレイするとエナジーが相手側に渡ります。
+                </>
+              )}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button className="btn btn-gold" onClick={handleConfirmPassTurn}>
+                はい、ターンを渡す
+              </button>
+              <button className="btn" onClick={() => setConfirmPassAction(null)}>
+                キャンセル
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. ZOOMED CARD DETAIL MODAL (Battlefield Units, Fields, and Inspected Cards) */}
+      {zoomedCard &&
+        (() => {
+          const liveUnit =
+            zoomedCard.kind === 'unit'
+              ? state.players[zoomedCard.ownerId].battlefield.find(
+                  (u) => u.instanceId === zoomedCard.unitInstanceId
+                ) ?? null
+              : null;
+          const card = zoomedCard.card;
+          const meta = COLOR_META[card.color];
+          const basePower = card.power ?? 0;
+          const effPower =
+            zoomedCard.kind === 'unit' && liveUnit
+              ? getUnitEffectivePower(state, zoomedCard.ownerId, liveUnit)
+              : basePower;
+          const effKeywords =
+            zoomedCard.kind === 'unit' && liveUnit
+              ? getUnitKeywords(state, zoomedCard.ownerId, liveUnit)
+              : card.keywords;
+          const effCost = getEffectivePlayCost(
+            state,
+            zoomedCard.kind === 'card' ? viewerId : zoomedCard.ownerId,
+            card
+          );
+          const req = getEffectiveSoulReq(card);
+          const reqCols = BASE_COLORS.filter((c) => (req[c] ?? 0) > 0);
+          const permMod = liveUnit?.powerMod ?? 0;
+          const turnMod = liveUnit?.turnPowerMod ?? 0;
+          const passiveMod = liveUnit ? effPower - basePower - permMod - turnMod : 0;
+          const canAttackFromZoom = Boolean(
+            zoomedCard.kind === 'unit' &&
+              zoomedCard.ownerId === viewerId &&
+              liveUnit &&
+              isMyTurn &&
+              !prompt &&
+              canUnitAttack(state, viewerId, liveUnit)
+          );
+
+          return (
+            <div
+              className="modal-backdrop zoom-modal-backdrop"
+              onClick={() => setZoomedCard(null)}
+            >
+              <div
+                className="modal-card zoom-modal-card"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="modal-header-bar">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {zoomedCard.kind !== 'card' && (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 900,
+                          padding: '2px 8px',
+                          borderRadius: 6,
+                          background:
+                            zoomedCard.ownerId === viewerId
+                              ? 'rgba(56, 189, 248, 0.2)'
+                              : 'rgba(244, 63, 94, 0.2)',
+                          border: `1px solid ${
+                            zoomedCard.ownerId === viewerId ? '#38bdf8' : '#fb7185'
+                          }`,
+                          color: zoomedCard.ownerId === viewerId ? '#7dd3fc' : '#fda4af',
+                        }}
+                      >
+                        {zoomedCard.ownerId === viewerId ? '自分のバトル場' : '相手のバトル場'}
+                      </span>
+                    )}
+                    <span style={{ fontSize: 12, fontWeight: 800, color: meta.hex }}>
+                      {card.cardClass} / {meta.label}
+                    </span>
+                    <span className="card-type-pill">{CARD_TYPE_LABEL[card.type]}</span>
+                    <span className={`rarity-badge rarity-${card.rarity}`}>{card.rarity}</span>
+                  </div>
+                  <button className="btn btn-sm" onClick={() => setZoomedCard(null)}>
+                    <X size={14} /> 閉じる
+                  </button>
+                </div>
+
+                <div className="zoom-modal-layout">
+                  <div className="zoom-card-showcase">
+                    <div className="zoom-card-scale">
+                      <CardView
+                        card={card}
+                        unit={liveUnit ?? undefined}
+                        effectiveCost={effCost}
+                        effectivePower={card.type === 'unit' ? effPower : undefined}
+                        effectiveKeywords={effKeywords}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <h2 style={{ margin: '0 0 8px', fontSize: 22, lineHeight: 1.25 }}>
+                      {card.name}
+                    </h2>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: 12,
+                        flexWrap: 'wrap',
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: '#e2e8f0',
+                      }}
+                    >
+                      <span>
+                        コスト: {card.cost}
+                        {effCost !== card.cost && (
+                          <strong
+                            style={{
+                              marginLeft: 5,
+                              color: effCost < card.cost ? '#34d399' : '#fda4af',
+                            }}
+                          >
+                            (現在 {effCost})
+                          </strong>
+                        )}
+                      </span>
+                      {reqCols.length > 0 && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          必要ソウル:
+                          {reqCols.map((c) => (
+                            <span
+                              key={c}
+                              className="soul-pip"
+                              style={{ borderColor: COLOR_META[c].hex, fontSize: 11 }}
+                            >
+                              <span
+                                className="soul-dot"
+                                style={{ background: COLOR_META[c].hex }}
+                              />
+                              {COLOR_META[c].jpColor}
+                              {req[c]}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Power & Breakdown for Units */}
+                    {card.type === 'unit' && (
+                      <div className="zoom-power-breakdown">
+                        <span
+                          className={`power-badge ${
+                            liveUnit && effPower > basePower
+                              ? 'buffed'
+                              : liveUnit && effPower < basePower
+                              ? 'debuffed'
+                              : ''
+                          }`}
+                          style={{ marginLeft: 0, fontSize: 16, padding: '4px 10px' }}
+                        >
+                          現在パワー {effPower}
+                        </span>
+                        <span style={{ color: '#cbd5e1', fontWeight: 700 }}>
+                          基本 {basePower}
+                          {liveUnit && permMod !== 0 && (
+                            <span style={{ color: permMod > 0 ? '#6ee7b7' : '#fda4af' }}>
+                              {' '}
+                              / 永続 {permMod > 0 ? `+${permMod}` : permMod}
+                            </span>
+                          )}
+                          {liveUnit && turnMod !== 0 && (
+                            <span style={{ color: turnMod > 0 ? '#fde047' : '#fda4af' }}>
+                              {' '}
+                              / ターン中 {turnMod > 0 ? `+${turnMod}` : turnMod}
+                            </span>
+                          )}
+                          {liveUnit && passiveMod !== 0 && (
+                            <span style={{ color: passiveMod > 0 ? '#7dd3fc' : '#fda4af' }}>
+                              {' '}
+                              / パッシブ {passiveMod > 0 ? `+${passiveMod}` : passiveMod}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Keywords & Active Unit Statuses */}
+                    {(effKeywords.length > 0 || liveUnit) && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: 6,
+                          flexWrap: 'wrap',
+                          marginTop: 10,
+                          alignItems: 'center',
+                        }}
+                      >
+                        {effKeywords.map((kw) => (
+                          <span
+                            key={kw}
+                            className={`keyword-chip ${
+                              kw === '速攻' ? 'haste' : kw === 'オーバーフロー' ? 'overflow' : ''
+                            }`}
+                            style={{ fontSize: 11, padding: '2px 7px' }}
+                          >
+                            {kw === 'ブロッカー'
+                              ? '🛡ブロッカー'
+                              : kw === '速攻'
+                              ? '⚡速攻'
+                              : '✦オーバーフロー'}
+                          </span>
+                        ))}
+                        {liveUnit && (
+                          <>
+                            <span
+                              className={`status-tag ${liveUnit.tapped ? 'tapped-tag' : ''}`}
+                              style={{
+                                fontSize: 11,
+                                padding: '2px 7px',
+                                color: liveUnit.tapped ? '#f87171' : '#6ee7b7',
+                                borderColor: liveUnit.tapped ? '#ef4444' : '#34d399',
+                              }}
+                            >
+                              {liveUnit.tapped ? 'タップ中' : 'アンタップ'}
+                            </span>
+                            {liveUnit.summoningSick && !effKeywords.includes('速攻') && (
+                              <span
+                                className="status-tag sick"
+                                style={{ fontSize: 11, padding: '2px 7px' }}
+                              >
+                                召喚酔い
+                              </span>
+                            )}
+                            {liveUnit.skipNextUntap && (
+                              <span
+                                className="status-tag frozen-tag"
+                                style={{ fontSize: 11, padding: '2px 7px' }}
+                              >
+                                ❄ 凍結中（次ターン開始時アンタップ不可）
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Full Effect Text */}
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: 12,
+                        borderRadius: 10,
+                        background: 'rgba(5, 8, 18, 0.78)',
+                        border: '1px solid rgba(148, 163, 184, 0.25)',
+                        fontSize: 13.5,
+                        lineHeight: 1.65,
+                        color: '#f1f5f9',
+                      }}
+                    >
+                      {card.text}
+                    </div>
+
+                    {card.flavor && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          fontSize: 12,
+                          fontStyle: 'italic',
+                          color: '#94a3b8',
+                        }}
+                      >
+                        “{card.flavor}”
+                      </div>
+                    )}
+
+                    {/* Quick Attack Action inside Zoom Modal for attackable friendly units */}
+                    <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+                      {canAttackFromZoom && liveUnit && (
+                        <button
+                          className="btn btn-primary"
+                          onClick={() => {
+                            soundEngine.playSe('select');
+                            setSelectedHandId(null);
+                            setSelectedAttackerId(liveUnit.instanceId);
+                            setZoomedCard(null);
+                          }}
+                        >
+                          <Swords size={15} /> ⚔ このユニットで攻撃する
+                        </button>
+                      )}
+                      <button className="btn" onClick={() => setZoomedCard(null)}>
+                        閉じる
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+      {/* 9. GAMEOVER RESULT MODAL */}
       {state.phase === 'gameover' && (
         <div className="modal-backdrop">
           <div className="modal-card" style={{ maxWidth: 480, textAlign: 'center' }}>

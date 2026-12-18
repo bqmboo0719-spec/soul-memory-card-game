@@ -40,7 +40,7 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
             CPU バトルアリーナ（全7体のライバル）
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            6クラスの代表と、6色ファイナルフラッシュを操る最終ボスに挑戦！ 勝利するとコインを獲得できます。
+            6クラスの代表と、6色すべてを操るグランドマスターに挑戦！ 勝利するとコインを獲得できます。
           </p>
         </div>
 

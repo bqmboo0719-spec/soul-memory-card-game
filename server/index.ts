@@ -125,7 +125,7 @@ export function createPvpServer(options?: PvpServerOptions) {
     }
 
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('SOUL MEMORY PvP WebSocket Server Running. Connect via /ws or run Vite dev server.');
+    res.end('SOUL ENERGY PvP WebSocket Server Running. Connect via /ws or run Vite dev server.');
   });
 
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
@@ -597,6 +597,6 @@ const isDirectRun =
 if (isDirectRun) {
   const srv = createPvpServer();
   srv.start().then((port) => {
-    console.log(`[SOUL MEMORY] Server listening on http://0.0.0.0:${port} (WS: /ws)`);
+    console.log(`[SOUL ENERGY] Server listening on http://0.0.0.0:${port} (WS: /ws)`);
   });
 }

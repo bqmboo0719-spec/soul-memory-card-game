@@ -13,12 +13,14 @@ import {
   canPlayCardViaOverflow,
   canUnitAttack,
   createInitialGameState,
+  getEffectDamageBonus,
   getEffectivePlayCost,
   getEffectiveSoulReq,
   getSoulCounts,
   getTotalSoulCount,
   getUnitEffectivePower,
   getUnitKeywords,
+  sanitizeStateForPlayer,
   validateDeck,
 } from '../shared/engine';
 import { BASE_COLORS, GameState } from '../shared/types';
@@ -45,22 +47,40 @@ function addSoulCards(state: GameState, playerId: 0 | 1, cardIds: string[]): voi
   });
 }
 
-describe('Card Pool & Deck Validation (121 Cards)', () => {
-  it('contains exactly 121 cards: 20 per each of 6 classes + 1 Colorless Final Flash', () => {
-    expect(ALL_CARDS.length).toBe(121);
+describe('Card Pool & Deck Validation (120 Cards)', () => {
+  it('contains exactly 120 cards: 20 per each of 6 classes, with rainbow_s01 removed', () => {
+    expect(ALL_CARDS.length).toBe(120);
     const ids = new Set(ALL_CARDS.map((c) => c.id));
-    expect(ids.size).toBe(121);
+    expect(ids.size).toBe(120);
 
     for (const color of BASE_COLORS) {
       const count = ALL_CARDS.filter((c) => c.color === color).length;
       expect(count, `Expected 20 cards for ${color}`).toBe(20);
     }
-    const colorlessCards = ALL_CARDS.filter((c) => c.color === 'rainbow');
-    expect(colorlessCards.length).toBe(1);
-    expect(colorlessCards[0].name).toBe('ファイナルフラッシュ');
+    expect(CARD_MAP['rainbow_s01']).toBeUndefined();
+    expect(ALL_CARDS.some((c) => c.color === 'rainbow')).toBe(false);
+    expect(ALL_CARDS.some((c) => c.name === 'ファイナルフラッシュ')).toBe(false);
   });
 
-  it('has zero unimplemented effect or passive types across all 121 cards', () => {
+  it('has zero remaining user-facing メモリー terminology in card texts or deck/CPU descriptions', () => {
+    for (const card of ALL_CARDS) {
+      expect(card.name).not.toContain('メモリー');
+      expect(card.text).not.toContain('メモリー');
+      expect(card.flavor ?? '').not.toContain('メモリー');
+    }
+    for (const preset of PREBUILT_DECKS) {
+      expect(preset.name).not.toContain('メモリー');
+      expect(preset.description).not.toContain('メモリー');
+    }
+    for (const cpu of CPU_OPPONENTS) {
+      expect(cpu.name).not.toContain('メモリー');
+      expect(cpu.title).not.toContain('メモリー');
+      expect(cpu.description).not.toContain('メモリー');
+      expect(cpu.description).not.toContain('ファイナルフラッシュ');
+    }
+  });
+
+  it('has zero unimplemented effect or passive types across all 120 cards', () => {
     const implementedEffects = new Set([
       'draw',
       'memoryGain',
@@ -91,6 +111,7 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       'healPerAlly',
       'damagePerAlly',
       'soulToHand',
+      'recruitFromDeck',
       'winGame',
     ]);
     const implementedPassives = new Set([
@@ -108,6 +129,7 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       'grantKeywordToAllies',
       'antiCheatSummonToDeckBottom',
       'taxEnemySpellCost',
+      'effectDamageBonus',
     ]);
 
     for (const card of ALL_CARDS) {
@@ -124,116 +146,196 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
     }
   });
 
-  it('includes all exact owner-specified cards and updated balance parameters', () => {
-    // Cost 0 Spells (including updated Red 0-cost spell: +3 this turn)
-    expect(CARD_MAP['red_s01']).toMatchObject({
-      cost: 0,
-      type: 'spell',
-      soulReq: { red: 2 },
-      effects: [{ type: 'buffUnit', amount: 3, target: 'ally', duration: 'turn' }],
-    });
-    expect(CARD_MAP['blue_s01']).toMatchObject({ cost: 0, type: 'spell', soulReq: { blue: 2 } });
-    expect(CARD_MAP['green_s01']).toMatchObject({ cost: 0, type: 'spell', soulReq: { green: 3 } });
-    expect(CARD_MAP['pink_s01']).toMatchObject({ cost: 0, type: 'spell', soulReq: { pink: 2 } });
-    expect(CARD_MAP['white_s01']).toMatchObject({ cost: 0, type: 'spell', soulReq: { white: 2 } });
-    expect(CARD_MAP['black_s01']).toMatchObject({ cost: 0, type: 'spell', soulReq: { black: 2 } });
-
-    // Cost 1 Units
-    expect(CARD_MAP['red_u01']).toMatchObject({ cost: 1, power: 5, type: 'unit' });
-    expect(CARD_MAP['blue_u01']).toMatchObject({ cost: 1, power: 3, type: 'unit' });
-    expect(CARD_MAP['green_u01']).toMatchObject({ cost: 1, power: 1, type: 'unit' });
-    expect(CARD_MAP['pink_u01']).toMatchObject({ cost: 1, power: 2, type: 'unit' });
-    expect(CARD_MAP['white_u01']).toMatchObject({
-      cost: 1,
-      power: 3,
-      type: 'unit',
-      keywords: ['ブロッカー'],
-    });
-    expect(CARD_MAP['black_u01']).toMatchObject({ cost: 1, power: 3, type: 'unit' });
-
-    // Cost 2 Units
-    expect(CARD_MAP['red_u02']).toMatchObject({ cost: 2, power: 7, type: 'unit' });
-    expect(CARD_MAP['blue_u02']).toMatchObject({ cost: 2, power: 3, type: 'unit' });
-    expect(CARD_MAP['green_u02']).toMatchObject({ cost: 2, power: 3, type: 'unit' });
-    expect(CARD_MAP['pink_u02']).toMatchObject({ cost: 2, power: 1, type: 'unit' });
-    expect(CARD_MAP['white_u02']).toMatchObject({ cost: 2, power: 5, type: 'unit' });
-    expect(CARD_MAP['black_u02']).toMatchObject({ cost: 2, power: 3, type: 'unit' });
-
-    // Updated Red Power Adjustments
-    expect(CARD_MAP['red_u03']).toMatchObject({ cost: 3, power: 10, type: 'unit' });
-    expect(CARD_MAP['red_u04']).toMatchObject({
-      name: '覇王の狂戦士',
-      cost: 4,
-      power: 12,
-      type: 'unit',
-    });
-    expect(CARD_MAP['red_u05']).toMatchObject({
-      name: '終焉の破壊神ギガブレイズ',
-      cost: 5,
-      power: 15,
-      type: 'unit',
-    });
-
-    // New Blue Cost 5 / Blue Soul 5 / Power 20 OF Unit
-    expect(CARD_MAP['blue_u12']).toMatchObject({
-      name: '星詠みの大賢者',
-      color: 'blue',
-      cost: 5,
-      power: 20,
-      type: 'unit',
-      soulReq: { blue: 5 },
-      keywords: ['オーバーフロー'],
-      overflow: { type: 'cardsPlayedThisTurnAtLeast', count: 5 },
-    });
-
-    // New Green Cost 10 / Green Soul 5 / Power 20 Soul-Discount Trump Unit
-    expect(CARD_MAP['green_u12']).toMatchObject({
-      name: '世界樹の創世獣ユグドラ',
-      color: 'green',
-      cardClass: 'サモナー',
-      cost: 10,
-      power: 20,
-      type: 'unit',
-      soulReq: { green: 5 },
-      costReduction: { type: 'perTotalSoul', amount: 1 },
-    });
-
-    // New White Trump Card (Cost 5 / White 4 / Power 12 / tap + freeze all opponent units)
-    expect(CARD_MAP['white_u12']).toMatchObject({
-      color: 'white',
-      cardClass: 'プリースト',
-      type: 'unit',
-      cost: 5,
-      power: 12,
-      soulReq: { white: 4 },
-      effects: [{ type: 'tapEnemyUnit', all: true, freeze: true }],
-      rarity: 'UR',
-    });
-
-    // New Pink Trump Card (Cost 1 / Pink 5 / Power 1 / grant 速攻 to all friendly units)
-    expect(CARD_MAP['pink_u12']).toMatchObject({
-      color: 'pink',
-      cardClass: 'ダンサー',
-      type: 'unit',
-      cost: 1,
-      power: 1,
-      soulReq: { pink: 5 },
-      effects: [{ type: 'grantKeywordAllAllies', keyword: '速攻' }],
-      rarity: 'UR',
-    });
-
-    // Signature Spells
+  it('includes all exact 16 updated cards and balance parameters', () => {
+    // 1-2. Black updates
     expect(CARD_MAP['black_s05']).toMatchObject({
-      name: 'インフェルノサイン',
+      name: 'インフェルノ・サモン',
       cost: 5,
       type: 'spell',
       soulReq: { black: 5 },
     });
-    expect(CARD_MAP['rainbow_s01']).toMatchObject({
-      name: 'ファイナルフラッシュ',
-      cost: 6,
+    expect(CARD_MAP['black_s02']).toMatchObject({
+      name: '闇の供物',
+      cost: 1,
       type: 'spell',
-      soulReq: { red: 1, blue: 1, green: 1, pink: 1, white: 1, black: 1 },
+      soulReq: { black: 1 },
+      effects: [
+        { type: 'millSelf', amount: 2 },
+        { type: 'draw', amount: 1 },
+      ],
+      text: '山札の上から2枚を墓地に落とし、1ドローする。',
+    });
+
+    // 3-5. Pink updates
+    expect(CARD_MAP['pink_u12']).toMatchObject({
+      name: '瞬姫カルメン',
+      color: 'pink',
+      type: 'unit',
+      cost: 1,
+      power: 1,
+      soulReq: { pink: 5 },
+      effects: [
+        { type: 'grantKeywordAllAllies', keyword: '速攻' },
+        { type: 'buffAllUnits', amount: 3, target: 'ally', duration: 'permanent' },
+      ],
+      text: '登場時：自分のユニット全体に速攻を付与し、パワー+3する。',
+      rarity: 'UR',
+    });
+    expect(CARD_MAP['pink_u10']).toMatchObject({
+      name: '美しき指揮者セレナ',
+      color: 'pink',
+      type: 'unit',
+      cost: 4,
+      power: 7,
+      soulReq: { pink: 3 },
+      passives: [],
+      effects: [
+        {
+          type: 'recruitFromDeck',
+          exactCost: 1,
+          colorFilter: 'pink',
+          cardTypeFilter: 'unit',
+          maxCount: 2,
+          optional: true,
+        },
+      ],
+      text: '登場時：自分の山札から、コスト1の桃ユニットを2体までバトル場に出す。',
+    });
+    expect(CARD_MAP['pink_u07']).toMatchObject({
+      name: '薔薇園のプリマドンナ',
+      color: 'pink',
+      type: 'unit',
+      cost: 3,
+      power: 4,
+      soulReq: { pink: 2 },
+      passives: [],
+      effects: [
+        {
+          type: 'recruitFromDeck',
+          exactCost: 1,
+          colorFilter: 'pink',
+          cardTypeFilter: 'unit',
+          maxCount: 1,
+          optional: true,
+        },
+      ],
+      text: '登場時：自分の山札から、コスト1の桃ユニットを1体バトル場に出す。',
+    });
+
+    // 6-16. Red updates
+    expect(CARD_MAP['red_u02']).toMatchObject({
+      name: '剛腕の蛮戦士',
+      type: 'unit',
+      cost: 2,
+      soulReq: { red: 2 },
+      power: 8,
+      effects: [],
+      passives: [],
+    });
+    expect(CARD_MAP['red_u03']).toMatchObject({
+      name: '烈火の重剣士',
+      type: 'unit',
+      cost: 3,
+      soulReq: { red: 3 },
+      power: 12,
+      effects: [],
+      passives: [],
+    });
+    expect(CARD_MAP['red_u04']).toMatchObject({
+      name: '覇王の狂戦士',
+      type: 'unit',
+      cost: 4,
+      soulReq: { red: 5 },
+      power: 15,
+      effects: [],
+      passives: [],
+    });
+    expect(CARD_MAP['red_u05']).toMatchObject({
+      name: '破壊神ギガブレイズ',
+      type: 'unit',
+      cost: 5,
+      soulReq: { red: 7 },
+      power: 30,
+      effects: [],
+      passives: [],
+    });
+    expect(CARD_MAP['red_u06']).toMatchObject({
+      name: '疾風の赤槍兵',
+      type: 'unit',
+      cost: 1,
+      soulReq: { red: 3 },
+      power: 5,
+      keywords: ['速攻'],
+    });
+    expect(CARD_MAP['red_u09']).toMatchObject({
+      name: '業火の処刑人',
+      type: 'unit',
+      cost: 3,
+      soulReq: { red: 2 },
+      power: 7,
+      effects: [{ type: 'destroyUnitWithPowerAtMost', maxPower: 10, target: 'enemy', optional: true }],
+    });
+    expect(CARD_MAP['red_u10']).toMatchObject({
+      name: '紅蓮の斥候兵',
+      type: 'unit',
+      cost: 2,
+      soulReq: { red: 1 },
+      power: 5,
+      effects: [{ type: 'draw', amount: 1 }],
+    });
+    expect(CARD_MAP['red_u11']).toMatchObject({
+      name: '紅蓮の猛将ヴァルカン',
+      type: 'unit',
+      cost: 3,
+      soulReq: { red: 5 },
+      power: 10,
+      keywords: ['速攻'],
+    });
+    expect(CARD_MAP['red_u12']).toMatchObject({
+      name: '闘魂の連撃王',
+      type: 'unit',
+      cost: 3,
+      soulReq: { red: 4 },
+      power: 8,
+      effects: [{ type: 'untapUnit', target: 'ally', optional: true }],
+    });
+    expect(CARD_MAP['red_u13']).toMatchObject({
+      name: '炎帝ドラグーン',
+      type: 'unit',
+      cost: 5,
+      soulReq: { red: 5 },
+      power: 10,
+      effects: [{ type: 'destroyUnitWithPowerAtMost', maxPower: 12, target: 'enemy', all: true }],
+    });
+    expect(CARD_MAP['red_f02']).toMatchObject({
+      name: '炎の宴',
+      type: 'field',
+      cost: 3,
+      soulReq: { red: 3 },
+      effects: [],
+      passives: [{ type: 'effectDamageBonus', amount: 3 }],
+    });
+
+    // Other signature cards remain intact
+    expect(CARD_MAP['blue_u12']).toMatchObject({
+      name: '星詠みの大賢者',
+      cost: 5,
+      power: 20,
+      soulReq: { blue: 5 },
+      keywords: ['オーバーフロー'],
+    });
+    expect(CARD_MAP['green_u12']).toMatchObject({
+      name: '世界樹の創世獣ユグドラ',
+      cost: 10,
+      power: 20,
+      soulReq: { green: 5 },
+      costReduction: { type: 'perTotalSoul', amount: 1 },
+    });
+    expect(CARD_MAP['white_u12']).toMatchObject({
+      name: '聖光の裁定天使セラフィム',
+      cost: 5,
+      power: 12,
+      soulReq: { white: 4 },
     });
   });
 
@@ -375,46 +477,51 @@ describe('Core Rules Engine', () => {
     expect(playRes.state.players[0].battlefield.length).toBe(1);
   });
 
-  it('enforces Colorless card (ファイナルフラッシュ) adds 0 Soul to all colors when placed in Soul Zone', () => {
-    let state = createInitialGameState({
-      player0Name: 'P0',
-      player1Name: 'P1',
-      player0Deck: ['rainbow_s01', 'red_u01', 'rainbow_s01', ...makeDeckOf('red_u01', 37)],
-      player1Deck: makeDeckOf('red_u01'),
-      firstPlayer: 0,
-      skipShuffle: true,
-    });
-    state = finishBothMulligans(state);
+  it('safely strips removed rainbow_s01 from legacy localStorage profiles and rejects it in validateDeck', () => {
+    // Deck containing removed rainbow_s01 is rejected by validateDeck
+    const invalidDeck = ['rainbow_s01', ...makeDeckOf('red_u01', 39)];
+    expect(validateDeck(invalidDeck).valid).toBe(false);
 
-    // Soul Charge ファイナルフラッシュ (colorless)
-    const ffInHand = state.players[0].hand[0].instanceId;
-    const scRes = applyAction(state, { type: 'SOUL_CHARGE', playerId: 0, handInstanceId: ffInHand });
-    expect(scRes.error).toBeUndefined();
-    state = scRes.state;
-
-    // Card is in Soul Zone, hand still drew 1, BUT all 6 Soul counts & total Soul remain 0!
-    expect(state.players[0].soulZone.length).toBe(1);
-    expect(getTotalSoulCount(state.players[0])).toBe(0);
-    const counts = getSoulCounts(state.players[0]);
-    for (const col of BASE_COLORS) {
-      expect(counts[col]).toBe(0);
+    // Mock localStorage containing legacy rainbow_s01 references
+    const storageMap = new Map<string, string>();
+    const mockLocalStorage = {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+      removeItem: (k: string) => storageMap.delete(k),
+      clear: () => storageMap.clear(),
+    };
+    const prevLS = (globalThis as Record<string, unknown>).localStorage;
+    (globalThis as Record<string, unknown>).localStorage = mockLocalStorage;
+    try {
+      mockLocalStorage.setItem(
+        'soul_memory_tcg_profile_v1',
+        JSON.stringify({
+          playerName: 'LegacyPlayer',
+          coins: 500,
+          wins: 3,
+          losses: 1,
+          ownedCards: { rainbow_s01: 4, red_u01: 4 },
+          decks: [
+            {
+              id: 'legacy_deck',
+              name: 'Old Rainbow',
+              cards: ['rainbow_s01', 'red_u01', 'rainbow_s01'],
+            },
+          ],
+          activeDeckId: 'legacy_deck',
+        })
+      );
+      const loaded = loadProfile();
+      expect(loaded.ownedCards['rainbow_s01']).toBeUndefined();
+      expect(loaded.ownedCards['red_u01']).toBe(4);
+      expect(loaded.decks[0].cards).toEqual(['red_u01']);
+    } finally {
+      if (prevLS === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        (globalThis as Record<string, unknown>).localStorage = prevLS;
+      }
     }
-
-    // Because Soul is still 0, red_u01 CANNOT be played!
-    const redUnitId = state.players[0].hand[0].instanceId;
-    expect(canPlayCard(state, 0, redUnitId).ok).toBe(false);
-
-    // Casting the second ファイナルフラッシュ still requires all 6 colors (R1/B1/G1/P1/W1/K1) + Memory >= 1
-    const secondFf = state.players[0].hand[1].instanceId;
-    state.memory = 1;
-    expect(canPlayCard(state, 0, secondFf).ok).toBe(false);
-
-    addSoulCards(state, 0, ['red_u01', 'blue_u01', 'green_u01', 'pink_u01', 'white_u01', 'black_u01']);
-    expect(getTotalSoulCount(state.players[0])).toBe(6);
-    expect(canPlayCard(state, 0, secondFf).ok).toBe(true);
-    const winRes = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: secondFf });
-    expect(winRes.state.phase).toBe('gameover');
-    expect(winRes.state.winner).toBe(0);
   });
 
   it('enforces Battle Zone limits: max 7 Units and max 3 Fields', () => {
@@ -599,7 +706,7 @@ describe('Core Rules Engine', () => {
     expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(5);
   });
 
-  it('enforces 5-0-5 Memory Gauge: auto turn end, Blue +2 memory keeps turn, manual pass sets opponent memory to 2', () => {
+  it('enforces 5-0-5 Energy Gauge: auto turn end, Blue +2 energy keeps turn, manual pass sets opponent energy to 2, and uses エナジー in all logs', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -609,25 +716,31 @@ describe('Core Rules Engine', () => {
       skipShuffle: true,
     });
     state = finishBothMulligans(state);
-    addSoulCards(state, 0, ['blue_u01', 'red_u01']);
+    addSoulCards(state, 0, ['blue_u01', 'red_u01', 'red_u01', 'red_u01']);
 
-    // Play Blue Cost 2 Unit (ETB +2 memory) at memory 0 -> drops to -2 then +2 back to 0 -> turn CONTINUES!
+    // Play Blue Cost 2 Unit (ETB +2 energy) at energy 0 -> drops to -2 then +2 back to 0 -> turn CONTINUES!
     const blueU02 = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: blueU02 }).state;
     expect(state.activePlayer).toBe(0);
     expect(state.memory).toBe(0);
 
-    // Play Red Cost 3 Unit at memory 0 -> drops to -3 -> auto ends turn, P1 starts at memory +3 and draws 1!
+    // Play Red Cost 3 Unit (red_u03, Red 3) at energy 0 -> drops to -3 -> auto ends turn, P1 starts at energy +3 and draws 1!
     const redU03 = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: redU03 }).state;
     expect(state.activePlayer).toBe(1);
     expect(state.memory).toBe(3);
     expect(state.players[1].hand.length).toBe(6);
 
-    // Manual END_TURN (pass) by P1 at memory >= 0 -> P0 starts at memory +2!
+    // Manual END_TURN (pass) by P1 at energy >= 0 -> P0 starts at energy +2!
     state = applyAction(state, { type: 'END_TURN', playerId: 1 }).state;
     expect(state.activePlayer).toBe(0);
     expect(state.memory).toBe(2);
+
+    // Verify all engine logs use エナジー and zero メモリー!
+    for (const log of state.logs) {
+      expect(log.text).not.toContain('メモリー');
+    }
+    expect(state.logs.some((l) => l.text.includes('エナジー'))).toBe(true);
   });
 
   it('enforces Summoning Sickness, Duel Masters tap/untap combat, and Blocker interception', () => {
@@ -854,7 +967,7 @@ describe('Core Rules Engine', () => {
     expect(canUnitAttack(state, 1, state.players[1].battlefield[0])).toBe(true);
   });
 
-  it('resolves Pink UR Trump (Cost 1 / Pink 5 / Power 1) granting 速攻 to all friendly units so summoning-sick units attack immediately', () => {
+  it('resolves 瞬姫カルメン (Cost 1 / Pink 5 / Power 1) granting BOTH 速攻 AND +3 power to all friendly units including herself', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -867,7 +980,7 @@ describe('Core Rules Engine', () => {
     addSoulCards(state, 0, ['red_u01', 'pink_u01', 'pink_u01', 'pink_u01', 'pink_u01', 'pink_u01']);
     state.memory = 5;
 
-    // Summon red_u01 (no haste) -> summoningSick = true -> CANNOT attack this turn!
+    // Summon red_u01 (Power 5, no haste) -> summoningSick = true -> CANNOT attack this turn!
     state = applyAction(state, {
       type: 'PLAY_CARD',
       playerId: 0,
@@ -877,7 +990,7 @@ describe('Core Rules Engine', () => {
     expect(redUnit.summoningSick).toBe(true);
     expect(canUnitAttack(state, 0, redUnit)).toBe(false);
 
-    // Summon Pink UR Trump pink_u12 (Cost 1 / Pink 5 / Power 1) -> grants 速攻 to ALL friendly units!
+    // Summon 瞬姫カルメン pink_u12 (Cost 1 / Pink 5 / Power 1) -> grants 速攻 AND +3 power to ALL friendly units!
     const pinkTrumpHandId = state.players[0].hand[0].instanceId;
     const res = applyAction(state, {
       type: 'PLAY_CARD',
@@ -891,10 +1004,12 @@ describe('Core Rules Engine', () => {
     const pinkTrumpUnit = state.players[0].battlefield[1];
     expect(getUnitKeywords(state, 0, updatedRedUnit)).toContain('速攻');
     expect(getUnitKeywords(state, 0, pinkTrumpUnit)).toContain('速攻');
+    expect(getUnitEffectivePower(state, 0, updatedRedUnit)).toBe(8); // 5 + 3
+    expect(getUnitEffectivePower(state, 0, pinkTrumpUnit)).toBe(4); // 1 + 3
     expect(canUnitAttack(state, 0, updatedRedUnit)).toBe(true);
     expect(canUnitAttack(state, 0, pinkTrumpUnit)).toBe(true);
 
-    // Both summoning-sick units can attack opponent player immediately on the turn they entered!
+    // Both summoning-sick units attack immediately for 8 + 4 = 12 damage!
     state = applyAction(state, {
       type: 'ATTACK',
       playerId: 0,
@@ -907,7 +1022,252 @@ describe('Core Rules Engine', () => {
       attackerInstanceId: pinkTrumpUnit.instanceId,
       target: { kind: 'player' },
     }).state;
-    expect(state.players[1].life).toBe(30 - 5 - 1);
+    expect(state.players[1].life).toBe(30 - 8 - 4);
+  });
+
+  it('resolves 美しき指揮者セレナ (recruit up to 2) & 薔薇園のプリマドンナ (recruit 1): shuffles deck, triggers ETBs, and triggers White Anti-Cheat Meta AFTER ETBs', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: [
+        'pink_u10', // 美しき指揮者セレナ
+        'pink_u07', // 薔薇園のプリマドンナ
+        'pink_u04',
+        'pink_u05',
+        'pink_u04',
+        // Deck starts here:
+        'pink_u01', // Cost 1 Pink (ETB +2 buff)
+        'pink_u03', // Cost 1 Pink (Aura +1 to other allies)
+        'pink_u01', // Cost 1 Pink (ETB +2 buff)
+        'red_u01',  // Cost 1 Red (NOT eligible!)
+        'pink_u02', // Cost 2 Pink (NOT eligible!)
+        ...makeDeckOf('pink_u04', 30),
+      ],
+      player1Deck: makeDeckOf('white_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['pink_u01', 'pink_u01', 'pink_u01']);
+    state.memory = 5;
+
+    // 1. Play 美しき指揮者セレナ -> opens selectDeck prompt with ONLY the 3 Cost-1 Pink units in deck, maxSelect = 2!
+    const serenaId = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: serenaId }).state;
+    expect(state.pendingPrompt?.type).toBe('selectDeck');
+    if (state.pendingPrompt?.type !== 'selectDeck') return;
+    expect(state.pendingPrompt.maxSelect).toBe(2);
+    expect(state.pendingPrompt.candidateCards.length).toBe(3);
+    expect(
+      state.pendingPrompt.candidateCards.every(
+        (c) => CARD_MAP[c.cardId].color === 'pink' && CARD_MAP[c.cardId].cost === 1
+      )
+    ).toBe(true);
+
+    // Verify PvP sanitization hides selectDeck candidateCards from opponent!
+    const sanitizedForOpp = sanitizeStateForPlayer(state, 1);
+    expect(sanitizedForOpp.pendingPrompt?.type).toBe('selectDeck');
+    if (sanitizedForOpp.pendingPrompt?.type === 'selectDeck') {
+      expect(sanitizedForOpp.pendingPrompt.candidateCards).toEqual([]);
+    }
+
+    // Choose 1x pink_u01 (ETB +2) and 1x pink_u03 (Aura +1)
+    const u01Pick = state.pendingPrompt.candidateCards.find((c) => c.cardId === 'pink_u01')!.instanceId;
+    const u03Pick = state.pendingPrompt.candidateCards.find((c) => c.cardId === 'pink_u03')!.instanceId;
+    const serenaUnitId = state.players[0].battlefield[0].instanceId;
+
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_DECK',
+      playerId: 0,
+      instanceIds: [u01Pick, u03Pick],
+    }).state;
+
+    // pink_u01 ETB (+2 buff) triggers! Target Serena!
+    expect(state.pendingPrompt?.type).toBe('selectUnit');
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_UNIT',
+      playerId: 0,
+      unitId: serenaUnitId,
+    }).state;
+
+    expect(state.pendingPrompt).toBeNull();
+    expect(state.players[0].battlefield.length).toBe(3);
+    const serenaUnit = state.players[0].battlefield.find((u) => u.instanceId === serenaUnitId)!;
+    // Serena base 7 + 2 (pink_u01 ETB) + 1 (pink_u03 aura) = 10!
+    expect(getUnitEffectivePower(state, 0, serenaUnit)).toBe(10);
+
+    // 2. Now place White Anti-Cheat Meta (white_f03) on P1's fieldZone and play 薔薇園のプリマドンナ!
+    state.players[1].fieldZone.push({
+      instanceId: 'p1_meta_f03',
+      cardId: 'white_f03',
+      owner: 1,
+    });
+    state.memory = 5;
+    const primaId = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: primaId }).state;
+    expect(state.pendingPrompt?.type).toBe('selectDeck');
+    if (state.pendingPrompt?.type !== 'selectDeck') return;
+    expect(state.pendingPrompt.maxSelect).toBe(1);
+    const lastU01Id = state.pendingPrompt.candidateCards[0].instanceId;
+
+    // Recruit last pink_u01 -> ETB (+2 buff) MUST resolve FIRST -> THEN White meta sends pink_u01 to bottom of deck!
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_DECK',
+      playerId: 0,
+      instanceIds: [lastU01Id],
+    }).state;
+    expect(state.pendingPrompt?.type).toBe('selectUnit');
+    // Recruited pink_u01 is still on battlefield while its ETB resolves
+    expect(state.players[0].battlefield.some((u) => u.instanceId === lastU01Id)).toBe(true);
+
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_UNIT',
+      playerId: 0,
+      unitId: serenaUnitId,
+    }).state;
+
+    expect(state.pendingPrompt).toBeNull();
+    // Serena got +2 again (now 12!), Prima Donna stayed on board (normal cast), recruited pink_u01 went to BOTTOM of deck!
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield.find((u) => u.instanceId === serenaUnitId)!)).toBe(12);
+    expect(state.players[0].battlefield.some((u) => u.cardId === 'pink_u07')).toBe(true);
+    expect(state.players[0].battlefield.some((u) => u.instanceId === lastU01Id)).toBe(false);
+    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).toBe(lastU01Id);
+  });
+
+  it('resolves 炎帝ドラグーン sweeping ALL enemy units with power <= 12 while sparing units with power > 12', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['red_u13', ...makeDeckOf('red_u01', 39)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['red_u01', 'red_u01', 'red_u01', 'red_u01', 'red_u01']);
+    state.memory = 5;
+
+    // Opponent has 3 units: Power 5 (red_u01), Power 12 (red_u03), Power 15 (red_u04)
+    state.players[1].battlefield.push(
+      {
+        instanceId: 'opp_p5',
+        cardId: 'red_u01',
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      },
+      {
+        instanceId: 'opp_p12',
+        cardId: 'red_u03',
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      },
+      {
+        instanceId: 'opp_p15',
+        cardId: 'red_u04',
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      }
+    );
+
+    const dragoonId = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: dragoonId }).state;
+
+    // No single-target prompt! Both <=12 enemy units destroyed, P15 survives!
+    expect(state.pendingPrompt).toBeNull();
+    expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['opp_p15']);
+    expect(state.players[1].graveyard.map((c) => c.instanceId)).toEqual(['opp_p5', 'opp_p12']);
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(10);
+  });
+
+  it('resolves 炎の宴 (+3 card-effect damage to opponent player) without altering normal unit combat damage', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['red_f02', 'red_s02', 'red_u07', 'red_s04', 'red_u06', ...makeDeckOf('red_u01', 35)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['red_u01', 'red_u01', 'red_u01', 'red_u01']);
+    state.memory = 5;
+
+    // Play 炎の宴 (red_f02, Cost 3, Red 3)
+    const feastId = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: feastId }).state;
+    expect(getEffectDamageBonus(state, 0)).toBe(3);
+
+    // 1. 火炎弾 (red_s02): base 2 + 3 = 5 damage! (Life 30 -> 25)
+    state.memory = 5;
+    const fireballId = state.players[0].hand.find((c) => c.cardId === 'red_s02')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: fireballId }).state;
+    expect(state.players[1].life).toBe(25);
+
+    // 2. 火花散らす突撃兵 (red_u07): base 2 + 3 = 5 damage! (Life 25 -> 20)
+    state.memory = 5;
+    const sparkId = state.players[0].hand.find((c) => c.cardId === 'red_u07')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: sparkId }).state;
+    expect(state.players[1].life).toBe(20);
+
+    // 3. 疾風の赤槍兵 (red_u06, Cost 1, Red 3, Power 5, 速攻) direct combat attack -> STILL deals exact Power 5 (NOT 8)! (Life 20 -> 15)
+    state.memory = 5;
+    const spearId = state.players[0].hand.find((c) => c.cardId === 'red_u06')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: spearId }).state;
+    const spearUnit = state.players[0].battlefield.find((u) => u.cardId === 'red_u06')!;
+    state = applyAction(state, {
+      type: 'ATTACK',
+      playerId: 0,
+      attackerInstanceId: spearUnit.instanceId,
+      target: { kind: 'player' },
+    }).state;
+    expect(state.players[1].life).toBe(15);
+
+    // 4. メテオストライク (red_s04): base 7 + 3 = 10 damage! (Life 15 -> 5)
+    state.memory = 5;
+    const meteorId = state.players[0].hand.find((c) => c.cardId === 'red_s04')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: meteorId }).state;
+    expect(state.players[1].life).toBe(5);
+  });
+
+  it('resolves updated 闇の供物 (black_s02) milling exactly 2 cards and drawing 1', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['black_s02', ...makeDeckOf('black_u01', 39)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['black_u01']);
+    state.memory = 5;
+
+    const handBefore = state.players[0].hand.length;
+    const deckBefore = state.players[0].deck.length;
+    const offeringId = state.players[0].hand[0].instanceId;
+
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: offeringId }).state;
+    // Graveyard: 1 (black_s02 itself) + 2 milled = 3
+    expect(state.players[0].graveyard.length).toBe(3);
+    // Deck: -2 milled - 1 drawn = -3
+    expect(state.players[0].deck.length).toBe(deckBefore - 3);
+    // Hand: -1 played + 1 drawn = same count
+    expect(state.players[0].hand.length).toBe(handBefore);
   });
 
   it('enforces White Anti-Cheat Meta exact resolution order: Hades -> revives Necrolord -> Necrolord ETB resolves FIRST -> Necrolord & revived unit sent to deck bottom', () => {
@@ -1209,7 +1569,7 @@ describe('Core Rules Engine', () => {
     expect(validateDeck(profile.decks[0].cards).valid).toBe(true);
   });
 
-  it('resolves インフェルノサイン (mass revive up to 7-unit Battle Zone limit)', () => {
+  it('resolves インフェルノ・サモン (mass revive up to 7-unit Battle Zone limit)', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -1265,17 +1625,11 @@ describe('Core Rules Engine', () => {
     expect(getEffectivePlayCost(state, 0, trumpDef)).toBe(10);
     expect(canPlayCard(state, 0, handTrumpId).ok).toBe(false);
 
-    // 5 Green Soul -> effective cost is 5 (playable at memory 0 -> lands on -5!)
+    // 5 Green Soul -> effective cost is 5 (playable at energy 0 -> lands on -5!)
     addSoulCards(state, 0, ['green_u01', 'green_u01', 'green_u01', 'green_u01', 'green_u01']);
     expect(getTotalSoulCount(state.players[0])).toBe(5);
     expect(getEffectivePlayCost(state, 0, trumpDef)).toBe(5);
     expect(canPlayCard(state, 0, handTrumpId).ok).toBe(true);
-
-    // Colorless cards (ファイナルフラッシュ) in Soul Zone MUST NOT reduce cost!
-    addSoulCards(state, 0, ['rainbow_s01', 'rainbow_s01']);
-    expect(state.players[0].soulZone.length).toBe(7);
-    expect(getTotalSoulCount(state.players[0])).toBe(5);
-    expect(getEffectivePlayCost(state, 0, trumpDef)).toBe(5);
 
     // 5 Green + 2 Red = 7 valid Total Soul -> effective cost is 3!
     addSoulCards(state, 0, ['red_u01', 'red_u01']);
@@ -1370,11 +1724,12 @@ describe('Core Rules Engine', () => {
     }).not.toThrow();
   });
 
-  it('completes full simulated CPU vs CPU games cleanly under all new mechanics & curated decks', () => {
+  it('completes full simulated CPU vs CPU games cleanly under all new mechanics & curated 120-card decks', () => {
     const matchups: Array<[number, number]> = [
-      [0, 1], // Red vs Blue (with OF unit!)
-      [2, 3], // Green (Soul-summon) vs Pink (Haste trump)
-      [4, 5], // White (Freeze trump + Anti-cheat meta) vs Black (Hades/Necrolord/Inferno)
+      [0, 1], // Red (rebalanced) vs Blue (with OF unit!)
+      [2, 3], // Green (Soul-summon) vs Pink (Deck recruit + 瞬姫カルメン)
+      [4, 5], // White (Freeze trump + Anti-cheat meta) vs Black (Hades/Necrolord/インフェルノ・サモン)
+      [3, 6], // Pink (Deck recruit) vs 6-Color Grand Master Boss!
     ];
 
     for (const [idxA, idxB] of matchups) {

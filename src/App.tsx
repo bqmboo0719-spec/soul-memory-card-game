@@ -159,7 +159,7 @@ export const App: React.FC = () => {
           }}
         >
           <Sparkles size={20} color="#38bdf8" />
-          SOUL MEMORY TCG
+          SOUL ENERGY TCG
         </div>
 
         <nav className="nav-tabs">
@@ -294,13 +294,13 @@ export const App: React.FC = () => {
                       marginBottom: 6,
                     }}
                   >
-                    6 CLASSES // 121 CARDS // 5-0-5 SHARED MEMORY GAUGE
+                    6 CLASSES // 120 CARDS // 5-0-5 SHARED ENERGY GAUGE
                   </div>
                   <h1 style={{ margin: '0 0 10px', fontSize: 32, lineHeight: 1.2 }}>
-                    ソウルを刻み、メモリーを奪い合え。
+                    ソウルを刻み、エナジーを奪い合え。
                   </h1>
                   <p style={{ margin: '0 0 20px', fontSize: 14, color: '#cbd5e1', lineHeight: 1.65 }}>
-                    6色自由混色の40枚デッキ、共有シーソー型「5〜0〜5メモリーゲージ」、独立したソウルゾーン＆墓地、タップ／アンタップ＆ブロッカー攻防をブラウザで完全再現した1vs1トレーディングカードゲーム。
+                    6色自由混色の40枚デッキ、共有シーソー型「5〜0〜5エナジーゲージ」、独立したソウルゾーン＆墓地、タップ／アンタップ＆ブロッカー攻防をブラウザで完全再現した1vs1トレーディングカードゲーム。
                   </p>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button className="btn btn-primary" onClick={() => setPage('cpu')}>
@@ -320,8 +320,8 @@ export const App: React.FC = () => {
 
                 {/* Featured Signature Cards */}
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  <CardView card={CARD_MAP['rainbow_s01']} />
-                  <CardView card={CARD_MAP['blue_u12']} />
+                  <CardView card={CARD_MAP['red_u05']} />
+                  <CardView card={CARD_MAP['black_s05']} />
                 </div>
               </div>
 
@@ -415,37 +415,35 @@ export const App: React.FC = () => {
           {page === 'rules' && (
             <div className="page-container" style={{ maxWidth: 900 }}>
               <div className="glass-panel" style={{ padding: 24, lineHeight: 1.75 }}>
-                <h2 style={{ marginTop: 0 }}>📘 SOUL MEMORY 公式ルールガイド</h2>
+                <h2 style={{ marginTop: 0 }}>📘 SOUL ENERGY 公式ルールガイド</h2>
                 <h3>1. 勝利条件 ＆ デッキ構築</h3>
                 <ul>
                   <li>初期ライフは両者 <strong>30</strong>。相手のライフを0以下にすると勝利！</li>
                   <li>山札からカードを引けなくなった（デッキ切れ）プレイヤーは敗北。</li>
-                  <li>特殊勝利スペル<strong>「ファイナルフラッシュ」</strong>を唱えると即座に勝利！</li>
-                  <li>デッキは<strong>40枚</strong>。6色すべて自由に混色でき、同名カードは最大<strong>4枚</strong>まで。</li>
+                  <li>デッキは<strong>40枚</strong>。全120種（6クラス×20種）を自由に混色でき、同名カードは最大<strong>4枚</strong>まで。</li>
                 </ul>
 
                 <h3>2. マリガン ＆ ターン進行（アンタップ・凍結ルール）</h3>
                 <ul>
                   <li>対戦開始時に5枚ドローし、好きな枚数（0〜5枚）を山札に戻してシャッフル＆同数ドロー（マリガン）。</li>
-                  <li>先攻1ターン目は<strong>メモリー0開始・ドローなし</strong>。</li>
+                  <li>先攻1ターン目は<strong>エナジー0開始・ドローなし</strong>。</li>
                   <li><strong>ターン開始時のアンタップ（起立）＆ ❄ 凍結</strong>：ターン開始時、自分のタップ済みユニットはすべてアンタップ（起立）し召喚酔いが解除されます。<strong>ただし「❄ 凍結（次ターンアンタップ不可）」状態のユニットは、そのターン開始時にはアンタップせずタップ状態のまま維持され、凍結状態が解除されます</strong>（さらに次のターン開始時には通常通りアンタップします）。</li>
                   <li>その後、1ドロー → ターン開始パッシブが発動します。</li>
                 </ul>
 
-                <h3>3. 共有「5〜0〜5」メモリーゲージ</h3>
+                <h3>3. 共有「5〜0〜5」エナジーゲージ</h3>
                 <ul>
-                  <li>メモリーは自分側 <code>5・4・3・2・1</code> — <code>0</code> — 相手側 <code>1・2・3・4・5</code> のシーソー式！</li>
-                  <li>コスト C のカードをプレイすると、メモリーが相手側へ C 移動します（相手側5を超えるプレイは不可）。</li>
-                  <li>カードの効果（青のメモリー+1/+2など）を全て解決した時点でメモリーが<strong>相手側（0未満）</strong>にあれば、ターン自動終了し、相手はその数値から開始します！</li>
-                  <li>メモリー0以上の状態で<strong>「ターン終了（パス）」</strong>を押すと、相手の開始メモリーが<strong>2</strong>になってターン終了します。</li>
+                  <li>エナジーは自分側 <code>5・4・3・2・1</code> — <code>0</code> — 相手側 <code>1・2・3・4・5</code> のシーソー式！</li>
+                  <li>コスト C のカードをプレイすると、エナジーが相手側へ C 移動します（相手側5を超えるプレイは不可）。</li>
+                  <li>カードの効果（青のエナジー+1/+2など）を全て解決した時点でエナジーが<strong>相手側（0未満）</strong>にあれば、ターン自動終了し、相手はその数値から開始します！</li>
+                  <li>エナジー0以上の状態で<strong>「ターン終了（パス）」</strong>を押すと、相手の開始エナジーが<strong>2</strong>になってターン終了します。</li>
                 </ul>
 
-                <h3>4. ソウルゾーン・最低ソウル1条件 ＆ 無色カード・墓地</h3>
+                <h3>4. ソウルゾーン・最低ソウル1条件 ＆ 墓地</h3>
                 <ul>
                   <li><strong>ソウルチャージ（1ターンに1回）</strong>：手札のカード1枚をソウルゾーンに置き、<strong>1枚ドロー</strong>します。</li>
-                  <li><strong>【重要】6色クラスカードの最低ソウル1条件</strong>：赤・青・緑・桃・白・黒の6クラスに属する全てのユニット・スペル・フィールドは、通常プレイ時に<strong>自色のソウルが最低1枚以上</strong>必要です（例：赤コスト1ユニットでも赤ソウル1以上が必要）。高コストカードは「赤2」「青5」「黒5」などさらに多くのソウルを要求します。</li>
-                  <li><strong>例外</strong>：キーワード能力<strong>「オーバーフロー (OF)」</strong>による登場や、サモナー（緑）の<strong>ソウルゾーンからの踏み倒し召喚</strong>、ネクロマンサー（黒）の<strong>墓地蘇生</strong>などのカード効果による登場ではコストやソウル条件を無視できます。</li>
-                  <li><strong>無色カード（例：ファイナルフラッシュ）</strong>：無色カードをソウルゾーンに置いても<strong>ソウルは一切たまりません（全色0加算）</strong>。代わりに「赤1・青1・緑1・桃1・白1・黒1」のような専用ソウル条件を満たして使用します。</li>
+                  <li><strong>【重要】6色クラスカードの最低ソウル1条件</strong>：赤・青・緑・桃・白・黒の6クラスに属する全てのユニット・スペル・フィールドは、通常プレイ時に<strong>自色のソウルが最低1枚以上</strong>必要です（例：赤コスト1ユニットでも赤ソウル1以上が必要）。高コストカードは「赤2」「青5」「赤7」などさらに多くのソウルを要求します。</li>
+                  <li><strong>例外</strong>：キーワード能力<strong>「オーバーフロー (OF)」</strong>による登場や、サモナー（緑）の<strong>ソウルゾーンからの踏み倒し召喚</strong>、ダンサー（桃）の<strong>山札からのリクルート召喚</strong>、ネクロマンサー（黒）の<strong>墓地蘇生</strong>などのカード効果による登場ではコストやソウル条件を無視できます。</li>
                   <li>破壊されたユニットや使用済みスペルは<strong>墓地</strong>へ送られ、ネクロマンサー（黒）の蘇生・参照効果に利用されます。</li>
                 </ul>
 

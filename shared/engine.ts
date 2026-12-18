@@ -326,6 +326,20 @@ export function getUnitEffectivePower(
   return power;
 }
 
+export function getEffectDamageBonus(
+  state: GameState | ClientGameState,
+  playerId: PlayerId
+): number {
+  let bonus = 0;
+  const passives = getAllPassivesForPlayer(state.players[playerId] as PlayerState);
+  for (const { passive } of passives) {
+    if (passive.type === 'effectDamageBonus') {
+      bonus += passive.amount;
+    }
+  }
+  return bonus;
+}
+
 // =========================================================================
 // Win Conditions & Modular Victory Check
 // =========================================================================
@@ -665,6 +679,27 @@ export function getCandidateSoulForEffect(
   return [];
 }
 
+export function getCandidateDeckForEffect(
+  state: GameState,
+  playerId: PlayerId,
+  effect: EffectDef
+): CardInstance[] {
+  const player = state.players[playerId];
+  if (effect.type === 'recruitFromDeck') {
+    if (player.battlefield.length >= state.rules.maxBattlefieldUnits) return [];
+    const requiredType = effect.cardTypeFilter ?? 'unit';
+    return player.deck.filter((c) => {
+      const def = getCardDef(c.cardId);
+      if (requiredType && def.type !== requiredType) return false;
+      if (effect.colorFilter && def.color !== effect.colorFilter) return false;
+      if (effect.exactCost !== undefined && def.cost !== effect.exactCost) return false;
+      if (effect.maxCost !== undefined && def.cost > effect.maxCost) return false;
+      return true;
+    });
+  }
+  return [];
+}
+
 function hasMandatorySpellTargets(
   state: GameState | ClientGameState,
   playerId: PlayerId,
@@ -675,7 +710,7 @@ function hasMandatorySpellTargets(
     if (
       eff.type === 'buffUnit' ||
       eff.type === 'debuffUnit' ||
-      eff.type === 'destroyUnitWithPowerAtMost' ||
+      (eff.type === 'destroyUnitWithPowerAtMost' && !eff.all) ||
       eff.type === 'destroyUnitWithPowerAtMostMaxAlly' ||
       eff.type === 'destroyEnemyBySoulPower' ||
       eff.type === 'sendUnitToDeckBottom' ||
@@ -727,7 +762,7 @@ export function canPlayCardViaOverflow(
   if (state.phase !== 'main') return { ok: false, reason: 'メインフェイズではありません' };
   if (state.activePlayer !== playerId) return { ok: false, reason: '自分のターンではありません' };
   if (state.pendingPrompt) return { ok: false, reason: '処理中の選択を完了してください' };
-  if (state.memory < 0) return { ok: false, reason: 'メモリー不足です' };
+  if (state.memory < 0) return { ok: false, reason: 'エナジー不足です' };
 
   const player = state.players[playerId];
   const card = player.hand.find((c) => c.instanceId === handInstanceId);
@@ -769,7 +804,7 @@ export function canPlayCard(
   if (state.phase !== 'main') return { ok: false, reason: 'メインフェイズではありません' };
   if (state.activePlayer !== playerId) return { ok: false, reason: '自分のターンではありません' };
   if (state.pendingPrompt) return { ok: false, reason: '処理中の選択を完了してください' };
-  if (state.memory < 0) return { ok: false, reason: 'メモリー不足です' };
+  if (state.memory < 0) return { ok: false, reason: 'エナジー不足です' };
 
   const player = state.players[playerId];
   const card = player.hand.find((c) => c.instanceId === handInstanceId);
@@ -784,7 +819,7 @@ export function canPlayCard(
         : effectiveCost > def.cost
         ? `${effectiveCost} (増加前${def.cost})`
         : `${effectiveCost}`;
-    return { ok: false, reason: `メモリー不足（必要: 相手5以内 / コスト${costLabel}）` };
+    return { ok: false, reason: `エナジー不足（必要: 相手5以内 / コスト${costLabel}）` };
   }
   const effectiveSoulReq = getEffectiveSoulReq(def);
   if (!meetsSoulReq(player as PlayerState, effectiveSoulReq)) {
@@ -864,7 +899,7 @@ function startFirstTurn(state: GameState): void {
   state.cardsPlayedThisTurn = 0;
   addLog(
     state,
-    `--- ターン1：${state.players[state.activePlayer].name} のターン（メモリー 0 / 先攻1ターン目ドローなし）---`,
+    `--- ターン1：${state.players[state.activePlayer].name} のターン（エナジー 0 / 先攻1ターン目ドローなし）---`,
     'turn',
     state.activePlayer
   );
@@ -907,7 +942,7 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
 
   addLog(
     state,
-    `--- ターン${state.turnNumber}：${active.name} のターン（開始メモリー +${state.memory}）---`,
+    `--- ターン${state.turnNumber}：${active.name} のターン（開始エナジー +${state.memory}）---`,
     'turn',
     state.activePlayer
   );
@@ -951,7 +986,7 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
       state.memory = Math.min(state.rules.maxMemory, state.memory + passive.amount);
       addLog(
         state,
-        `ターン開始効果：メモリー+${passive.amount}（現在 ${state.memory}）。`,
+        `ターン開始効果：エナジー+${passive.amount}（現在 ${state.memory}）。`,
         'effect',
         state.activePlayer,
         { cardId: sourceCardId }
@@ -1137,7 +1172,7 @@ function playCardInternal(
         : `コスト${effectiveCost}`;
     addLog(
       state,
-      `${player.name}は「${def.name}」(${costNote})${zoneNote}！（メモリー: ${state.memory}）`,
+      `${player.name}は「${def.name}」(${costNote})${zoneNote}！（エナジー: ${state.memory}）`,
       'play',
       playerId,
       { cardId: def.id }
@@ -1374,7 +1409,7 @@ function processEffectQueue(state: GameState): void {
         state.memory = Math.min(state.rules.maxMemory, state.memory + effect.amount);
         addLog(
           state,
-          `${player.name}のメモリーが+${effect.amount}（現在 ${state.memory}）！`,
+          `${player.name}のエナジーが+${effect.amount}（現在 ${state.memory}）！`,
           'effect',
           playerId,
           { cardId: sourceCardId }
@@ -1414,10 +1449,13 @@ function processEffectQueue(state: GameState): void {
         break;
       }
       case 'dealDamage': {
-        opp.life -= effect.amount;
+        const bonus = getEffectDamageBonus(state, playerId);
+        const totalDamage = effect.amount + bonus;
+        opp.life -= totalDamage;
+        const bonusNote = bonus > 0 ? `（基本${effect.amount}+効果強化${bonus}）` : '';
         addLog(
           state,
-          `${opp.name}に${effect.amount}ダメージ！（残りライフ ${opp.life}）`,
+          `${opp.name}に${totalDamage}ダメージ${bonusNote}！（残りライフ ${opp.life}）`,
           'effect',
           playerId,
           { cardId: sourceCardId }
@@ -1532,12 +1570,15 @@ function processEffectQueue(state: GameState): void {
         break;
       }
       case 'damagePerAlly': {
-        const amount = player.battlefield.length * effect.perAlly;
-        if (amount > 0) {
-          opp.life -= amount;
+        const baseAmount = player.battlefield.length * effect.perAlly;
+        if (baseAmount > 0) {
+          const bonus = getEffectDamageBonus(state, playerId);
+          const totalDamage = baseAmount + bonus;
+          opp.life -= totalDamage;
+          const bonusNote = bonus > 0 ? `（基本${baseAmount}+効果強化${bonus}）` : '';
           addLog(
             state,
-            `味方${player.battlefield.length}体により${opp.name}に${amount}ダメージ！（残りライフ ${opp.life}）`,
+            `味方${player.battlefield.length}体により${opp.name}に${totalDamage}ダメージ${bonusNote}！（残りライフ ${opp.life}）`,
             'effect',
             playerId,
             { cardId: sourceCardId }
@@ -1629,10 +1670,53 @@ function processEffectQueue(state: GameState): void {
         );
         break;
       }
+      case 'destroyUnitWithPowerAtMost': {
+        if (effect.all) {
+          const targets: Array<{ ownerId: PlayerId; unitId: string }> = [];
+          const checkPlayer = (pid: PlayerId) => {
+            for (const u of state.players[pid].battlefield) {
+              if (getUnitEffectivePower(state, pid, u) <= effect.maxPower) {
+                targets.push({ ownerId: pid, unitId: u.instanceId });
+              }
+            }
+          };
+          checkPlayer(opponentOf(playerId));
+          if (effect.target === 'any') checkPlayer(playerId);
+          if (targets.length > 0) {
+            for (const t of targets) {
+              destroyUnit(state, t.ownerId, t.unitId, `「${sourceDef.name}」の効果`);
+            }
+            enforceZeroPowerDestruction(state);
+          } else {
+            addLog(
+              state,
+              `「${sourceDef.name}」の効果：パワー${effect.maxPower}以下の相手ユニットはいなかった。`,
+              'effect',
+              playerId,
+              { cardId: sourceCardId }
+            );
+          }
+          break;
+        }
+        const candidates = getCandidateUnitsForEffect(state, playerId, effect);
+        if (candidates.length > 0) {
+          state.pendingPrompt = {
+            type: 'selectUnit',
+            playerId,
+            sourceCardId,
+            sourceUnitInstanceId,
+            effect,
+            candidateUnitIds: candidates,
+            optional: !!effect.optional,
+            message: `「${sourceDef.name}」：パワー${effect.maxPower}以下の破壊対象ユニットを選択`,
+          };
+          return;
+        }
+        break;
+      }
       case 'buffUnit':
       case 'debuffUnit':
       case 'debuffByGraveyard':
-      case 'destroyUnitWithPowerAtMost':
       case 'destroyUnitWithPowerAtMostMaxAlly':
       case 'destroyEnemyBySoulPower':
       case 'sendUnitToDeckBottom':
@@ -1646,8 +1730,6 @@ function processEffectQueue(state: GameState): void {
               ? `パワー-${effect.amount}するユニットを選択`
               : effect.type === 'debuffByGraveyard'
               ? `墓地枚数分パワー減少させる相手ユニットを選択`
-              : effect.type === 'destroyUnitWithPowerAtMost'
-              ? `パワー${effect.maxPower}以下の破壊対象ユニットを選択`
               : effect.type === 'destroyUnitWithPowerAtMostMaxAlly'
               ? `味方最大パワー以下の破壊対象相手ユニットを選択`
               : effect.type === 'destroyEnemyBySoulPower'
@@ -1773,6 +1855,35 @@ function processEffectQueue(state: GameState): void {
         }
         break;
       }
+      case 'recruitFromDeck': {
+        const freeSlots = state.rules.maxBattlefieldUnits - player.battlefield.length;
+        const candidates = getCandidateDeckForEffect(state, playerId, effect);
+        if (freeSlots <= 0 || candidates.length === 0) {
+          addLog(
+            state,
+            `「${sourceDef.name}」の効果：山札にバトル場へ出せる対象ユニットがいなかった。`,
+            'effect',
+            playerId,
+            { cardId: sourceCardId }
+          );
+          break;
+        }
+        const maxSelect = Math.min(effect.maxCount, freeSlots, candidates.length);
+        state.pendingPrompt = {
+          type: 'selectDeck',
+          playerId,
+          sourceCardId,
+          effect,
+          candidateCards: candidates.map((c) => ({ ...c })),
+          maxSelect,
+          optional: !!effect.optional,
+          message:
+            maxSelect > 1
+              ? `「${sourceDef.name}」：山札からバトル場に出すユニットを選択してください（最大${maxSelect}体）`
+              : `「${sourceDef.name}」：山札からバトル場に出すユニットを1体選択してください`,
+        };
+        return;
+      }
     }
   }
 
@@ -1788,7 +1899,7 @@ function processEffectQueue(state: GameState): void {
       const oppMemory = Math.min(state.rules.maxMemory, -state.memory);
       addLog(
         state,
-        `メモリーが相手側(${oppMemory})に渡ったため、ターン自動終了！`,
+        `エナジーが相手側(${oppMemory})に渡ったため、ターン自動終了！`,
         'turn',
         state.activePlayer
       );
@@ -2165,6 +2276,67 @@ export function applyAction(
       processEffectQueue(state);
       return { state };
     }
+
+    if (prompt.type === 'selectDeck') {
+      if (action.type !== 'RESPOND_SELECT_DECK' || action.playerId !== prompt.playerId) {
+        return { state: prevState, error: '山札カード選択待ちです' };
+      }
+      const allowedIds = new Set(prompt.candidateCards.map((c) => c.instanceId));
+      const uniqueIds = Array.from(new Set(action.instanceIds)).filter((id) =>
+        allowedIds.has(id)
+      );
+      if (uniqueIds.length === 0 && !prompt.optional) {
+        return { state: prevState, error: '1枚以上選択してください' };
+      }
+      if (uniqueIds.length > prompt.maxSelect) {
+        return { state: prevState, error: `最大${prompt.maxSelect}体まで選択できます` };
+      }
+
+      state.pendingPrompt = null;
+      const player = state.players[prompt.playerId];
+      const recruitedCards: CardInstance[] = [];
+
+      for (const id of uniqueIds) {
+        const idx = player.deck.findIndex((c) => c.instanceId === id);
+        if (idx === -1) continue;
+        if (player.battlefield.length + recruitedCards.length >= state.rules.maxBattlefieldUnits) {
+          break;
+        }
+        const [card] = player.deck.splice(idx, 1);
+        recruitedCards.push(card);
+      }
+
+      // Shuffle deck after searching, BEFORE summoned units' ETB / anti-cheat deck-bottom returns resolve
+      player.deck = shuffleArray(player.deck, rng);
+
+      if (recruitedCards.length > 0) {
+        for (const card of recruitedCards) {
+          const cDef = getCardDef(card.cardId);
+          addLog(
+            state,
+            `🌸 ${player.name}は山札から「${cDef.name}」を踏み倒してバトル場に出した！（山札をシャッフル）`,
+            'effect',
+            prompt.playerId,
+            { cardId: card.cardId }
+          );
+          summonUnitToBoard(state, prompt.playerId, card, true, {
+            prependQueue: false,
+            cheated: true,
+          });
+        }
+      } else {
+        addLog(
+          state,
+          `${player.name}は山札からユニットを出さずに山札をシャッフルした。`,
+          'effect',
+          prompt.playerId,
+          { cardId: prompt.sourceCardId }
+        );
+      }
+
+      processEffectQueue(state);
+      return { state };
+    }
   }
 
   // ---- MAIN PHASE ACTIONS (Active Player Only) ----
@@ -2287,7 +2459,7 @@ export function applyAction(
     }
     addLog(
       state,
-      `${state.players[action.playerId].name}がターン終了（パス）を宣言！ 相手にメモリー+${state.rules.passOpponentMemory}。`,
+      `${state.players[action.playerId].name}がターン終了（パス）を宣言！ 相手にエナジー+${state.rules.passOpponentMemory}。`,
       'turn',
       action.playerId
     );
@@ -2324,7 +2496,7 @@ export function sanitizeStateForPlayer(
     };
   };
 
-  // Also hide pendingPrompt details if it's opponent's private hand choice
+  // Also hide pendingPrompt details if it's opponent's private hand or deck choice
   let pendingPrompt = state.pendingPrompt;
   if (
     pendingPrompt &&
@@ -2334,6 +2506,15 @@ export function sanitizeStateForPlayer(
     pendingPrompt = {
       ...pendingPrompt,
       candidateInstanceIds: [],
+    };
+  } else if (
+    pendingPrompt &&
+    pendingPrompt.playerId !== viewerId &&
+    pendingPrompt.type === 'selectDeck'
+  ) {
+    pendingPrompt = {
+      ...pendingPrompt,
+      candidateCards: [],
     };
   }
 

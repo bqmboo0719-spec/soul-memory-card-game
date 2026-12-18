@@ -260,4 +260,20 @@ describe('WebSocket Online PvP Server', () => {
 
     c1.close();
   });
+
+  it('rejects decks referencing removed rainbow_s01 on room creation', async () => {
+    const url = `ws://127.0.0.1:${port}/ws`;
+    const c = new TestWsClient(url);
+    await c.waitOpen();
+
+    const invalidDeck = ['rainbow_s01', ...PREBUILT_DECKS[0].cards.slice(1)];
+    c.send({ type: 'CREATE_ROOM', playerName: 'Tester', deck: invalidDeck });
+    const msg = await c.nextMessage();
+    expect(msg.type).toBe('ERROR');
+    if (msg.type === 'ERROR') {
+      expect(msg.message).toContain('デッキエラー');
+    }
+
+    c.close();
+  });
 });

@@ -46,9 +46,9 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
   return (
     <div className="memory-gauge-wrap">
       <div className="memory-header">
-        <span style={{ color: '#7dd3fc' }}>◀ 自分側メモリー (5〜1)</span>
+        <span style={{ color: '#7dd3fc' }}>◀ 自分エナジー (5〜1)</span>
         <span style={{ color: '#e2e8f0' }}>
-          共有メモリーゲージ
+          エナジーゲージ
           {previewCard && isMyTurn && (
             <span
               style={{
@@ -64,12 +64,12 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
               {previewUnplayable
                 ? `✕ コスト${effectiveCost}：相手5超過のためプレイ不可`
                 : previewWillEndTurn
-                ? `→ 相手側 ${Math.abs(previewLanding!)}（効果後にターン自動終了）`
-                : `→ 自分側 ${previewLanding}（ターン継続！）`}
+                ? `プレイ後のエナジー → 相手側 ${Math.abs(previewLanding!)}（効果後にターン自動終了）`
+                : `プレイ後のエナジー → 自分側 ${previewLanding}（ターン継続！）`}
             </span>
           )}
         </span>
-        <span style={{ color: '#fda4af' }}>相手側メモリー (1〜5) ▶</span>
+        <span style={{ color: '#fda4af' }}>相手エナジー (1〜5) ▶</span>
       </div>
 
       <div className="memory-track">

@@ -18,29 +18,29 @@ interface ShopViewProps {
 const PACKS = [
   {
     id: 'standard' as const,
-    name: 'ソウルメモリー基本パック',
-    subtitle: '全121種（6色＋ファイナルフラッシュ）から5枚封入！',
+    name: 'ソウルエナジー基本パック',
+    subtitle: '全120種（6クラス×20種）から5枚封入！',
     gradient: 'linear-gradient(135deg, #1e1b4b, #312e81 45%, #581c87)',
     border: '#818cf8',
   },
   {
     id: 'red_blue' as const,
     name: '紅蓮＆蒼穹ブースター',
-    subtitle: 'ファイター(赤)＆マジシャン(青)＋無色カードが出やすい！',
+    subtitle: 'ファイター(赤)＆マジシャン(青)のカードが出やすい！',
     gradient: 'linear-gradient(135deg, #7f1d1d, #1e3a8a)',
     border: '#38bdf8',
   },
   {
     id: 'green_pink' as const,
     name: '翠森＆桜舞ブースター',
-    subtitle: 'サモナー(緑)＆ダンサー(桃)＋無色カードが出やすい！',
+    subtitle: 'サモナー(緑)＆ダンサー(桃)のカードが出やすい！',
     gradient: 'linear-gradient(135deg, #14532d, #831843)',
     border: '#34d399',
   },
   {
     id: 'white_black' as const,
     name: '聖光＆冥府ブースター',
-    subtitle: 'プリースト(白)＆ネクロマンサー(黒)＋無色カードが出やすい！',
+    subtitle: 'プリースト(白)＆ネクロマンサー(黒)のカードが出やすい！',
     gradient: 'linear-gradient(135deg, #334155, #4c1d95)',
     border: '#c084fc',
   },
@@ -98,7 +98,7 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
             カードパックショップ
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            1パック <strong>{PACK_PRICE}コイン</strong>（5枚入り・5枚目は R 以上確定！）。CPUバトルでコインを稼いで全121種をコンプリートしよう！
+            1パック <strong>{PACK_PRICE}コイン</strong>（5枚入り・5枚目は R 以上確定！）。CPUバトルでコインを稼いで全120種をコンプリートしよう！
           </p>
         </div>
 
@@ -250,7 +250,7 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
                       }
                     />
                     <span className="font-display" style={{ fontSize: 12 }}>
-                      SOUL MEMORY
+                      SOUL ENERGY
                     </span>
                     <span style={{ fontSize: 10, color: '#94a3b8' }}>クリックで開封</span>
                   </div>

@@ -33,7 +33,6 @@ const ALL_COLOR_FILTERS: Array<Color | 'all'> = [
   'pink',
   'white',
   'black',
-  'rainbow',
 ];
 
 export const DeckBuilder: React.FC<DeckBuilderProps> = ({
@@ -205,7 +204,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 20 }}>🃏 デッキ構築（全121種・自由混色・40枚制）</h2>
+          <h2 style={{ margin: 0, fontSize: 20 }}>🃏 デッキ構築（全{ALL_CARDS.length}種・自由混色・40枚制）</h2>
           <p style={{ margin: '4px 0 0', fontSize: 12, color: '#94a3b8' }}>
             6色すべて自由に混色可能。同一カードは最大4枚まで。カードをクリックするとデッキに追加できます。
           </p>
@@ -219,7 +218,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
               unlockAllTestMode: !profile.unlockAllTestMode,
             })
           }
-          title="ONにすると全121種（ファイナルフラッシュ・インフェルノサイン含む）を各4枚所持扱いで即テストできます"
+          title="ONにすると全120種（破壊神ギガブレイズ・インフェルノ・サモン含む）を各4枚所持扱いで即テストできます"
         >
           <Unlock size={15} />
           全カード解放（テスト用）: {profile.unlockAllTestMode ? 'ON' : 'OFF'}
@@ -236,7 +235,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 const isActive = colorFilter === col;
                 const label =
                   col === 'all'
-                    ? 'すべて (121)'
+                    ? `すべて (${ALL_CARDS.length})`
                     : `${COLOR_META[col].jpColor} ${COLOR_META[col].className}`;
                 return (
                   <button
@@ -301,7 +300,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 }
               >
                 <option value="all">コスト: すべて</option>
-                {[0, 1, 2, 3, 4, 5, 6, 10].map((c) => (
+                {[0, 1, 2, 3, 4, 5, 10].map((c) => (
                   <option key={c} value={c}>
                     コスト {c}
                   </option>

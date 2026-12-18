@@ -151,13 +151,13 @@ export function openCardPack(
 
   const filterPool = (cards: CardDef[]): CardDef[] => {
     if (packType === 'red_blue') {
-      return cards.filter((c) => c.color === 'red' || c.color === 'blue' || c.color === 'rainbow');
+      return cards.filter((c) => c.color === 'red' || c.color === 'blue');
     }
     if (packType === 'green_pink') {
-      return cards.filter((c) => c.color === 'green' || c.color === 'pink' || c.color === 'rainbow');
+      return cards.filter((c) => c.color === 'green' || c.color === 'pink');
     }
     if (packType === 'white_black') {
-      return cards.filter((c) => c.color === 'white' || c.color === 'black' || c.color === 'rainbow');
+      return cards.filter((c) => c.color === 'white' || c.color === 'black');
     }
     return cards;
   };

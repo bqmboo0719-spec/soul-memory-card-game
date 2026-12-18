@@ -22,6 +22,7 @@ interface CardViewProps {
   dimmed?: boolean;
   ownedBadge?: string;
   onClick?: () => void;
+  onZoom?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 }
@@ -46,6 +47,7 @@ export const CardView: React.FC<CardViewProps> = ({
   dimmed = false,
   ownedBadge,
   onClick,
+  onZoom,
   onMouseEnter,
   onMouseLeave,
 }) => {
@@ -114,6 +116,22 @@ export const CardView: React.FC<CardViewProps> = ({
           )}
           {unit.tapped && <span className="status-tag tapped-tag">タップ</span>}
         </div>
+      )}
+
+      {/* Zoom inspect icon button */}
+      {onZoom && (
+        <button
+          type="button"
+          className="card-zoom-btn"
+          title={`「${card.name}」の詳細を拡大表示`}
+          aria-label={`${card.name}の詳細を拡大表示`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onZoom();
+          }}
+        >
+          🔍
+        </button>
       )}
 
       {/* Top row: Cost, Type, Rarity */}
