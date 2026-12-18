@@ -406,7 +406,9 @@ function sendUnitToDeckBottom(
   ownerId: PlayerId,
   unitId: string,
   reason?: string,
-  metaSourceCardId?: string
+  metaSourceCardId?: string,
+  shuffleDeck = false,
+  rng: () => number = Math.random
 ): boolean {
   const owner = state.players[ownerId];
   const idx = owner.battlefield.findIndex((u) => u.instanceId === unitId);
@@ -418,12 +420,15 @@ function sendUnitToDeckBottom(
     cardId: unit.cardId,
     owner: unit.owner,
   });
+  if (shuffleDeck) {
+    owner.deck = shuffleArray(owner.deck, rng);
+  }
   const def = getCardDef(unit.cardId);
   if (metaSourceCardId) {
     const metaDef = getCardDef(metaSourceCardId);
     addLog(
       state,
-      `⚖️ 「${metaDef.name}」のメタ効果発動！コストを踏み倒して出た「${def.name}」を${owner.name}の山札の下に送った！`,
+      `⚖️ 「${metaDef.name}」のメタ効果発動！コストを支払わずに出た「${def.name}」を${owner.name}の山札の下に送りシャッフルした！`,
       'effect',
       opponentOf(ownerId),
       { cardId: metaSourceCardId, relatedCardIds: [metaSourceCardId, unit.cardId] }
@@ -1375,7 +1380,7 @@ function applyTargetedUnitEffect(
   enforceZeroPowerDestruction(state);
 }
 
-function processEffectQueue(state: GameState): void {
+function processEffectQueue(state: GameState, rng: () => number = Math.random): void {
   while (state.effectQueue.length > 0 && state.phase === 'main' && state.pendingPrompt === null) {
     const item = state.effectQueue.shift()!;
     if (item.kind === 'antiCheatReturn') {
@@ -1384,7 +1389,9 @@ function processEffectQueue(state: GameState): void {
         item.targetOwnerId,
         item.targetUnitInstanceId,
         'コスト踏み倒しメタ',
-        item.metaSourceCardId
+        item.metaSourceCardId,
+        true,
+        rng
       );
       continue;
     }
@@ -2083,7 +2090,7 @@ export function applyAction(
           return { state: prevState, error: '対象の選択は必須です' };
         }
         state.pendingPrompt = null;
-        processEffectQueue(state);
+        processEffectQueue(state, rng);
         return { state };
       }
       if (!prompt.candidateUnitIds.includes(action.unitId)) {
@@ -2091,7 +2098,7 @@ export function applyAction(
       }
       state.pendingPrompt = null;
       applyTargetedUnitEffect(state, prompt.playerId, prompt.effect, action.unitId);
-      processEffectQueue(state);
+      processEffectQueue(state, rng);
       return { state };
     }
 
@@ -2104,7 +2111,7 @@ export function applyAction(
           return { state: prevState, error: '手札の選択は必須です' };
         }
         state.pendingPrompt = null;
-        processEffectQueue(state);
+        processEffectQueue(state, rng);
         return { state };
       }
       if (!prompt.candidateInstanceIds.includes(action.instanceId)) {
@@ -2135,7 +2142,7 @@ export function applyAction(
         });
       }
 
-      processEffectQueue(state);
+      processEffectQueue(state, rng);
       return { state };
     }
 
@@ -2196,7 +2203,7 @@ export function applyAction(
         }
       }
 
-      processEffectQueue(state);
+      processEffectQueue(state, rng);
       return { state };
     }
 
@@ -2209,7 +2216,7 @@ export function applyAction(
           return { state: prevState, error: 'カードの選択は必須です' };
         }
         state.pendingPrompt = null;
-        processEffectQueue(state);
+        processEffectQueue(state, rng);
         return { state };
       }
       if (!prompt.candidateInstanceIds.includes(action.instanceId)) {
@@ -2289,7 +2296,7 @@ export function applyAction(
           );
         }
       }
-      processEffectQueue(state);
+      processEffectQueue(state, rng);
       return { state };
     }
 
@@ -2355,7 +2362,7 @@ export function applyAction(
         );
       }
 
-      processEffectQueue(state);
+      processEffectQueue(state, rng);
       return { state };
     }
   }
@@ -2401,7 +2408,7 @@ export function applyAction(
         free: true,
         viaOverflow: true,
       });
-      processEffectQueue(state);
+      processEffectQueue(state, rng);
       return { state };
     }
 
@@ -2411,7 +2418,7 @@ export function applyAction(
     }
     state.checkTurnEndAfterQueue = true;
     playCardInternal(state, action.playerId, action.handInstanceId, { free: false });
-    processEffectQueue(state);
+    processEffectQueue(state, rng);
     return { state };
   }
 

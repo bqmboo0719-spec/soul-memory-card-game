@@ -1380,7 +1380,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [],
     passives: [{ type: 'antiCheatSummonToDeckBottom' }],
     rarity: 'SR',
-    text: 'ブロッカー。パッシブ：相手がコストを踏み倒してユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送る（登場時効果がある場合は解決後）。',
+    text: 'ブロッカー。パッシブ：相手がコストを支払わずにユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送り、シャッフルする（登場時効果がある場合は解決後）。',
     flavor: '理を乱す召喚は許されない。白銀の法典が秩序を取り戻す。',
   },
   {
@@ -1610,15 +1610,12 @@ export const ALL_CARDS: CardDef[] = [
     cardClass: 'プリースト',
     type: 'field',
     cost: 3,
-    soulReq: { white: 2 },
+    soulReq: { white: 3 },
     keywords: [],
     effects: [],
-    passives: [
-      { type: 'antiCheatSummonToDeckBottom' },
-      { type: 'allyPowerAura', amount: 1, colorFilter: 'white' },
-    ],
+    passives: [{ type: 'antiCheatSummonToDeckBottom' }],
     rarity: 'UR',
-    text: 'パッシブ：相手がコストを踏み倒してユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送る（登場時効果がある場合は解決後）。自分の白ユニット全てのパワーを+1する。',
+    text: 'パッシブ：相手がコストを支払わずにユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送り、シャッフルする（登場時効果がある場合は解決後）。',
   },
 
   // =========================================================================
@@ -1679,8 +1676,8 @@ export const ALL_CARDS: CardDef[] = [
     cardClass: 'ネクロマンサー',
     type: 'unit',
     cost: 2,
-    power: 3,
-    soulReq: { black: 1 },
+    power: 1,
+    soulReq: { black: 2 },
     keywords: [],
     effects: [],
     passives: [{ type: 'graveyardPowerBonus', perCard: 1, target: 'self' }],

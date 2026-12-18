@@ -463,12 +463,9 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     });
   });
 
-  it('removes 踏み倒し wording from all non-White-meta card texts and standardizes phrasing across all 120 cards', () => {
-    const whiteMetaIds = new Set(['white_u05', 'white_f03']);
+  it('removes 踏み倒し wording from all card texts and standardizes phrasing across all 120 cards', () => {
     for (const card of ALL_CARDS) {
-      if (!whiteMetaIds.has(card.id)) {
-        expect(card.text, `Unexpected 踏み倒し in ${card.id}: ${card.text}`).not.toContain('踏み倒');
-      }
+      expect(card.text, `Unexpected 踏み倒し in ${card.id}: ${card.text}`).not.toContain('踏み倒');
       // Verify no abbreviated '1ドロー。' or '2ドロー。' remains
       expect(card.text, `Abbreviated draw phrasing in ${card.id}`).not.toMatch(/[0-9]ドロー。/);
     }
@@ -1309,19 +1306,31 @@ describe('Core Rules Engine', () => {
     expect(state.pendingPrompt.maxSelect).toBe(1);
     const lastU01Id = state.pendingPrompt.candidateCards[0].instanceId;
 
-    // Recruit last pink_u01 -> ETB (+2 buff) does NOT fire, AND White meta immediately sends pink_u01 to bottom of deck!
-    state = applyAction(state, {
-      type: 'RESPOND_SELECT_DECK',
-      playerId: 0,
-      instanceIds: [lastU01Id],
-    }).state;
+    // Recruit last pink_u01 -> ETB (+2 buff) does NOT fire, AND White meta immediately sends pink_u01 to deck bottom & shuffles!
+    const deckCountBeforeRecruit = state.players[0].deck.length;
+    state = applyAction(
+      state,
+      {
+        type: 'RESPOND_SELECT_DECK',
+        playerId: 0,
+        instanceIds: [lastU01Id],
+      },
+      () => 0.5
+    ).state;
 
     expect(state.pendingPrompt).toBeNull();
-    // Serena stays at 8 (no ETB buff), Prima Donna stays on board (normal cast), recruited pink_u01 went to BOTTOM of deck!
+    // Serena stays at 8 (no ETB buff), Prima Donna stays on board (normal cast), recruited pink_u01 returned to deck & shuffled!
     expect(getUnitEffectivePower(state, 0, state.players[0].battlefield.find((u) => u.instanceId === serenaUnitId)!)).toBe(8);
     expect(state.players[0].battlefield.some((u) => u.cardId === 'pink_u07')).toBe(true);
     expect(state.players[0].battlefield.some((u) => u.instanceId === lastU01Id)).toBe(false);
-    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).toBe(lastU01Id);
+    expect(state.players[0].deck.length).toBe(deckCountBeforeRecruit);
+    expect(state.players[0].deck.some((c) => c.instanceId === lastU01Id)).toBe(true);
+    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).not.toBe(lastU01Id);
+    expect(
+      state.logs.some(
+        (l) => l.text.includes('秩序の聖結界') && l.text.includes('山札の下に送りシャッフルした')
+      )
+    ).toBe(true);
   });
 
   it('resolves 炎帝ドラグーン sweeping ALL enemy units with power <= 12 while sparing units with power > 12', () => {
@@ -1520,11 +1529,16 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].battlefield.some((u) => u.instanceId === 'grave_necro')).toBe(true);
 
     // 3. P0 chooses Skeleton (black_u01, ETB mill 2) to revive (also cheated!)
-    state = applyAction(state, {
-      type: 'RESPOND_SELECT_GRAVE',
-      playerId: 0,
-      instanceIds: ['grave_skel'],
-    }).state;
+    // Use deterministic RNG so Necrolord's deck shuffle is reproducible and non-flaky
+    state = applyAction(
+      state,
+      {
+        type: 'RESPOND_SELECT_GRAVE',
+        playerId: 0,
+        instanceIds: ['grave_skel'],
+      },
+      () => 0.5
+    ).state;
 
     // Now ALL effects & meta triggers have resolved!
     expect(state.pendingPrompt).toBeNull();
@@ -1533,18 +1547,20 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].battlefield[0].cardId).toBe('black_u12');
     // Skeleton's ETB (mill 2) MUST have resolved! (2 cards milled into P0's graveyard)
     expect(state.players[0].graveyard.length).toBe(2);
-    // BOTH Necrolord AND Skeleton MUST be at the BOTTOM of P0's deck (and NOT in graveyard or battlefield)!
+    // BOTH Necrolord AND Skeleton MUST have been sent to P0's deck and shuffled (NOT on battlefield)!
     const p0Deck = state.players[0].deck;
-    expect(p0Deck.length).toBe(deckBefore - 2 + 2); // -2 milled, +2 returned to deck bottom
-    expect(p0Deck[p0Deck.length - 2].instanceId).toBe('grave_necro');
-    expect(p0Deck[p0Deck.length - 1].instanceId).toBe('grave_skel');
-    // Verify log order: Necrolord revived -> Skeleton revived -> Necrolord deck bottom -> Skeleton mill 2 -> Skeleton deck bottom
+    expect(p0Deck.length).toBe(deckBefore - 2 + 2); // -2 milled, +2 returned to deck
+    expect(p0Deck.some((c) => c.instanceId === 'grave_necro')).toBe(true);
+    expect(p0Deck.some((c) => c.instanceId === 'grave_skel')).toBe(true);
+    // Shuffled: Skeleton is no longer sitting unshuffled at the very bottom
+    expect(p0Deck[p0Deck.length - 1].instanceId).not.toBe('grave_skel');
+    // Verify log order: Necrolord revived -> Skeleton revived -> Necrolord deck bottom+shuffle -> Skeleton mill 2 -> Skeleton deck bottom+shuffle
     const logTexts = state.logs.map((l) => l.text);
     const idxNecroRevive = logTexts.findIndex((t) => t.includes('冥王の側近ネクロロード') && t.includes('蘇生'));
     const idxSkelRevive = logTexts.findIndex((t) => t.includes('墓守のスケルトン') && t.includes('蘇生'));
-    const idxNecroMeta = logTexts.findIndex((t) => t.includes('冥王の側近ネクロロード') && t.includes('山札の下'));
+    const idxNecroMeta = logTexts.findIndex((t) => t.includes('冥王の側近ネクロロード') && t.includes('山札の下に送りシャッフルした'));
     const idxSkelMill = logTexts.findIndex((t) => t.includes('2枚を墓地に落とした'));
-    const idxSkelMeta = logTexts.findIndex((t) => t.includes('墓守のスケルトン') && t.includes('山札の下'));
+    const idxSkelMeta = logTexts.findIndex((t) => t.includes('墓守のスケルトン') && t.includes('山札の下に送りシャッフルした'));
     expect(idxNecroRevive).toBeGreaterThan(-1);
     expect(idxSkelRevive).toBeGreaterThan(idxNecroRevive);
     expect(idxNecroMeta).toBeGreaterThan(idxSkelRevive);
@@ -1612,28 +1628,60 @@ describe('Core Rules Engine', () => {
       handInstanceId: green02HandId,
     }).state;
     expect(state.pendingPrompt?.type).toBe('selectSoulCard');
-    state = applyAction(state, {
-      type: 'RESPOND_SELECT_SOUL',
-      playerId: 0,
-      instanceId: soulTargetId,
-    }).state;
-    // green_u02 (normal cast) stays; green_u03 (Soul deploy) did NOT fire its ETB AND still went to deck bottom!
+    const deckIdsBeforeSoulDeploy = state.players[0].deck.map((c) => c.instanceId);
+    state = applyAction(
+      state,
+      {
+        type: 'RESPOND_SELECT_SOUL',
+        playerId: 0,
+        instanceId: soulTargetId,
+      },
+      () => 0.5
+    ).state;
+    // green_u02 (normal cast) stays; green_u03 (Soul deploy) did NOT fire its ETB AND went to deck + shuffled!
     expect(state.players[0].battlefield.some((u) => u.cardId === 'green_u02')).toBe(true);
     expect(state.players[0].battlefield.some((u) => u.instanceId === soulTargetId)).toBe(false);
     expect(state.players[0].soulZone.length).toBe(soulCountBefore - 1); // -1 deployed, NO +1 ETB!
-    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).toBe(soulTargetId);
+    expect(state.players[0].deck.length).toBe(deckIdsBeforeSoulDeploy.length + 1);
+    expect(state.players[0].deck.some((c) => c.instanceId === soulTargetId)).toBe(true);
+    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).not.toBe(soulTargetId);
+    expect(state.players[0].deck.map((c) => c.instanceId)).not.toEqual([
+      ...deckIdsBeforeSoulDeploy,
+      soulTargetId,
+    ]);
+    expect(
+      state.logs.some(
+        (l) => l.text.includes('翠玉の種まき人') && l.text.includes('山札の下に送りシャッフルした')
+      )
+    ).toBe(true);
 
-    // 3. Play blue_u12 via OF (5+ cards played this turn) -> CHEATED -> sent to deck bottom!
+    // 3. Play blue_u12 via OF (5+ cards played this turn) -> CHEATED -> sent to deck bottom & shuffled!
     state.cardsPlayedThisTurn = 5;
     const ofHandId = state.players[0].hand.find((c) => c.cardId === 'blue_u12')!.instanceId;
-    state = applyAction(state, {
-      type: 'PLAY_CARD',
-      playerId: 0,
-      handInstanceId: ofHandId,
-      useOverflow: true,
-    }).state;
+    const deckIdsBeforeOf = state.players[0].deck.map((c) => c.instanceId);
+    state = applyAction(
+      state,
+      {
+        type: 'PLAY_CARD',
+        playerId: 0,
+        handInstanceId: ofHandId,
+        useOverflow: true,
+      },
+      () => 0.5
+    ).state;
     expect(state.players[0].battlefield.some((u) => u.cardId === 'blue_u12')).toBe(false);
-    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).toBe(ofHandId);
+    expect(state.players[0].deck.length).toBe(deckIdsBeforeOf.length + 1);
+    expect(state.players[0].deck.some((c) => c.instanceId === ofHandId)).toBe(true);
+    expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).not.toBe(ofHandId);
+    expect(state.players[0].deck.map((c) => c.instanceId)).not.toEqual([
+      ...deckIdsBeforeOf,
+      ofHandId,
+    ]);
+    expect(
+      state.logs.some(
+        (l) => l.text.includes('星詠みの大賢者') && l.text.includes('山札の下に送りシャッフルした')
+      )
+    ).toBe(true);
   });
 
   it('enforces White spell-tax meta (静寂の修道女) increasing opponent spell cost by +1', () => {
@@ -2290,6 +2338,100 @@ describe('Core Rules Engine', () => {
       soundEngine.toggleSeMute();
       soundEngine.stopBattleBgm();
     }).not.toThrow();
+  });
+
+  it('enforces updated 秩序の聖結界 (white_f03: White 3, no +1 power aura), 聖律の審判騎士 (white_u05), and 屍肉あさりのグール (black_u04: Black 2, base Power 1)', () => {
+    // 1. Verify exact card definitions & updated texts
+    expect(CARD_MAP['white_u05']).toMatchObject({
+      name: '聖律の審判騎士',
+      type: 'unit',
+      cost: 2,
+      power: 5,
+      soulReq: { white: 1 },
+      keywords: ['ブロッカー'],
+      passives: [{ type: 'antiCheatSummonToDeckBottom' }],
+      text: 'ブロッカー。パッシブ：相手がコストを支払わずにユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送り、シャッフルする（登場時効果がある場合は解決後）。',
+    });
+    expect(CARD_MAP['white_f03']).toMatchObject({
+      name: '秩序の聖結界',
+      type: 'field',
+      cost: 3,
+      soulReq: { white: 3 },
+      passives: [{ type: 'antiCheatSummonToDeckBottom' }],
+      text: 'パッシブ：相手がコストを支払わずにユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送り、シャッフルする（登場時効果がある場合は解決後）。',
+    });
+    expect(CARD_MAP['black_u04']).toMatchObject({
+      name: '屍肉あさりのグール',
+      type: 'unit',
+      cost: 2,
+      power: 1,
+      soulReq: { black: 2 },
+      passives: [{ type: 'graveyardPowerBonus', perCard: 1, target: 'self' }],
+      text: 'パッシブ：自分の墓地のカード1枚につき、このユニットのパワーを+1する。',
+    });
+
+    // 2. Verify white_f03 requires White Soul 3 (blocked at White 2, playable at White 3) & does NOT grant +1 power to friendly White units
+    let whiteState = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['white_f03', 'white_u05', ...makeDeckOf('white_u01', 38)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    whiteState = finishBothMulligans(whiteState);
+    whiteState.memory = 5;
+    addSoulCards(whiteState, 0, ['white_u01', 'white_u01']); // Only White 2
+
+    const f03Id = whiteState.players[0].hand[0].instanceId;
+    const u05Id = whiteState.players[0].hand[1].instanceId;
+    expect(canPlayCard(whiteState, 0, f03Id).ok).toBe(false);
+
+    // Add 3rd White Soul -> white_f03 is now playable!
+    addSoulCards(whiteState, 0, ['white_u01']);
+    expect(canPlayCard(whiteState, 0, f03Id).ok).toBe(true);
+    whiteState = applyAction(whiteState, { type: 'PLAY_CARD', playerId: 0, handInstanceId: f03Id }).state;
+    whiteState.memory = 5;
+    whiteState = applyAction(whiteState, { type: 'PLAY_CARD', playerId: 0, handInstanceId: u05Id }).state;
+
+    expect(whiteState.players[0].fieldZone.some((f) => f.cardId === 'white_f03')).toBe(true);
+    const knightUnit = whiteState.players[0].battlefield.find((u) => u.cardId === 'white_u05')!;
+    // Base power 5 with NO +1 aura from white_f03
+    expect(getUnitEffectivePower(whiteState, 0, knightUnit)).toBe(5);
+
+    // 3. Verify black_u04 requires Black Soul 2 (blocked at Black 1, playable at Black 2), base Power 1, +1 per graveyard card
+    let blackState = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['black_u04', ...makeDeckOf('black_u01', 39)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    blackState = finishBothMulligans(blackState);
+    blackState.memory = 5;
+    addSoulCards(blackState, 0, ['black_u01']); // Only Black 1
+
+    const ghoulHandId = blackState.players[0].hand[0].instanceId;
+    expect(canPlayCard(blackState, 0, ghoulHandId).ok).toBe(false);
+
+    // Add 2nd Black Soul -> black_u04 is now playable!
+    addSoulCards(blackState, 0, ['black_u01']);
+    expect(canPlayCard(blackState, 0, ghoulHandId).ok).toBe(true);
+    blackState = applyAction(blackState, { type: 'PLAY_CARD', playerId: 0, handInstanceId: ghoulHandId }).state;
+
+    const ghoulUnit = blackState.players[0].battlefield.find((u) => u.cardId === 'black_u04')!;
+    // 0 cards in graveyard -> base Power 1
+    expect(blackState.players[0].graveyard.length).toBe(0);
+    expect(getUnitEffectivePower(blackState, 0, ghoulUnit)).toBe(1);
+
+    // 3 cards in graveyard -> Power 1 + 3 = 4
+    blackState.players[0].graveyard.push(
+      { instanceId: 'g1', cardId: 'black_u01', owner: 0 },
+      { instanceId: 'g2', cardId: 'black_u01', owner: 0 },
+      { instanceId: 'g3', cardId: 'black_u01', owner: 0 }
+    );
+    expect(getUnitEffectivePower(blackState, 0, ghoulUnit)).toBe(4);
   });
 
   it('completes full simulated CPU vs CPU games cleanly under all new mechanics & curated 120-card decks', () => {
