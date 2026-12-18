@@ -1016,84 +1016,86 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
 
         {/* MY HAND TRAY */}
         <div className="hand-tray">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-              minHeight: 34,
-            }}
-          >
-            <div style={{ fontSize: 12, fontWeight: 800, color: '#cbd5e1' }}>
+          <div className="hand-tray-header">
+            <div className="hand-tray-title">
               あなたの手札 ({me.hand.length}枚)
-              {!selectedHandCard && isMyTurn && !prompt && (
-                <span style={{ marginLeft: 10, fontWeight: 500, color: '#94a3b8' }}>
+            </div>
+          </div>
+
+          {isMyTurn && !prompt && (
+            selectedHandCard && selectedHandDef ? (
+              <div className="hand-action-bar is-active">
+                <div className="hand-action-play-group">
+                  <span className="hand-selected-name">
+                    選択中: 「{selectedHandDef.name}」
+                  </span>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={!selectedPlayCheck.ok}
+                    onClick={() => handlePlaySelected(false)}
+                    title={selectedPlayCheck.reason}
+                  >
+                    <Flame size={13} /> プレイ (コスト{selectedEffectiveCost}
+                    {selectedEffectiveCost !== selectedHandDef.cost
+                      ? ` ← ${selectedHandDef.cost}`
+                      : ''}
+                    )
+                  </button>
+                  {selectedHandDef.overflow && (
+                    <button
+                      className={`btn btn-sm ${selectedOverflowCheck.ok ? 'btn-overflow' : ''}`}
+                      disabled={!selectedOverflowCheck.ok}
+                      onClick={() => handlePlaySelected(true)}
+                      title={
+                        selectedOverflowCheck.ok
+                          ? 'オーバーフロー(OF)：コスト0・ソウル条件無視でバトル場に登場させます！'
+                          : selectedOverflowCheck.reason
+                      }
+                    >
+                      <Zap size={13} /> OF発動 (コスト0・ソウル無視)
+                      {!selectedOverflowCheck.ok &&
+                        ` [${state.cardsPlayedThisTurn}/${selectedHandDef.overflow.count}]`}
+                    </button>
+                  )}
+                  {!selectedPlayCheck.ok && !selectedOverflowCheck.ok && selectedPlayCheck.reason && (
+                    <span className="hand-play-reason">
+                      ({selectedPlayCheck.reason})
+                    </span>
+                  )}
+                </div>
+
+                <div className="hand-action-secondary-group">
+                  <span className="hand-action-divider" aria-hidden="true" />
+                  <div className="hand-action-soul-box">
+                    <button
+                      className="btn btn-emerald btn-sm"
+                      disabled={!canSoulCharge(state, viewerId)}
+                      onClick={handleSoulChargeSelected}
+                      title={
+                        selectedHandDef.color === 'rainbow'
+                          ? '注意：無色カードはソウルゾーンに置いてもソウルがたまりません'
+                          : undefined
+                      }
+                    >
+                      <Sparkles size={13} /> ソウルチャージ (+1ドロー)
+                    </button>
+                  </div>
+                  <button
+                    className="btn btn-sm hand-action-cancel-btn"
+                    onClick={() => setSelectedHandId(null)}
+                  >
+                    解除
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="hand-action-bar is-idle">
+                <span className="hand-tray-hint">
                   カードをクリックしてプレイまたはソウルチャージ
                 </span>
-              )}
-            </div>
-
-            {selectedHandCard && selectedHandDef && isMyTurn && !prompt && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, fontWeight: 800, color: '#fde68a' }}>
-                  選択中: 「{selectedHandDef.name}」
-                </span>
-                <button
-                  className="btn btn-primary btn-sm"
-                  disabled={!selectedPlayCheck.ok}
-                  onClick={() => handlePlaySelected(false)}
-                  title={selectedPlayCheck.reason}
-                >
-                  <Flame size={13} /> プレイ (コスト{selectedEffectiveCost}
-                  {selectedEffectiveCost !== selectedHandDef.cost
-                    ? ` ← ${selectedHandDef.cost}`
-                    : ''}
-                  )
-                </button>
-                {selectedHandDef.overflow && (
-                  <button
-                    className={`btn btn-sm ${selectedOverflowCheck.ok ? 'btn-overflow' : ''}`}
-                    disabled={!selectedOverflowCheck.ok}
-                    onClick={() => handlePlaySelected(true)}
-                    title={
-                      selectedOverflowCheck.ok
-                        ? 'オーバーフロー(OF)：コスト0・ソウル条件無視でバトル場に登場させます！'
-                        : selectedOverflowCheck.reason
-                    }
-                  >
-                    <Zap size={13} /> OF発動 (コスト0・ソウル無視)
-                    {!selectedOverflowCheck.ok &&
-                      ` [${state.cardsPlayedThisTurn}/${selectedHandDef.overflow.count}]`}
-                  </button>
-                )}
-                <button
-                  className="btn btn-emerald btn-sm"
-                  disabled={!canSoulCharge(state, viewerId)}
-                  onClick={handleSoulChargeSelected}
-                  title={
-                    selectedHandDef.color === 'rainbow'
-                      ? '注意：無色カードはソウルゾーンに置いてもソウルがたまりません'
-                      : undefined
-                  }
-                >
-                  <Sparkles size={13} /> ソウルチャージ (+1ドロー)
-                </button>
-                {!selectedPlayCheck.ok && !selectedOverflowCheck.ok && selectedPlayCheck.reason && (
-                  <span style={{ fontSize: 11, color: '#fda4af' }}>
-                    ({selectedPlayCheck.reason})
-                  </span>
-                )}
-                <button
-                  className="btn btn-sm"
-                  onClick={() => setSelectedHandId(null)}
-                >
-                  解除
-                </button>
               </div>
-            )}
-          </div>
+            )
+          )}
 
           <div className="hand-cards">
             {me.hand.length === 0 ? (
