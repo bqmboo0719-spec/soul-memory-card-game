@@ -253,7 +253,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       type: 'unit',
       cost: 4,
       soulReq: { red: 5 },
-      power: 15,
+      power: 20,
       effects: [],
       passives: [],
     });
@@ -1337,7 +1337,7 @@ describe('Core Rules Engine', () => {
     addSoulCards(state, 0, ['red_u01', 'red_u01', 'red_u01', 'red_u01', 'red_u01']);
     state.memory = 5;
 
-    // Opponent has 3 units: Power 5 (red_u01), Power 12 (red_u03), Power 15 (red_u04)
+    // Opponent has 3 units: Power 5 (red_u01), Power 12 (red_u03), Power 20 (red_u04)
     state.players[1].battlefield.push(
       {
         instanceId: 'opp_p5',
@@ -1362,7 +1362,7 @@ describe('Core Rules Engine', () => {
         grantedKeywords: [],
       },
       {
-        instanceId: 'opp_p15',
+        instanceId: 'opp_p20',
         cardId: 'red_u04',
         owner: 1,
         tapped: false,
@@ -1377,9 +1377,9 @@ describe('Core Rules Engine', () => {
     const dragoonId = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: dragoonId }).state;
 
-    // No single-target prompt! Both <=12 enemy units destroyed, P15 survives!
+    // No single-target prompt! Both <=12 enemy units destroyed, P20 survives!
     expect(state.pendingPrompt).toBeNull();
-    expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['opp_p15']);
+    expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['opp_p20']);
     expect(state.players[1].graveyard.map((c) => c.instanceId)).toEqual(['opp_p5', 'opp_p12']);
     expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(10);
   });

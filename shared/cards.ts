@@ -59,7 +59,7 @@ export const ALL_CARDS: CardDef[] = [
     cardClass: 'ファイター',
     type: 'unit',
     cost: 4,
-    power: 15,
+    power: 20,
     soulReq: { red: 5 },
     keywords: [],
     effects: [],
