@@ -62,6 +62,7 @@ export type EffectDef =
       maxCount: number;
       allUpToBoardLimit?: boolean;
       colorFilter?: BaseColor;
+      triggerOnEnter?: boolean;
       optional?: boolean;
     }
   | {
@@ -77,6 +78,7 @@ export type EffectDef =
       maxCost: number;
       colorFilter?: BaseColor;
       cardTypeFilter?: CardType;
+      triggerOnEnter?: boolean;
       optional?: boolean;
     }
     | {
@@ -128,6 +130,7 @@ export type EffectDef =
       colorFilter?: BaseColor;
       cardTypeFilter?: CardType;
       maxCount: number;
+      triggerOnEnter?: boolean;
       optional?: boolean;
     }
   | { type: 'winGame' };

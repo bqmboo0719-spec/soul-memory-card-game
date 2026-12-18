@@ -127,7 +127,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'buffUnit', amount: 3, target: 'ally', duration: 'permanent', optional: true }],
     passives: [],
     rarity: 'C',
-    text: '登場時：味方ユニット1体のパワーを+3する。',
+    text: '登場時：自分のユニット1体のパワーを+3する。',
   },
   {
     id: 'red_u09',
@@ -325,7 +325,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'draw', amount: 1 }],
     passives: [],
     rarity: 'C',
-    text: '登場時：1ドロー。',
+    text: '登場時：1ドローする。',
   },
   {
     id: 'blue_u02',
@@ -370,7 +370,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'draw', amount: 1 }],
     passives: [],
     rarity: 'C',
-    text: '登場時：1ドロー。',
+    text: '登場時：1ドローする。',
   },
   {
     id: 'blue_u05',
@@ -400,7 +400,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'draw', amount: 2 }],
     passives: [],
     rarity: 'R',
-    text: '登場時：2ドロー。',
+    text: '登場時：2ドローする。',
   },
   {
     id: 'blue_u07',
@@ -481,7 +481,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'cheatPlayFromHand', maxCost: 2, colorFilter: 'blue', cardTypeFilter: 'spell', optional: true }],
     passives: [],
     rarity: 'SR',
-    text: '登場時：手札からコスト2以下の青スペル1枚を踏み倒してプレイできる。',
+    text: '登場時：手札からコスト2以下の青スペル1枚を唱える。',
   },
   {
     id: 'blue_u12',
@@ -619,7 +619,7 @@ export const ALL_CARDS: CardDef[] = [
       { type: 'allyPowerAura', amount: 2, colorFilter: 'blue' },
     ],
     rarity: 'UR',
-    text: '登場時：1ドロー。パッシブ：自分のターン開始時エナジー+1、味方青ユニットのパワー+2。',
+    text: '登場時：1ドローする。パッシブ：自分のターン開始時、エナジーを+1する。自分の青ユニット全てのパワーを+2する。',
   },
 
   // =========================================================================
@@ -638,7 +638,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'soulChargeFromHand', maxCount: 1, optional: true }],
     passives: [],
     rarity: 'C',
-    text: '登場時：手札からソウルゾーンに1枚置ける。',
+    text: '登場時：手札から1枚を自分のソウルに置ける。',
   },
   {
     id: 'green_u02',
@@ -656,12 +656,13 @@ export const ALL_CARDS: CardDef[] = [
         maxCost: 1,
         colorFilter: 'green',
         cardTypeFilter: 'unit',
+        triggerOnEnter: false,
         optional: true,
       },
     ],
     passives: [],
     rarity: 'R',
-    text: '登場時：自分のソウルゾーンからコスト1以下の緑ユニット1体を踏み倒してバトル場に登場させられる。',
+    text: '登場時：自分のソウルからコスト1以下の緑ユニット1体をバトル場に出す。',
   },
   {
     id: 'green_u03',
@@ -676,7 +677,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'soulChargeFromDeck', amount: 1 }],
     passives: [],
     rarity: 'C',
-    text: '登場時：山札の上から1枚をソウルゾーンに置く。',
+    text: '登場時：山札の上から1枚を自分のソウルに置く。',
   },
   {
     id: 'green_u04',
@@ -694,7 +695,7 @@ export const ALL_CARDS: CardDef[] = [
     ],
     passives: [],
     rarity: 'C',
-    text: '登場時：山札の上から1枚をソウルゾーンに置き、1ドローする。',
+    text: '登場時：山札の上から1枚を自分のソウルに置き、1ドローする。',
   },
   {
     id: 'green_u05',
@@ -709,7 +710,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'soulToHand', optional: true }],
     passives: [],
     rarity: 'R',
-    text: '登場時：自分のソウルゾーンからカードを1枚手札に戻せる。',
+    text: '登場時：自分のソウルからカード1枚を手札に戻せる。',
   },
   {
     id: 'green_u06',
@@ -718,7 +719,7 @@ export const ALL_CARDS: CardDef[] = [
     cardClass: 'サモナー',
     type: 'unit',
     cost: 3,
-    power: 6,
+    power: 5,
     soulReq: { green: 2 },
     keywords: [],
     effects: [
@@ -727,12 +728,13 @@ export const ALL_CARDS: CardDef[] = [
         maxCost: 2,
         colorFilter: 'green',
         cardTypeFilter: 'unit',
+        triggerOnEnter: false,
         optional: true,
       },
     ],
     passives: [],
     rarity: 'SR',
-    text: '登場時：自分のソウルゾーンからコスト2以下の緑ユニット1体を踏み倒してバトル場に登場させられる。',
+    text: '登場時：自分のソウルからコスト2以下の緑ユニット1体をバトル場に出す。',
   },
   {
     id: 'green_u07',
@@ -747,7 +749,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [],
     passives: [{ type: 'soulPowerBonus', perCard: 1, target: 'self' }],
     rarity: 'R',
-    text: 'パッシブ：自分のソウルゾーンのカード1枚につき、このユニットのパワーを+1する。',
+    text: 'パッシブ：自分のソウル1枚につき、このユニットのパワーを+1する。',
   },
   {
     id: 'green_u08',
@@ -765,7 +767,7 @@ export const ALL_CARDS: CardDef[] = [
     ],
     passives: [],
     rarity: 'SR',
-    text: '登場時：山札の上から2枚をソウルゾーンに置き、1ドローする。',
+    text: '登場時：山札の上から2枚を自分のソウルに置き、1ドローする。',
   },
   {
     id: 'green_u09',
@@ -781,13 +783,15 @@ export const ALL_CARDS: CardDef[] = [
       {
         type: 'cheatPlayFromSoul',
         maxCost: 3,
+        colorFilter: 'green',
         cardTypeFilter: 'unit',
+        triggerOnEnter: false,
         optional: true,
       },
     ],
     passives: [],
     rarity: 'SR',
-    text: '登場時：自分のソウルゾーンからコスト3以下のユニット1体を踏み倒してバトル場に登場させられる。',
+    text: '登場時：自分のソウルからコスト3以下の緑ユニット1体をバトル場に出す。',
   },
   {
     id: 'green_u10',
@@ -819,12 +823,13 @@ export const ALL_CARDS: CardDef[] = [
         type: 'cheatPlayFromSoul',
         maxCost: 4,
         cardTypeFilter: 'unit',
+        triggerOnEnter: false,
         optional: true,
       },
     ],
     passives: [],
     rarity: 'UR',
-    text: '登場時：自分のソウルゾーンからコスト4以下のユニット1体を踏み倒してバトル場に登場させられる。',
+    text: '登場時：自分のソウルからコスト4以下のユニット1体をバトル場に出す。',
   },
   {
     id: 'green_u12',
@@ -840,7 +845,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [],
     passives: [],
     rarity: 'UR',
-    text: 'このカードは自分のソウルの数だけコストが減少する。',
+    text: 'このカードは自分のソウル数だけコストが減少する。',
     flavor: '積み上げた万の魂に呼応し、世界樹の根源より降臨する緑の究極創世獣。',
   },
   {
@@ -855,7 +860,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'soulChargeFromDeck', amount: 1 }],
     passives: [],
     rarity: 'R',
-    text: '自分のソウルを+1する（山札の上から1枚をソウルゾーンに置く）。',
+    text: '山札の上から1枚を自分のソウルに置く。',
   },
   {
     id: 'green_s02',
@@ -872,7 +877,7 @@ export const ALL_CARDS: CardDef[] = [
     ],
     passives: [],
     rarity: 'C',
-    text: '山札の上から1枚をソウルゾーンに置き、1ドローする。',
+    text: '山札の上から1枚を自分のソウルに置き、1ドローする。',
   },
   {
     id: 'green_s03',
@@ -886,7 +891,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'destroyEnemyBySoulPower', perSoul: 2 }],
     passives: [],
     rarity: 'R',
-    text: '自分の有効ソウル数×2以下のパワーを持つ相手ユニット1体を破壊する。',
+    text: '自分のソウル数の2倍以下のパワーを持つ相手ユニット1体を破壊する。',
   },
   {
     id: 'green_s04',
@@ -903,11 +908,12 @@ export const ALL_CARDS: CardDef[] = [
         maxCost: 3,
         colorFilter: 'green',
         cardTypeFilter: 'unit',
+        triggerOnEnter: false,
       },
     ],
     passives: [],
     rarity: 'SR',
-    text: '自分のソウルゾーンからコスト3以下の緑ユニット1体を踏み倒してバトル場に登場させる。',
+    text: '自分のソウルからコスト3以下の緑ユニット1体をバトル場に出す。',
   },
   {
     id: 'green_s05',
@@ -915,7 +921,7 @@ export const ALL_CARDS: CardDef[] = [
     color: 'green',
     cardClass: 'サモナー',
     type: 'spell',
-    cost: 3,
+    cost: 2,
     soulReq: { green: 3 },
     keywords: [],
     effects: [{ type: 'sendUnitToDeckBottom', target: 'enemy' }],
@@ -935,7 +941,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [],
     passives: [{ type: 'startOfTurnSoulFromDeck', amount: 1 }],
     rarity: 'SR',
-    text: 'パッシブ：自分のターン開始時、山札の上から1枚をソウルゾーンに置く。',
+    text: 'パッシブ：自分のターン開始時、山札の上から1枚を自分のソウルに置く。',
   },
   {
     id: 'green_f02',
@@ -949,7 +955,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'soulChargeFromDeck', amount: 1 }],
     passives: [{ type: 'allyPowerAura', amount: 2, colorFilter: 'green' }],
     rarity: 'R',
-    text: '登場時：山札の上から1枚をソウルへ。パッシブ：味方緑ユニットのパワー+2。',
+    text: '登場時：山札の上から1枚を自分のソウルに置く。パッシブ：自分の緑ユニット全てのパワーを+2する。',
   },
   {
     id: 'green_f03',
@@ -963,7 +969,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'soulChargeFromHand', maxCount: 1, optional: true }],
     passives: [{ type: 'startOfTurnSoulFromDeck', amount: 1 }],
     rarity: 'SR',
-    text: '登場時：手札から1枚ソウルに置ける。パッシブ：自分のターン開始時、山札の上から1枚をソウルへ置く。',
+    text: '登場時：手札から1枚を自分のソウルに置ける。パッシブ：自分のターン開始時、山札の上から1枚を自分のソウルに置く。',
   },
 
   // =========================================================================
@@ -982,7 +988,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'buffUnit', amount: 2, target: 'ally', duration: 'permanent', optional: true }],
     passives: [],
     rarity: 'C',
-    text: '登場時：味方ユニット1体のパワーを+2する。',
+    text: '登場時：自分のユニット1体のパワーを+2する。',
   },
   {
     id: 'pink_u02',
@@ -1012,7 +1018,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [],
     passives: [{ type: 'allyPowerAura', amount: 1, excludeSelf: true }],
     rarity: 'C',
-    text: 'パッシブ：このユニット以外の味方ユニット全てのパワーを+1する。',
+    text: 'パッシブ：このユニット以外の自分のユニット全てのパワーを+1する。',
   },
   {
     id: 'pink_u04',
@@ -1057,7 +1063,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'untapUnit', target: 'ally', optional: true }],
     passives: [{ type: 'allyPowerAura', amount: 1 }],
     rarity: 'SR',
-    text: '登場時：味方ユニット1体をアンタップする。パッシブ：味方全体のパワー+1。',
+    text: '登場時：自分のユニット1体をアンタップする。パッシブ：自分のユニット全てのパワーを+1する。',
   },
   {
     id: 'pink_u07',
@@ -1076,6 +1082,7 @@ export const ALL_CARDS: CardDef[] = [
         colorFilter: 'pink',
         cardTypeFilter: 'unit',
         maxCount: 1,
+        triggerOnEnter: false,
         optional: true,
       },
     ],
@@ -1130,6 +1137,7 @@ export const ALL_CARDS: CardDef[] = [
         colorFilter: 'pink',
         cardTypeFilter: 'unit',
         maxCount: 2,
+        triggerOnEnter: false,
         optional: true,
       },
     ],
@@ -1217,7 +1225,7 @@ export const ALL_CARDS: CardDef[] = [
     ],
     passives: [],
     rarity: 'R',
-    text: '味方ユニット1体をアンタップし、味方全体のパワーを+1する。',
+    text: '自分のユニット1体をアンタップし、自分のユニット全体のパワーを+1する。',
   },
   {
     id: 'pink_s04',
@@ -1248,7 +1256,7 @@ export const ALL_CARDS: CardDef[] = [
     ],
     passives: [],
     rarity: 'UR',
-    text: '自分のユニット全体のパワーを+5し、全ての味方ユニットをアンタップする。',
+    text: '自分のユニット全体のパワーを+5し、自分のユニット全てをアンタップする。',
   },
   {
     id: 'pink_f01',
@@ -1293,7 +1301,7 @@ export const ALL_CARDS: CardDef[] = [
       { type: 'onSummonBuff', amount: 2 },
     ],
     rarity: 'UR',
-    text: '登場時：味方全体パワー+2。パッシブ：味方全体パワー+2、召喚時さらに+2。',
+    text: '登場時：自分のユニット全体のパワーを+2する。パッシブ：自分のユニット全てのパワーを+2し、自分がバトル場に出すユニットのパワーをさらに+2する。',
   },
 
   // =========================================================================
@@ -1372,7 +1380,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [],
     passives: [{ type: 'antiCheatSummonToDeckBottom' }],
     rarity: 'SR',
-    text: 'ブロッカー。パッシブ：相手がコストを踏み倒してユニットをバトル場に登場させたとき、その登場時効果の解決後、そのユニットを持ち主の山札の下に送る。',
+    text: 'ブロッカー。パッシブ：相手がコストを踏み倒してユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送る（登場時効果がある場合は解決後）。',
     flavor: '理を乱す召喚は許されない。白銀の法典が秩序を取り戻す。',
   },
   {
@@ -1419,7 +1427,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'tapEnemyUnit', freeze: true, optional: true }],
     passives: [],
     rarity: 'R',
-    text: 'ブロッカー。登場時：相手ユニット1体をタップさせ、次の相手ターン開始時アンタップしない（凍結）。',
+    text: 'ブロッカー。登場時：相手ユニット1体をタップし、次の相手ターン開始時にアンタップさせない（凍結）。',
   },
   {
     id: 'white_u09',
@@ -1449,7 +1457,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'untapUnit', target: 'ally', all: true }],
     passives: [{ type: 'grantKeywordToAllies', keyword: 'ブロッカー', colorFilter: 'white' }],
     rarity: 'SR',
-    text: 'ブロッカー。登場時：味方全てアンタップ。パッシブ：自分の白ユニット全てにブロッカーを付与。',
+    text: 'ブロッカー。登場時：自分のユニット全てをアンタップする。パッシブ：自分の白ユニット全てにブロッカーを付与する。',
   },
   {
     id: 'white_u11',
@@ -1467,7 +1475,7 @@ export const ALL_CARDS: CardDef[] = [
     ],
     passives: [],
     rarity: 'SR',
-    text: '登場時：パワー7以下の相手ユニット1体を破壊し、ライフを3回復する。',
+    text: '登場時：パワー7以下の相手ユニット1体を破壊し、自分のライフを3回復する。',
   },
   {
     id: 'white_u12',
@@ -1482,7 +1490,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'tapEnemyUnit', all: true, freeze: true }],
     passives: [],
     rarity: 'UR',
-    text: '登場時：相手のユニット全体をタップさせ、それらのユニットは次の相手のターン開始時アンタップしない。',
+    text: '登場時：相手ユニット全てをタップし、次の相手ターン開始時にアンタップさせない（凍結）。',
     flavor: '絶対聖域の審判が下るとき、すべての敵は白銀の氷結に封じられる。',
   },
   {
@@ -1576,7 +1584,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [],
     passives: [{ type: 'startOfTurnHeal', amount: 2 }],
     rarity: 'R',
-    text: 'パッシブ：自分のターン開始時、ライフを2回復する。',
+    text: 'パッシブ：自分のターン開始時、自分のライフを2回復する。',
   },
   {
     id: 'white_f02',
@@ -1610,7 +1618,7 @@ export const ALL_CARDS: CardDef[] = [
       { type: 'allyPowerAura', amount: 1, colorFilter: 'white' },
     ],
     rarity: 'UR',
-    text: 'パッシブ：相手がコストを踏み倒してユニットをバトル場に登場させたとき、その登場時効果の解決後、そのユニットを持ち主の山札の下に送る。味方白ユニットのパワー+1。',
+    text: 'パッシブ：相手がコストを踏み倒してユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送る（登場時効果がある場合は解決後）。自分の白ユニット全てのパワーを+1する。',
   },
 
   // =========================================================================
@@ -1629,7 +1637,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'millSelf', amount: 2 }],
     passives: [],
     rarity: 'C',
-    text: '登場時：自分の山札の上から墓地にカードを2枚落とす。',
+    text: '登場時：山札の上から2枚を墓地に落とす。',
   },
   {
     id: 'black_u02',
@@ -1695,7 +1703,7 @@ export const ALL_CARDS: CardDef[] = [
     ],
     passives: [],
     rarity: 'R',
-    text: '登場時：山札の上から3枚墓地へ落とし、墓地のユニット1体を手札に戻せる。',
+    text: '登場時：山札の上から3枚を墓地に落とし、自分の墓地からユニット1体を手札に戻せる。',
   },
   {
     id: 'black_u06',
@@ -1710,7 +1718,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'reviveFromGrave', maxCost: 2, maxCount: 1, optional: true }],
     passives: [],
     rarity: 'SR',
-    text: '登場時：自分の墓地からコスト2以下のユニット1体を蘇生できる。',
+    text: '登場時：自分の墓地からコスト2以下のユニット1体を蘇生する。',
   },
   {
     id: 'black_u07',
@@ -1740,7 +1748,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'millSelf', amount: 2 }],
     passives: [],
     rarity: 'C',
-    text: 'ブロッカー。登場時：山札の上から2枚墓地に落とす。',
+    text: 'ブロッカー。登場時：山札の上から2枚を墓地に落とす。',
   },
   {
     id: 'black_u09',
@@ -1770,7 +1778,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'buffSelfByGraveyard', perCard: 1, maxBonus: 12 }],
     passives: [],
     rarity: 'SR',
-    text: '登場時：自分の墓地1枚につきこのユニットのパワーを+1する（最大+12）。',
+    text: '登場時：自分の墓地のカード1枚につき、このユニットのパワーを+1する（最大+12）。',
   },
   {
     id: 'black_u11',
@@ -1785,7 +1793,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'reviveFromGrave', maxCost: 3, maxCount: 1, optional: true }],
     passives: [{ type: 'enemyPowerAura', amount: 1 }],
     rarity: 'SR',
-    text: '登場時：墓地からコスト3以下のユニット1体を蘇生。パッシブ：相手ユニット全体のパワー-1。',
+    text: '登場時：自分の墓地からコスト3以下のユニット1体を蘇生する。パッシブ：相手ユニット全てのパワーを-1する。',
   },
   {
     id: 'black_u12',
@@ -1794,16 +1802,16 @@ export const ALL_CARDS: CardDef[] = [
     cardClass: 'ネクロマンサー',
     type: 'unit',
     cost: 5,
-    power: 12,
-    soulReq: { black: 4 },
+    power: 10,
+    soulReq: { black: 5 },
     keywords: [],
     effects: [
-      { type: 'buffAllUnits', amount: -4, target: 'enemy', duration: 'permanent' },
+      { type: 'buffAllUnits', amount: -4, target: 'enemy', duration: 'turn' },
       { type: 'reviveFromGrave', maxCost: 4, maxCount: 1, optional: true },
     ],
     passives: [],
     rarity: 'UR',
-    text: '登場時：相手ユニット全体のパワーを-4し、墓地からコスト4以下のユニット1体を蘇生できる。',
+    text: '登場時：このターンの間、相手ユニット全体のパワーを-4し、自分の墓地からコスト4以下のユニットを1体蘇生する。',
   },
   {
     id: 'black_s01',
@@ -1817,7 +1825,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'reviveFromGrave', maxCost: 2, maxCount: 1 }],
     passives: [],
     rarity: 'R',
-    text: '自分の墓地からコスト2以下のユニットを1体蘇生する。',
+    text: '自分の墓地からコスト2以下のユニット1体を蘇生する。',
   },
   {
     id: 'black_s02',
@@ -1862,7 +1870,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'buffAllUnits', amount: -4, target: 'enemy', duration: 'permanent' }],
     passives: [],
     rarity: 'SR',
-    text: '相手ユニット全体のパワーを-4する。',
+    text: '相手ユニット全てのパワーを-4する。',
   },
   {
     id: 'black_s05',
@@ -1873,7 +1881,9 @@ export const ALL_CARDS: CardDef[] = [
     cost: 5,
     soulReq: { black: 5 },
     keywords: [],
-    effects: [{ type: 'reviveFromGrave', maxCount: 7, allUpToBoardLimit: true }],
+    effects: [
+      { type: 'reviveFromGrave', maxCount: 7, allUpToBoardLimit: true, triggerOnEnter: false },
+    ],
     passives: [],
     rarity: 'UR',
     text: '自分の墓地から好きなユニットをすべてバトル場に出す（バトル場の空き枠まで）。',
@@ -1891,7 +1901,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'millSelf', amount: 2 }],
     passives: [{ type: 'startOfTurnMill', amount: 2 }],
     rarity: 'R',
-    text: '登場時：2枚墓地へ。パッシブ：自分のターン開始時、山札の上から2枚を墓地に落とす。',
+    text: '登場時：山札の上から2枚を墓地に落とす。パッシブ：自分のターン開始時、山札の上から2枚を墓地に落とす。',
   },
   {
     id: 'black_f02',
@@ -1919,7 +1929,7 @@ export const ALL_CARDS: CardDef[] = [
     effects: [{ type: 'millSelf', amount: 3 }],
     passives: [{ type: 'graveyardPowerBonus', perCard: 1, target: 'allAllies' }],
     rarity: 'UR',
-    text: '登場時：3枚墓地へ。パッシブ：自分の墓地1枚につき、味方ユニット全てのパワーを+1する。',
+    text: '登場時：山札の上から3枚を墓地に落とす。パッシブ：自分の墓地のカード1枚につき、自分のユニット全てのパワーを+1する。',
   },
 ];
 

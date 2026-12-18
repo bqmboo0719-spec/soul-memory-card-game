@@ -224,15 +224,13 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
     }
 
     if (prompt.type === 'selectDeck') {
-      // Pick the best Cost-1 units from deck (prefer aura buffers like リボン振りのチアリーダー & ETB buffers like 桜舞う見習い踊り子)
+      // Pick the best Cost-1 units from deck (recruited via 「バトル場に出す」 so ETB does not fire — strongly prefer passive aura buffers like リボン振りのチアリーダー!)
       const sorted = [...prompt.candidateCards].sort((a, b) => {
         const scoreCard = (cardId: string) => {
           const def = getCardDef(cardId);
           let s = (def.power ?? 0) * 3 + def.cost * 2;
-          if (def.id === 'pink_u03') s += 20; // Aura +1 to all other allies
-          if (def.id === 'pink_u01') s += 18; // ETB +2 buff
-          if (def.passives.length > 0) s += 8;
-          if (def.effects.length > 0) s += 6;
+          if (def.id === 'pink_u03') s += 24; // Passive aura +1 to all other allies
+          if (def.passives.length > 0) s += 10;
           return s;
         };
         return scoreCard(b.cardId) - scoreCard(a.cardId);

@@ -423,7 +423,7 @@ function sendUnitToDeckBottom(
     const metaDef = getCardDef(metaSourceCardId);
     addLog(
       state,
-      `⚖️ 「${metaDef.name}」のメタ効果発動！コストを踏み倒して登場した「${def.name}」を${owner.name}の山札の下に送った！`,
+      `⚖️ 「${metaDef.name}」のメタ効果発動！コストを踏み倒して出た「${def.name}」を${owner.name}の山札の下に送った！`,
       'effect',
       opponentOf(ownerId),
       { cardId: metaSourceCardId, relatedCardIds: [metaSourceCardId, unit.cardId] }
@@ -441,12 +441,12 @@ function sendUnitToDeckBottom(
   return true;
 }
 
-function findOpponentAntiCheatMeta(
-  state: GameState,
+export function findOpponentAntiCheatMeta(
+  state: GameState | ClientGameState,
   summonedOwnerId: PlayerId
 ): { metaOwnerId: PlayerId; metaSourceCardId: string } | null {
   const oppId = opponentOf(summonedOwnerId);
-  const oppPassives = getAllPassivesForPlayer(state.players[oppId]);
+  const oppPassives = getAllPassivesForPlayer(state.players[oppId] as PlayerState);
   for (const { sourceCardId, passive } of oppPassives) {
     if (passive.type === 'antiCheatSummonToDeckBottom') {
       return { metaOwnerId: oppId, metaSourceCardId: sourceCardId };
@@ -1052,12 +1052,11 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
 // Summoning & Effect Resolution Queue
 // =========================================================================
 
-function summonUnitToBoard(
+function putUnitIntoBattleZone(
   state: GameState,
   playerId: PlayerId,
   card: CardInstance,
-  triggerETB: boolean,
-  options: { prependQueue?: boolean; cheated?: boolean } = {}
+  options: { triggerOnEnter: boolean; prependQueue?: boolean; cheated?: boolean }
 ): UnitInstance | null {
   const player = state.players[playerId];
   if (player.battlefield.length >= state.rules.maxBattlefieldUnits) return null;
@@ -1099,7 +1098,7 @@ function summonUnitToBoard(
   }
 
   const newItems: QueuedEffect[] = [];
-  if (triggerETB && def.effects.length > 0) {
+  if (options.triggerOnEnter && def.effects.length > 0) {
     for (const effect of def.effects) {
       newItems.push({
         kind: 'effect',
@@ -1111,7 +1110,8 @@ function summonUnitToBoard(
     }
   }
 
-  // White Anti-Cheat Meta: triggers on cost-bypassing summons, resolving AFTER this unit's own ETB effects!
+  // White Anti-Cheat Meta: triggers on cost-bypassing summons (both バトル場に出す and 登場させる/蘇生する),
+  // resolving AFTER this unit's own ETB effects if any were triggered!
   if (options.cheated) {
     const antiCheat = findOpponentAntiCheatMeta(state, playerId);
     if (antiCheat) {
@@ -1178,7 +1178,7 @@ function playCardInternal(
       { cardId: def.id }
     );
   } else {
-    const zoneNote = def.type === 'spell' ? 'を踏み倒してプレイ' : 'を踏み倒してバトル場へ登場させた';
+    const zoneNote = def.type === 'spell' ? 'をコストを支払わず唱えた' : 'をコストを支払わずバトル場に登場させた';
     addLog(
       state,
       `${player.name}は「${def.name}」${zoneNote}！`,
@@ -1189,7 +1189,8 @@ function playCardInternal(
   }
 
   if (def.type === 'unit') {
-    summonUnitToBoard(state, playerId, card, true, {
+    putUnitIntoBattleZone(state, playerId, card, {
+      triggerOnEnter: true,
       prependQueue: options.prependQueue,
       cheated: Boolean(options.free || options.viaOverflow),
     });
@@ -1492,9 +1493,10 @@ function processEffectQueue(state: GameState): void {
           }
         }
         const sign = effect.amount >= 0 ? `+${effect.amount}` : `${effect.amount}`;
+        const durationNote = effect.duration === 'turn' ? 'このターン中、' : '';
         addLog(
           state,
-          `${targetPlayer.name}のユニット全体のパワーが${sign}された！`,
+          `${durationNote}${targetPlayer.name}のユニット全体のパワーが${sign}された！`,
           'effect',
           playerId,
           { cardId: sourceCardId }
@@ -1777,7 +1779,10 @@ function processEffectQueue(state: GameState): void {
             effect,
             candidateInstanceIds: candidates,
             optional: !!effect.optional,
-            message: `「${sourceDef.name}」：手札から踏み倒してプレイするカードを選択してください`,
+            message:
+              effect.cardTypeFilter === 'spell'
+                ? `「${sourceDef.name}」：手札から唱えるスペルを選択してください`
+                : `「${sourceDef.name}」：手札からコストを支払わずプレイするカードを選択してください`,
           };
           return;
         }
@@ -1792,6 +1797,7 @@ function processEffectQueue(state: GameState): void {
           ? Math.min(freeSlots, candidates.length)
           : Math.min(effect.maxCount, freeSlots, candidates.length);
 
+        const triggerOnEnter = effect.triggerOnEnter ?? !effect.allUpToBoardLimit;
         state.pendingPrompt = {
           type: 'selectGraveCard',
           playerId,
@@ -1800,7 +1806,9 @@ function processEffectQueue(state: GameState): void {
           candidateInstanceIds: candidates,
           maxSelect,
           optional: !!effect.optional,
-          message: effect.allUpToBoardLimit
+          message: !triggerOnEnter
+            ? `「${sourceDef.name}」：墓地からバトル場に出すユニットを選択してください（最大${maxSelect}体）`
+            : effect.allUpToBoardLimit
             ? `「${sourceDef.name}」：墓地から蘇生するユニットを選択してください（最大${maxSelect}体）`
             : `「${sourceDef.name}」：墓地から蘇生するユニットを${maxSelect}体選択してください`,
         };
@@ -1833,7 +1841,7 @@ function processEffectQueue(state: GameState): void {
             effect,
             candidateInstanceIds: candidates,
             optional: !!effect.optional,
-            message: `「${sourceDef.name}」：ソウルゾーンから踏み倒してバトル場に登場させるカードを選択してください`,
+            message: `「${sourceDef.name}」：ソウルからバトル場に出すユニットを選択してください`,
           };
           return;
         }
@@ -2149,6 +2157,7 @@ export function applyAction(
       const player = state.players[prompt.playerId];
 
       if (prompt.effect.type === 'reviveFromGrave') {
+        const triggerOnEnter = prompt.effect.triggerOnEnter ?? !prompt.effect.allUpToBoardLimit;
         for (const id of uniqueIds) {
           const idx = player.graveyard.findIndex((c) => c.instanceId === id);
           if (idx === -1) continue;
@@ -2157,12 +2166,15 @@ export function applyAction(
           const cDef = getCardDef(card.cardId);
           addLog(
             state,
-            `💀 ${player.name}は墓地から「${cDef.name}」をバトル場に蘇生した！`,
+            triggerOnEnter
+              ? `💀 ${player.name}は墓地から「${cDef.name}」をバトル場に蘇生した！`
+              : `💀 ${player.name}は墓地から「${cDef.name}」をバトル場に出した！`,
             'effect',
             prompt.playerId,
             { cardId: card.cardId }
           );
-          summonUnitToBoard(state, prompt.playerId, card, true, {
+          putUnitIntoBattleZone(state, prompt.playerId, card, {
+            triggerOnEnter,
             prependQueue: false,
             cheated: true,
           });
@@ -2210,15 +2222,17 @@ export function applyAction(
         const [card] = player.soulZone.splice(idx, 1);
         const cDef = getCardDef(card.cardId);
         if (prompt.effect.type === 'cheatPlayFromSoul') {
+          const triggerOnEnter = prompt.effect.triggerOnEnter ?? false;
           if (cDef.type === 'unit') {
             addLog(
               state,
-              `🌿 ${player.name}はソウルゾーンから「${cDef.name}」を踏み倒してバトル場に登場させた！`,
+              `🌿 ${player.name}はソウルから「${cDef.name}」をバトル場に出した！`,
               'effect',
               prompt.playerId,
               { cardId: card.cardId }
             );
-            summonUnitToBoard(state, prompt.playerId, card, true, {
+            putUnitIntoBattleZone(state, prompt.playerId, card, {
+              triggerOnEnter,
               prependQueue: false,
               cheated: true,
             });
@@ -2230,25 +2244,27 @@ export function applyAction(
             });
             addLog(
               state,
-              `🌿 ${player.name}はソウルゾーンから「${cDef.name}」を踏み倒してバトル場に出した！`,
+              `🌿 ${player.name}はソウルから「${cDef.name}」をバトル場に出した！`,
               'effect',
               prompt.playerId,
               { cardId: card.cardId }
             );
-            for (const effect of cDef.effects) {
-              state.effectQueue.push({
-                kind: 'effect',
-                playerId: prompt.playerId,
-                sourceCardId: cDef.id,
-                effect,
-              });
+            if (triggerOnEnter) {
+              for (const effect of cDef.effects) {
+                state.effectQueue.push({
+                  kind: 'effect',
+                  playerId: prompt.playerId,
+                  sourceCardId: cDef.id,
+                  effect,
+                });
+              }
             }
             enforceZeroPowerDestruction(state);
           } else {
             player.graveyard.push(card);
             addLog(
               state,
-              `🌿 ${player.name}はソウルゾーンから「${cDef.name}」を踏み倒してプレイした！`,
+              `🌿 ${player.name}はソウルから「${cDef.name}」を唱えた！`,
               'effect',
               prompt.playerId,
               { cardId: card.cardId }
@@ -2310,16 +2326,21 @@ export function applyAction(
       player.deck = shuffleArray(player.deck, rng);
 
       if (recruitedCards.length > 0) {
+        const triggerOnEnter =
+          prompt.effect.type === 'recruitFromDeck'
+            ? (prompt.effect.triggerOnEnter ?? false)
+            : false;
         for (const card of recruitedCards) {
           const cDef = getCardDef(card.cardId);
           addLog(
             state,
-            `🌸 ${player.name}は山札から「${cDef.name}」を踏み倒してバトル場に出した！（山札をシャッフル）`,
+            `🌸 ${player.name}は山札から「${cDef.name}」をバトル場に出した！（山札をシャッフル）`,
             'effect',
             prompt.playerId,
             { cardId: card.cardId }
           );
-          summonUnitToBoard(state, prompt.playerId, card, true, {
+          putUnitIntoBattleZone(state, prompt.playerId, card, {
+            triggerOnEnter,
             prependQueue: false,
             cheated: true,
           });

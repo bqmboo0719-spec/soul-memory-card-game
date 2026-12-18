@@ -25,6 +25,7 @@ import {
   canPlayCardViaOverflow,
   canSoulCharge,
   canUnitAttack,
+  findOpponentAntiCheatMeta,
   getEffectivePlayCost,
   getEffectiveSoulReq,
   getSoulCounts,
@@ -89,9 +90,118 @@ interface TurnBannerState {
   activePlayerName: string;
 }
 
+export interface TurnPassWarning {
+  hasAttackableUnit: boolean;
+  hasUnspentSoulCharge: boolean;
+  attackableCount: number;
+  message: string;
+}
+
+export function evaluateTurnPassWarning(
+  state: GameState | ClientGameState,
+  viewerId: PlayerId,
+  trigger: 'endTurn' | 'playCard'
+): TurnPassWarning | null {
+  if (state.phase !== 'main' || state.activePlayer !== viewerId || state.pendingPrompt !== null) {
+    return null;
+  }
+  const me = state.players[viewerId];
+  const attackableCount = me.battlefield.filter((u) => canUnitAttack(state, viewerId, u)).length;
+  const hasAttackableUnit = attackableCount > 0;
+  const minHandForSoulCharge = trigger === 'playCard' ? 2 : 1;
+  const hasUnspentSoulCharge =
+    canSoulCharge(state, viewerId) && me.hand.length >= minHandForSoulCharge;
+
+  if (!hasAttackableUnit && !hasUnspentSoulCharge) return null;
+
+  const message =
+    hasAttackableUnit && hasUnspentSoulCharge
+      ? '攻撃可能なユニットが存在し、まだソウルチャージを行っていませんが、相手にターンを渡してもよろしいですか？'
+      : hasAttackableUnit
+      ? '攻撃可能なユニットが存在しますが、相手にターンを渡してもよろしいですか？'
+      : 'まだソウルチャージを行っていませんが、相手にターンを渡してもよろしいですか？';
+
+  return {
+    hasAttackableUnit,
+    hasUnspentSoulCharge,
+    attackableCount,
+    message,
+  };
+}
+
+export interface AntiCheatMetaWarning {
+  category: 'deploy' | 'revive' | 'overflow';
+  metaCardId: string;
+  metaCardName: string;
+  message: string;
+}
+
+export function evaluateAntiCheatMetaWarning(
+  state: GameState | ClientGameState,
+  viewerId: PlayerId,
+  cardDef: CardDef,
+  useOverflow: boolean
+): AntiCheatMetaWarning | null {
+  if (state.phase !== 'main' || state.activePlayer !== viewerId || state.pendingPrompt !== null) {
+    return null;
+  }
+  const meta = findOpponentAntiCheatMeta(state, viewerId);
+  if (!meta) return null;
+  const metaCardName = getCardDef(meta.metaSourceCardId).name;
+
+  if (useOverflow && cardDef.type === 'unit') {
+    return {
+      category: 'overflow',
+      metaCardId: meta.metaSourceCardId,
+      metaCardName,
+      message: 'この効果で登場したカードは山札の下に送られますがよろしいですか？',
+    };
+  }
+
+  for (const eff of cardDef.effects) {
+    if (eff.type === 'reviveFromGrave') {
+      const triggerOnEnter = eff.triggerOnEnter ?? !eff.allUpToBoardLimit;
+      if (triggerOnEnter) {
+        return {
+          category: 'revive',
+          metaCardId: meta.metaSourceCardId,
+          metaCardName,
+          message: 'この効果で蘇生したカードは山札の下に送られますがよろしいですか？',
+        };
+      }
+      return {
+        category: 'deploy',
+        metaCardId: meta.metaSourceCardId,
+        metaCardName,
+        message: 'この効果でバトル場に出したカードは山札の下に送られますがよろしいですか？',
+      };
+    }
+    if (
+      (eff.type === 'cheatPlayFromSoul' && (eff.cardTypeFilter ?? 'unit') === 'unit') ||
+      (eff.type === 'recruitFromDeck' && (eff.cardTypeFilter ?? 'unit') === 'unit')
+    ) {
+      return {
+        category: 'deploy',
+        metaCardId: meta.metaSourceCardId,
+        metaCardName,
+        message: 'この効果でバトル場に出したカードは山札の下に送られますがよろしいですか？',
+      };
+    }
+  }
+
+  return null;
+}
+
 type PendingPassConfirm =
-  | { kind: 'endTurn' }
-  | { kind: 'playCard'; handInstanceId: string; cardName: string; useOverflow: boolean };
+  | { kind: 'endTurn'; turnPassWarning: TurnPassWarning; antiCheatWarning: null }
+  | {
+      kind: 'playCard';
+      handInstanceId: string;
+      cardName: string;
+      useOverflow: boolean;
+      turnPassWarning: TurnPassWarning | null;
+      antiCheatWarning: AntiCheatMetaWarning | null;
+    };
 
 type ZoomedCardState =
   | { kind: 'unit'; ownerId: PlayerId; unitInstanceId: string; card: CardDef }
@@ -337,15 +447,6 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [confirmPassAction, zoomedCard]);
 
-  const attackableUnits = useMemo(
-    () =>
-      isMyTurn && prompt === null
-        ? me.battlefield.filter((u) => canUnitAttack(state, viewerId, u))
-        : [],
-    [isMyTurn, prompt, me.battlefield, state, viewerId]
-  );
-  const hasAttackableUnits = attackableUnits.length > 0;
-
   // Validate selections still exist
   const selectedHandCard = useMemo(
     () => me.hand.find((c) => c.instanceId === selectedHandId) ?? null,
@@ -433,7 +534,14 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
 
   const handlePlaySelected = (useOverflow = false) => {
     if (!selectedHandCard || !selectedHandDef) return;
-    if (!useOverflow && hasAttackableUnits) {
+    const antiCheatWarning = evaluateAntiCheatMetaWarning(
+      state,
+      viewerId,
+      selectedHandDef,
+      useOverflow
+    );
+    let turnPassWarning: TurnPassWarning | null = null;
+    if (!useOverflow) {
       const guaranteedEnergyGain = selectedHandDef.effects.reduce(
         (sum, e) => sum + (e.type === 'memoryGain' ? e.amount : 0),
         0
@@ -443,23 +551,29 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         state.memory - selectedEffectiveCost + guaranteedEnergyGain
       );
       if (projectedEnergy < 0) {
-        soundEngine.playSe('select');
-        setConfirmPassAction({
-          kind: 'playCard',
-          handInstanceId: selectedHandCard.instanceId,
-          cardName: selectedHandDef.name,
-          useOverflow: false,
-        });
-        return;
+        turnPassWarning = evaluateTurnPassWarning(state, viewerId, 'playCard');
       }
+    }
+    if (antiCheatWarning || turnPassWarning) {
+      soundEngine.playSe('select');
+      setConfirmPassAction({
+        kind: 'playCard',
+        handInstanceId: selectedHandCard.instanceId,
+        cardName: selectedHandDef.name,
+        useOverflow,
+        turnPassWarning,
+        antiCheatWarning,
+      });
+      return;
     }
     executePlayCard(selectedHandCard.instanceId, useOverflow);
   };
 
   const handleRequestEndTurn = () => {
-    if (hasAttackableUnits) {
+    const turnPassWarning = evaluateTurnPassWarning(state, viewerId, 'endTurn');
+    if (turnPassWarning) {
       soundEngine.playSe('select');
-      setConfirmPassAction({ kind: 'endTurn' });
+      setConfirmPassAction({ kind: 'endTurn', turnPassWarning, antiCheatWarning: null });
       return;
     }
     executeEndTurn();
@@ -1811,8 +1925,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             </div>
             <p style={{ margin: '0 0 10px', fontSize: 12, color: '#94a3b8' }}>
               {prompt.effect.type === 'cheatPlayFromSoul'
-                ? '選択したカードをソウルゾーンから取り除き、コストを支払わずバトル場に登場させます。'
-                : '選択したカードをソウルゾーンから手札に戻します。'}
+                ? '選択したユニットをソウルから取り除き、バトル場に出します（登場時効果は発動しません）。'
+                : '選択したカードをソウルから手札に戻します。'}
             </p>
             <div
               style={{
@@ -1882,7 +1996,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               </button>
             </div>
             <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 0 }}>
-              選択中: {deckSelected.length} / 最大 {prompt.maxSelect}体（選択後、山札は自動でシャッフルされます）
+              選択中: {deckSelected.length} / 最大 {prompt.maxSelect}体（選択後、山札は自動でシャッフルされます／登場時効果は発動しません）
             </p>
             <div
               style={{
@@ -2098,7 +2212,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         </div>
       )}
 
-      {/* 7. CONFIRM PASS TURN MODAL (When attackable units exist!) */}
+      {/* 7. CONFIRM PLAY / PASS TURN MODAL (Anti-Cheat Meta Warning &/or Turn-Pass Warning) */}
       {confirmPassAction && (
         <div
           className="modal-backdrop confirm-modal-backdrop"
@@ -2106,26 +2220,121 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         >
           <div
             className="modal-card"
-            style={{ maxWidth: 460, textAlign: 'center', borderColor: 'rgba(251, 191, 36, 0.65)' }}
+            style={{
+              maxWidth: 480,
+              textAlign: 'center',
+              borderColor: confirmPassAction.antiCheatWarning
+                ? 'rgba(244, 63, 94, 0.72)'
+                : 'rgba(251, 191, 36, 0.65)',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
-              <AlertTriangle size={36} color="#fbbf24" />
+              <AlertTriangle
+                size={36}
+                color={confirmPassAction.antiCheatWarning ? '#fb7185' : '#fbbf24'}
+              />
             </div>
-            <h3 style={{ margin: '0 0 10px', fontSize: 17, lineHeight: 1.5, color: '#fef08a' }}>
-              攻撃可能なユニットが存在しますが、相手にターンを渡してもよろしいですか？
-            </h3>
-            <p style={{ margin: '0 0 18px', fontSize: 12.5, color: '#cbd5e1' }}>
-              攻撃可能な自分のユニットが <strong>{attackableUnits.length}体</strong> います。
-              {confirmPassAction.kind === 'playCard' && (
+
+            {confirmPassAction.antiCheatWarning ? (
+              <>
+                <h3 style={{ margin: '0 0 10px', fontSize: 17, lineHeight: 1.5, color: '#fda4af' }}>
+                  {confirmPassAction.antiCheatWarning.message}
+                </h3>
+                <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.6 }}>
+                  相手のバトル場に踏み倒しメタ「
+                  <strong>{confirmPassAction.antiCheatWarning.metaCardName}</strong>」が存在します。
+                  <br />
+                  {confirmPassAction.antiCheatWarning.category === 'deploy'
+                    ? '※「バトル場に出す」効果のため登場時効果も発動せず山札の下に送られます。'
+                    : '※登場時効果がある場合は解決後に山札の下に送られます。'}
+                </p>
+                {confirmPassAction.turnPassWarning && (
+                  <div
+                    style={{
+                      margin: '0 0 16px',
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      background: 'rgba(251, 191, 36, 0.12)',
+                      border: '1px solid rgba(251, 191, 36, 0.45)',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: '#fef08a',
+                        marginBottom: 4,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      ⚠ {confirmPassAction.turnPassWarning.message}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#cbd5e1', lineHeight: 1.5 }}>
+                      {confirmPassAction.turnPassWarning.hasAttackableUnit && (
+                        <div>
+                          ・攻撃可能な自分のユニットが{' '}
+                          <strong>{confirmPassAction.turnPassWarning.attackableCount}体</strong>{' '}
+                          います。
+                        </div>
+                      )}
+                      {confirmPassAction.turnPassWarning.hasUnspentSoulCharge && (
+                        <div>・このターンはまだソウルチャージを行っていません。</div>
+                      )}
+                      {confirmPassAction.kind === 'playCard' && (
+                        <div>
+                          ・「{confirmPassAction.cardName}」をプレイするとエナジーが相手側に渡ります。
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              confirmPassAction.turnPassWarning && (
                 <>
-                  <br />「{confirmPassAction.cardName}」をプレイするとエナジーが相手側に渡ります。
+                  <h3
+                    style={{ margin: '0 0 10px', fontSize: 17, lineHeight: 1.5, color: '#fef08a' }}
+                  >
+                    {confirmPassAction.turnPassWarning.message}
+                  </h3>
+                  <p
+                    style={{ margin: '0 0 18px', fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.6 }}
+                  >
+                    {confirmPassAction.turnPassWarning.hasAttackableUnit && (
+                      <>
+                        攻撃可能な自分のユニットが{' '}
+                        <strong>{confirmPassAction.turnPassWarning.attackableCount}体</strong>{' '}
+                        います。
+                      </>
+                    )}
+                    {confirmPassAction.turnPassWarning.hasAttackableUnit &&
+                      confirmPassAction.turnPassWarning.hasUnspentSoulCharge && <br />}
+                    {confirmPassAction.turnPassWarning.hasUnspentSoulCharge && (
+                      <>
+                        このターンはまだソウルチャージ（手札1枚をソウルに置いて1ドロー）を行っていません。
+                      </>
+                    )}
+                    {confirmPassAction.kind === 'playCard' && (
+                      <>
+                        <br />「{confirmPassAction.cardName}」をプレイするとエナジーが相手側に渡ります。
+                      </>
+                    )}
+                  </p>
                 </>
-              )}
-            </p>
+              )
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
               <button className="btn btn-gold" onClick={handleConfirmPassTurn}>
-                はい、ターンを渡す
+                {confirmPassAction.antiCheatWarning && confirmPassAction.turnPassWarning
+                  ? 'はい、プレイしてターンを渡す'
+                  : confirmPassAction.antiCheatWarning
+                  ? confirmPassAction.kind === 'playCard' && confirmPassAction.useOverflow
+                    ? 'はい、OF発動する'
+                    : 'はい、プレイする'
+                  : 'はい、ターンを渡す'}
               </button>
               <button className="btn" onClick={() => setConfirmPassAction(null)}>
                 キャンセル

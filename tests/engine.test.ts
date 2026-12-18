@@ -27,6 +27,10 @@ import {
 } from '../shared/engine';
 import { BASE_COLORS, GameState } from '../shared/types';
 import { soundEngine } from '../src/audio/sound';
+import {
+  evaluateAntiCheatMetaWarning,
+  evaluateTurnPassWarning,
+} from '../src/components/BattleBoard';
 import { CardView } from '../src/components/CardView';
 import { loadProfile } from '../src/store/collection';
 
@@ -373,6 +377,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       power: 20,
       soulReq: { green: 5 },
       costReduction: { type: 'perTotalSoul', amount: 1 },
+      text: 'このカードは自分のソウル数だけコストが減少する。',
     });
     expect(CARD_MAP['white_u12']).toMatchObject({
       name: '聖光の裁定天使セラフィム',
@@ -380,6 +385,93 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       power: 12,
       soulReq: { white: 4 },
     });
+
+    // Green & Blue updates + standardized card texts
+    expect(CARD_MAP['green_u02']).toMatchObject({
+      name: '翡翠の呼び手シルフ',
+      cost: 2,
+      power: 3,
+      soulReq: { green: 1 },
+      text: '登場時：自分のソウルからコスト1以下の緑ユニット1体をバトル場に出す。',
+    });
+    expect(CARD_MAP['green_u06']).toMatchObject({
+      name: '緑林の獣使い',
+      cost: 3,
+      power: 5,
+      soulReq: { green: 2 },
+      text: '登場時：自分のソウルからコスト2以下の緑ユニット1体をバトル場に出す。',
+    });
+    expect(CARD_MAP['green_u09']).toMatchObject({
+      name: '森羅の門番',
+      cost: 4,
+      power: 8,
+      soulReq: { green: 3 },
+      effects: [
+        {
+          type: 'cheatPlayFromSoul',
+          maxCost: 3,
+          colorFilter: 'green',
+          cardTypeFilter: 'unit',
+          triggerOnEnter: false,
+          optional: true,
+        },
+      ],
+      text: '登場時：自分のソウルからコスト3以下の緑ユニット1体をバトル場に出す。',
+    });
+    expect(CARD_MAP['green_u11']).toMatchObject({
+      name: '万象の大召喚師エルドラ',
+      cost: 5,
+      power: 11,
+      soulReq: { green: 4 },
+      text: '登場時：自分のソウルからコスト4以下のユニット1体をバトル場に出す。',
+    });
+    expect(CARD_MAP['green_s03']).toMatchObject({
+      name: '自然の摂理',
+      cost: 2,
+      soulReq: { green: 2 },
+      text: '自分のソウル数の2倍以下のパワーを持つ相手ユニット1体を破壊する。',
+    });
+    expect(CARD_MAP['green_s04']).toMatchObject({
+      name: '自然の召喚陣',
+      cost: 2,
+      soulReq: { green: 2 },
+      text: '自分のソウルからコスト3以下の緑ユニット1体をバトル場に出す。',
+    });
+    expect(CARD_MAP['green_s05']).toMatchObject({
+      name: '大樹の捕縛',
+      cost: 2,
+      soulReq: { green: 3 },
+      text: '相手ユニット1体を持ち主の山札の下に送る。',
+    });
+    expect(CARD_MAP['blue_u11']).toMatchObject({
+      name: '蒼穹の秘術師',
+      cost: 4,
+      power: 7,
+      soulReq: { blue: 2 },
+      text: '登場時：手札からコスト2以下の青スペル1枚を唱える。',
+    });
+    expect(CARD_MAP['black_u12']).toMatchObject({
+      name: '冥界皇帝ハデス',
+      cost: 5,
+      power: 10,
+      soulReq: { black: 5 },
+      effects: [
+        { type: 'buffAllUnits', amount: -4, target: 'enemy', duration: 'turn' },
+        { type: 'reviveFromGrave', maxCost: 4, maxCount: 1, optional: true },
+      ],
+      text: '登場時：このターンの間、相手ユニット全体のパワーを-4し、自分の墓地からコスト4以下のユニットを1体蘇生する。',
+    });
+  });
+
+  it('removes 踏み倒し wording from all non-White-meta card texts and standardizes phrasing across all 120 cards', () => {
+    const whiteMetaIds = new Set(['white_u05', 'white_f03']);
+    for (const card of ALL_CARDS) {
+      if (!whiteMetaIds.has(card.id)) {
+        expect(card.text, `Unexpected 踏み倒し in ${card.id}: ${card.text}`).not.toContain('踏み倒');
+      }
+      // Verify no abbreviated '1ドロー。' or '2ドロー。' remains
+      expect(card.text, `Abbreviated draw phrasing in ${card.id}`).not.toMatch(/[0-9]ドロー。/);
+    }
   });
 
   it('ensures all 6 classes have light draw (Cost 1-2) and White/Pink/Green each have 2-3 removal cards', () => {
@@ -974,7 +1066,7 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].graveyard.some((c) => c.instanceId === p0UnitId)).toBe(true);
   });
 
-  it('resolves Pink Cost 2 passive (+1 on summon) and Green Cost 2 Soul-zone cheat summon', () => {
+  it('resolves Pink Cost 2 passive (+1 on summon) and Green Cost 2 Soul-zone deploy (バトル場に出す suppresses ETB!)', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -984,44 +1076,42 @@ describe('Core Rules Engine', () => {
       skipShuffle: true,
     });
     state = finishBothMulligans(state);
-    // Put Pink Soul + Green Cost 1 Unit (green_u01) into Soul Zone!
-    addSoulCards(state, 0, ['pink_u01', 'green_u01']);
+    // Put Pink Soul + Green Cost 1 Unit (green_u03: 翠玉の種まき人, which has an ETB soulChargeFromDeck 1!) into Soul Zone!
+    addSoulCards(state, 0, ['pink_u01', 'green_u03']);
     state.memory = 5;
 
     const soulGreen1Id = state.players[0].soulZone[1].instanceId;
+    const deckBefore = state.players[0].deck.length;
 
     // Play pink_u02 (Cost 2, Power 1, passive: +1 to summoned units)
     const pinkId = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: pinkId }).state;
 
-    // Play green_u02 (Cost 2, Power 3 -> becomes Power 4 from Pink passive! ETB: cheat-summon Cost 1 green unit from Soul Zone)
+    // Play green_u02 (Cost 2, Power 3 -> becomes Power 4 from Pink passive! ETB: put Cost<=1 green unit from Soul into Battle Zone)
     const green2Id = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: green2Id }).state;
     expect(state.pendingPrompt?.type).toBe('selectSoulCard');
 
-    // Choose green_u01 directly from Soul Zone!
+    // Choose green_u03 (翠玉の種まき人) directly from Soul Zone!
     state = applyAction(state, {
       type: 'RESPOND_SELECT_SOUL',
       playerId: 0,
       instanceId: soulGreen1Id,
     }).state;
 
-    // green_u01 was removed from Soul Zone and summoned to Battlefield, triggering its optional soulChargeFromHand!
+    // CRITICAL RULING: 「バトル場に出す」 does NOT trigger green_u03's ETB (no Soul added from deck)!
+    expect(state.pendingPrompt).toBeNull();
     expect(state.players[0].soulZone.some((c) => c.instanceId === soulGreen1Id)).toBe(false);
-    expect(state.players[0].soulZone.length).toBe(1);
-    expect(state.pendingPrompt?.type).toBe('selectHandCard');
-    state = applyAction(state, {
-      type: 'RESPOND_SELECT_HAND',
-      playerId: 0,
-      instanceId: null,
-    }).state;
+    expect(state.players[0].soulZone.length).toBe(1); // Only pink_u01 remains; green_u03 ETB did NOT add from deck!
+    expect(state.players[0].deck.length).toBe(deckBefore); // Deck untouched!
 
+    // Pink's passive onSummonBuff (+1) STILL applies to units put into Battle Zone!
     expect(state.players[0].battlefield.length).toBe(3);
     const g2Unit = state.players[0].battlefield[1];
     const g1Unit = state.players[0].battlefield[2];
-    expect(g1Unit.cardId).toBe('green_u01');
+    expect(g1Unit.cardId).toBe('green_u03');
     expect(getUnitEffectivePower(state, 0, g2Unit)).toBe(4);
-    expect(getUnitEffectivePower(state, 0, g1Unit)).toBe(2);
+    expect(getUnitEffectivePower(state, 0, g1Unit)).toBe(3); // base 2 + 1 from pink_u02
   });
 
   it('enforces start-of-turn untap and White UR Trump (Cost 5 / White 4 / Power 12) tapping & freezing all opponent units', () => {
@@ -1141,7 +1231,7 @@ describe('Core Rules Engine', () => {
     expect(state.players[1].life).toBe(30 - 8 - 4);
   });
 
-  it('resolves 美しき指揮者セレナ (recruit up to 2) & 薔薇園のプリマドンナ (recruit 1): shuffles deck, triggers ETBs, and triggers White Anti-Cheat Meta AFTER ETBs', () => {
+  it('resolves 美しき指揮者セレナ (recruit up to 2) & 薔薇園のプリマドンナ (recruit 1): shuffles deck, SUPPRESSES ETB (バトル場に出す), and STILL triggers White Anti-Cheat Meta', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -1152,9 +1242,9 @@ describe('Core Rules Engine', () => {
         'pink_u05',
         'pink_u04',
         // Deck starts here:
-        'pink_u01', // Cost 1 Pink (ETB +2 buff)
-        'pink_u03', // Cost 1 Pink (Aura +1 to other allies)
-        'pink_u01', // Cost 1 Pink (ETB +2 buff)
+        'pink_u01', // Cost 1 Pink (ETB +2 buff — MUST NOT fire via バトル場に出す!)
+        'pink_u03', // Cost 1 Pink (Passive Aura +1 to other allies — DOES apply!)
+        'pink_u01', // Cost 1 Pink (ETB +2 buff — MUST NOT fire!)
         'red_u01',  // Cost 1 Red (NOT eligible!)
         'pink_u02', // Cost 2 Pink (NOT eligible!)
         ...makeDeckOf('pink_u04', 30),
@@ -1198,19 +1288,12 @@ describe('Core Rules Engine', () => {
       instanceIds: [u01Pick, u03Pick],
     }).state;
 
-    // pink_u01 ETB (+2 buff) triggers! Target Serena!
-    expect(state.pendingPrompt?.type).toBe('selectUnit');
-    state = applyAction(state, {
-      type: 'RESPOND_SELECT_UNIT',
-      playerId: 0,
-      unitId: serenaUnitId,
-    }).state;
-
+    // CRITICAL RULING: pink_u01's ETB (+2 buff) MUST NOT fire (no selectUnit prompt)!
     expect(state.pendingPrompt).toBeNull();
     expect(state.players[0].battlefield.length).toBe(3);
     const serenaUnit = state.players[0].battlefield.find((u) => u.instanceId === serenaUnitId)!;
-    // Serena base 7 + 2 (pink_u01 ETB) + 1 (pink_u03 aura) = 10!
-    expect(getUnitEffectivePower(state, 0, serenaUnit)).toBe(10);
+    // Serena base 7 + 0 (no ETB from pink_u01!) + 1 (pink_u03 passive aura) = 8!
+    expect(getUnitEffectivePower(state, 0, serenaUnit)).toBe(8);
 
     // 2. Now place White Anti-Cheat Meta (white_f03) on P1's fieldZone and play 薔薇園のプリマドンナ!
     state.players[1].fieldZone.push({
@@ -1226,25 +1309,16 @@ describe('Core Rules Engine', () => {
     expect(state.pendingPrompt.maxSelect).toBe(1);
     const lastU01Id = state.pendingPrompt.candidateCards[0].instanceId;
 
-    // Recruit last pink_u01 -> ETB (+2 buff) MUST resolve FIRST -> THEN White meta sends pink_u01 to bottom of deck!
+    // Recruit last pink_u01 -> ETB (+2 buff) does NOT fire, AND White meta immediately sends pink_u01 to bottom of deck!
     state = applyAction(state, {
       type: 'RESPOND_SELECT_DECK',
       playerId: 0,
       instanceIds: [lastU01Id],
     }).state;
-    expect(state.pendingPrompt?.type).toBe('selectUnit');
-    // Recruited pink_u01 is still on battlefield while its ETB resolves
-    expect(state.players[0].battlefield.some((u) => u.instanceId === lastU01Id)).toBe(true);
-
-    state = applyAction(state, {
-      type: 'RESPOND_SELECT_UNIT',
-      playerId: 0,
-      unitId: serenaUnitId,
-    }).state;
 
     expect(state.pendingPrompt).toBeNull();
-    // Serena got +2 again (now 12!), Prima Donna stayed on board (normal cast), recruited pink_u01 went to BOTTOM of deck!
-    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield.find((u) => u.instanceId === serenaUnitId)!)).toBe(12);
+    // Serena stays at 8 (no ETB buff), Prima Donna stays on board (normal cast), recruited pink_u01 went to BOTTOM of deck!
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield.find((u) => u.instanceId === serenaUnitId)!)).toBe(8);
     expect(state.players[0].battlefield.some((u) => u.cardId === 'pink_u07')).toBe(true);
     expect(state.players[0].battlefield.some((u) => u.instanceId === lastU01Id)).toBe(false);
     expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).toBe(lastU01Id);
@@ -1396,7 +1470,7 @@ describe('Core Rules Engine', () => {
       skipShuffle: true,
     });
     state = finishBothMulligans(state);
-    addSoulCards(state, 0, ['black_u01', 'black_u01', 'black_u01', 'black_u01']);
+    addSoulCards(state, 0, ['black_u01', 'black_u01', 'black_u01', 'black_u01', 'black_u01']);
     addSoulCards(state, 1, ['white_u01', 'white_u01']);
 
     // Put White anti-cheat meta unit (white_u05, base Power 5 + 1 buff = Power 6 so it survives Hades -4 & Necrolord -1 aura!)
@@ -1527,8 +1601,8 @@ describe('Core Rules Engine', () => {
     }).state;
     expect(state.players[0].battlefield.some((u) => u.cardId === 'green_u12')).toBe(true);
 
-    // 2. Play green_u02 normally (stays on board!) and cheat-summon green_u03 from Soul Zone!
-    // green_u03's ETB (soulChargeFromDeck 1) resolves FIRST -> THEN green_u03 goes to bottom of deck!
+    // 2. Play green_u02 normally (stays on board!) and deploy green_u03 from Soul Zone (バトル場に出す)!
+    // green_u03's ETB (soulChargeFromDeck 1) does NOT fire, AND White meta STILL sends green_u03 to bottom of deck!
     const green02HandId = state.players[0].hand.find((c) => c.cardId === 'green_u02')!.instanceId;
     const soulTargetId = state.players[0].soulZone[0].instanceId; // green_u03
     const soulCountBefore = state.players[0].soulZone.length;
@@ -1543,10 +1617,10 @@ describe('Core Rules Engine', () => {
       playerId: 0,
       instanceId: soulTargetId,
     }).state;
-    // green_u02 (normal cast) stays; green_u03 (Soul cheat-summon) resolved its soulChargeFromDeck 1 AND went to deck bottom!
+    // green_u02 (normal cast) stays; green_u03 (Soul deploy) did NOT fire its ETB AND still went to deck bottom!
     expect(state.players[0].battlefield.some((u) => u.cardId === 'green_u02')).toBe(true);
     expect(state.players[0].battlefield.some((u) => u.instanceId === soulTargetId)).toBe(false);
-    expect(state.players[0].soulZone.length).toBe(soulCountBefore); // -1 summoned, +1 from green_u03 ETB!
+    expect(state.players[0].soulZone.length).toBe(soulCountBefore - 1); // -1 deployed, NO +1 ETB!
     expect(state.players[0].deck[state.players[0].deck.length - 1].instanceId).toBe(soulTargetId);
 
     // 3. Play blue_u12 via OF (5+ cards played this turn) -> CHEATED -> sent to deck bottom!
@@ -1685,7 +1759,7 @@ describe('Core Rules Engine', () => {
     expect(validateDeck(profile.decks[0].cards).valid).toBe(true);
   });
 
-  it('resolves インフェルノ・サモン (mass revive up to 7-unit Battle Zone limit)', () => {
+  it('resolves インフェルノ・サモン (mass deploy up to 7-unit Battle Zone limit WITHOUT triggering ETBs)', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -1696,7 +1770,7 @@ describe('Core Rules Engine', () => {
     });
     state = finishBothMulligans(state);
 
-    // Put 5 Black cards into Soul Zone and 7 units into Graveyard
+    // Put 5 Black cards into Soul Zone and 7 black_u01 (ETB mill 2!) units into Graveyard
     for (let i = 0; i < 5; i++) {
       state.players[0].soulZone.push(state.players[0].deck.shift()!);
     }
@@ -1707,6 +1781,7 @@ describe('Core Rules Engine', () => {
       graveUnits.push(c.instanceId);
     }
 
+    const deckBeforeInferno = state.players[0].deck.length;
     const infernoId = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: infernoId }).state;
     expect(state.pendingPrompt?.type).toBe('selectGraveCard');
@@ -1720,6 +1795,320 @@ describe('Core Rules Engine', () => {
       instanceIds: graveUnits,
     }).state;
     expect(state.players[0].battlefield.length).toBe(7);
+    // CRITICAL RULING: 「バトル場に出す」 suppresses black_u01's mill-2 ETB! Deck count is unchanged!
+    expect(state.players[0].deck.length).toBe(deckBeforeInferno);
+    // Only black_s05 itself is in the graveyard (0 cards milled!)
+    expect(state.players[0].graveyard.length).toBe(1);
+    expect(state.players[0].graveyard[0].cardId).toBe('black_s05');
+  });
+
+  it('enforces updated Green & Blue card mechanics: 森羅の門番 (Green-only Soul deploy), 緑林の獣使い (Power 5), 大樹の捕縛 (Cost 2), 蒼穹の秘術師 (cheat-cast Blue spell)', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['green_u09', 'green_u06', 'green_s05', 'blue_u11', 'blue_s02', ...makeDeckOf('green_u01', 35)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    // Soul: 4 green cards (including green_u07 Cost 3 Green, leaving 3 green Soul after deploy!) + 1 non-green Cost 3 unit (red_u03) + 2 blue cards
+    addSoulCards(state, 0, [
+      'green_u07',
+      'red_u03',
+      'green_u01',
+      'green_u01',
+      'green_u01',
+      'blue_u01',
+      'blue_u01',
+    ]);
+    state.memory = 5;
+
+    const soulGreen3Id = state.players[0].soulZone[0].instanceId; // green_u07 (Cost 3 Green)
+    const soulRed3Id = state.players[0].soulZone[1].instanceId; // red_u03 (Cost 3 Red — NOT eligible for 森羅の門番!)
+
+    // 1. Play 森羅の門番 (green_u09) -> ONLY Green Cost <= 3 units in Soul are eligible (NOT red_u03!)
+    const gatekeeperId = state.players[0].hand.find((c) => c.cardId === 'green_u09')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: gatekeeperId }).state;
+    expect(state.pendingPrompt?.type).toBe('selectSoulCard');
+    if (state.pendingPrompt?.type === 'selectSoulCard') {
+      expect(state.pendingPrompt.candidateInstanceIds).toContain(soulGreen3Id);
+      expect(state.pendingPrompt.candidateInstanceIds).not.toContain(soulRed3Id);
+    }
+    state = applyAction(state, { type: 'RESPOND_SELECT_SOUL', playerId: 0, instanceId: soulGreen3Id }).state;
+    expect(state.players[0].battlefield.some((u) => u.cardId === 'green_u07')).toBe(true);
+
+    // 2. Play 緑林の獣使い (green_u06) -> verify Power is 5!
+    state.memory = 5;
+    const beastTamerId = state.players[0].hand.find((c) => c.cardId === 'green_u06')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: beastTamerId }).state;
+    if (state.pendingPrompt?.type === 'selectSoulCard') {
+      state = applyAction(state, { type: 'RESPOND_SELECT_SOUL', playerId: 0, instanceId: null }).state;
+    }
+    const beastTamerUnit = state.players[0].battlefield.find((u) => u.cardId === 'green_u06')!;
+    expect(getUnitEffectivePower(state, 0, beastTamerUnit)).toBe(5);
+
+    // 3. Play 大樹の捕縛 (green_s05) at Cost 2 (memory 2 -> 0, turn continues!)
+    state.players[1].battlefield.push({
+      instanceId: 'opp_target_u',
+      cardId: 'red_u04',
+      owner: 1,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 0,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+    state.memory = 2;
+    const snareId = state.players[0].hand.find((c) => c.cardId === 'green_s05')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: snareId }).state;
+    expect(state.pendingPrompt?.type).toBe('selectUnit');
+    state = applyAction(state, { type: 'RESPOND_SELECT_UNIT', playerId: 0, unitId: 'opp_target_u' }).state;
+    expect(state.activePlayer).toBe(0);
+    expect(state.memory).toBe(0); // Cost 2!
+    expect(state.players[1].battlefield.length).toBe(0);
+    expect(state.players[1].deck[state.players[1].deck.length - 1].instanceId).toBe('opp_target_u');
+
+    // 4. Play 蒼穹の秘術師 (blue_u11) -> cheat-casts blue_s02 (知恵の閃き, Cost 1 Blue spell, 2 draw) for free!
+    state.memory = 5;
+    const archmageId = state.players[0].hand.find((c) => c.cardId === 'blue_u11')!.instanceId;
+    const drawSpellId = state.players[0].hand.find((c) => c.cardId === 'blue_s02')!.instanceId;
+    const deckBeforeCast = state.players[0].deck.length;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: archmageId }).state;
+    expect(state.pendingPrompt?.type).toBe('selectHandCard');
+    state = applyAction(state, { type: 'RESPOND_SELECT_HAND', playerId: 0, instanceId: drawSpellId }).state;
+    expect(state.memory).toBe(1); // Paid 4 for blue_u11, 0 for blue_s02!
+    expect(state.players[0].deck.length).toBe(deckBeforeCast - 2);
+  });
+
+  it('evaluates Turn-Pass confirmation warnings for attackable units and unspent Soul Charge across all 3 cases and hand-size edge cases', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: makeDeckOf('red_u01'),
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+
+    // Case A: No attackable units, Soul Charge NOT yet performed, 5 cards in hand -> Only Soul Charge warning
+    const onlySoulEnd = evaluateTurnPassWarning(state, 0, 'endTurn');
+    expect(onlySoulEnd).not.toBeNull();
+    expect(onlySoulEnd?.hasAttackableUnit).toBe(false);
+    expect(onlySoulEnd?.hasUnspentSoulCharge).toBe(true);
+    expect(onlySoulEnd?.message).toBe(
+      'まだソウルチャージを行っていませんが、相手にターンを渡してもよろしいですか？'
+    );
+
+    // Case B: Add ready (non-summoning-sick) unit -> BOTH attackable unit AND unspent Soul Charge!
+    state.players[0].battlefield.push({
+      instanceId: 'ready_u1',
+      cardId: 'red_u01',
+      owner: 0,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 0,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+    const bothWarn = evaluateTurnPassWarning(state, 0, 'endTurn');
+    expect(bothWarn?.hasAttackableUnit).toBe(true);
+    expect(bothWarn?.hasUnspentSoulCharge).toBe(true);
+    expect(bothWarn?.message).toBe(
+      '攻撃可能なユニットが存在し、まだソウルチャージを行っていませんが、相手にターンを渡してもよろしいですか？'
+    );
+
+    // Case C: Perform Soul Charge -> Only attackable unit warning!
+    state.soulChargedThisTurn = true;
+    const onlyAtkWarn = evaluateTurnPassWarning(state, 0, 'endTurn');
+    expect(onlyAtkWarn?.hasAttackableUnit).toBe(true);
+    expect(onlyAtkWarn?.hasUnspentSoulCharge).toBe(false);
+    expect(onlyAtkWarn?.message).toBe(
+      '攻撃可能なユニットが存在しますが、相手にターンを渡してもよろしいですか？'
+    );
+
+    // Case D: Tap attacker & Soul Charge done -> NO warning!
+    state.players[0].battlefield[0].tapped = true;
+    expect(evaluateTurnPassWarning(state, 0, 'endTurn')).toBeNull();
+
+    // Case E: Hand size edge case for playCard vs endTurn (1 card in hand, Soul Charge unspent, no attackers)
+    state.soulChargedThisTurn = false;
+    state.players[0].hand = [state.players[0].hand[0]];
+    expect(evaluateTurnPassWarning(state, 0, 'endTurn')?.hasUnspentSoulCharge).toBe(true);
+    expect(evaluateTurnPassWarning(state, 0, 'playCard')).toBeNull(); // Playing your only card -> no Soul Charge warning!
+
+    // With 2 cards in hand -> playCard DOES warn about unspent Soul Charge!
+    state.players[0].hand.push(state.players[0].deck.shift()!);
+    const playCardSoulWarn = evaluateTurnPassWarning(state, 0, 'playCard');
+    expect(playCardSoulWarn?.hasUnspentSoulCharge).toBe(true);
+    expect(playCardSoulWarn?.message).toBe(
+      'まだソウルチャージを行っていませんが、相手にターンを渡してもよろしいですか？'
+    );
+  });
+
+  it('resolves updated 冥界皇帝ハデス (Cost 5 / Black 5 / Power 10): temporary -4 debuff kills <=4, reverts at end of turn, and revived unit triggers ETB', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['black_u12', ...makeDeckOf('black_u04', 39)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    state.memory = 5;
+
+    const hadesHandId = state.players[0].hand[0].instanceId;
+
+    // 4 Black Soul -> blocked (Hades now requires Black 5!)
+    addSoulCards(state, 0, ['black_u01', 'black_u01', 'black_u01', 'black_u01']);
+    expect(canPlayCard(state, 0, hadesHandId).ok).toBe(false);
+
+    // 5 Black Soul -> playable!
+    addSoulCards(state, 0, ['black_u01']);
+    expect(canPlayCard(state, 0, hadesHandId).ok).toBe(true);
+
+    // Put 2 enemy units: Power 3 (killed immediately by -4) and Power 6 (survives at Power 2 this turn, reverts to 6 at end of turn!)
+    state.players[1].battlefield.push(
+      {
+        instanceId: 'enemy_p3',
+        cardId: 'blue_u01', // Power 3
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      },
+      {
+        instanceId: 'enemy_p6',
+        cardId: 'white_u04', // Power 6
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      }
+    );
+
+    // Put black_u01 (Cost 1, ETB mill 2) in P0's graveyard
+    state.players[0].graveyard.push({
+      instanceId: 'grave_skel_hades',
+      cardId: 'black_u01',
+      owner: 0,
+    });
+    const deckBefore = state.players[0].deck.length;
+
+    // Play Hades at memory 5 -> drops to 0 (turn continues so we can inspect mid-turn -4!)
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: hadesHandId,
+    }).state;
+
+    // Power 3 enemy unit immediately destroyed; Power 6 enemy unit dropped to Power 2 via turnPowerMod = -4!
+    expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['enemy_p6']);
+    expect(state.players[1].graveyard.some((c) => c.instanceId === 'enemy_p3')).toBe(true);
+    expect(state.players[1].battlefield[0].turnPowerMod).toBe(-4);
+    expect(state.players[1].battlefield[0].powerMod).toBe(0);
+    expect(getUnitEffectivePower(state, 1, state.players[1].battlefield[0])).toBe(2);
+
+    // Hades itself has Power 10!
+    const hadesUnit = state.players[0].battlefield.find((u) => u.cardId === 'black_u12')!;
+    expect(getUnitEffectivePower(state, 0, hadesUnit)).toBe(10);
+
+    // Revive black_u01 -> its ETB (mill 2) MUST trigger!
+    expect(state.pendingPrompt?.type).toBe('selectGraveCard');
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_GRAVE',
+      playerId: 0,
+      instanceIds: ['grave_skel_hades'],
+    }).state;
+    expect(state.pendingPrompt).toBeNull();
+    expect(state.players[0].battlefield.some((u) => u.instanceId === 'grave_skel_hades')).toBe(true);
+    expect(state.players[0].deck.length).toBe(deckBefore - 2); // ETB milled 2 cards!
+    expect(state.players[0].graveyard.length).toBe(2);
+
+    // End turn -> enemy_p6's temporary -4 debuff clears and Power returns to 6!
+    state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
+    const survivingEnemy = state.players[1].battlefield.find((u) => u.instanceId === 'enemy_p6')!;
+    expect(survivingEnemy.turnPowerMod).toBe(0);
+    expect(getUnitEffectivePower(state, 1, survivingEnemy)).toBe(6);
+  });
+
+  it('evaluates Anti-Cheat Meta pre-play warnings accurately for バトル場に出す, 蘇生, and OF activations', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: makeDeckOf('red_u01'),
+      player1Deck: makeDeckOf('white_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+
+    // Without opponent anti-cheat meta -> no warnings!
+    expect(evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['green_u02'], false)).toBeNull();
+    expect(evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['black_u12'], false)).toBeNull();
+    expect(evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['blue_u12'], true)).toBeNull();
+
+    // Place 聖律の審判騎士 (white_u05) on opponent's battlefield
+    state.players[1].battlefield.push({
+      instanceId: 'opp_meta_knight',
+      cardId: 'white_u05',
+      owner: 1,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 0,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+
+    // 1. 「バトル場に出す」系 -> deploy warning
+    for (const id of ['green_u02', 'green_u06', 'green_u09', 'green_u11', 'green_s04', 'pink_u07', 'pink_u10', 'black_s05']) {
+      const warn = evaluateAntiCheatMetaWarning(state, 0, CARD_MAP[id], false);
+      expect(warn, `Expected deploy meta warning for ${id}`).not.toBeNull();
+      expect(warn?.category).toBe('deploy');
+      expect(warn?.metaCardName).toBe('聖律の審判騎士');
+      expect(warn?.message).toBe('この効果でバトル場に出したカードは山札の下に送られますがよろしいですか？');
+    }
+
+    // 2. 「蘇生する」系 -> revive warning
+    for (const id of ['black_u06', 'black_u11', 'black_u12', 'black_s01']) {
+      const warn = evaluateAntiCheatMetaWarning(state, 0, CARD_MAP[id], false);
+      expect(warn, `Expected revive meta warning for ${id}`).not.toBeNull();
+      expect(warn?.category).toBe('revive');
+      expect(warn?.message).toBe('この効果で蘇生したカードは山札の下に送られますがよろしいですか？');
+    }
+
+    // 3. OF発動 -> overflow warning; normal play of blue_u12 -> NO warning!
+    const ofWarn = evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['blue_u12'], true);
+    expect(ofWarn?.category).toBe('overflow');
+    expect(ofWarn?.message).toBe('この効果で登場したカードは山札の下に送られますがよろしいですか？');
+    expect(evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['blue_u12'], false)).toBeNull();
+
+    // 4. Non-unit-cheating cards (normal unit, Yggdra discount, Blue spell-cheat) -> NO warning!
+    expect(evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['red_u01'], false)).toBeNull();
+    expect(evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['green_u12'], false)).toBeNull();
+    expect(evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['blue_u11'], false)).toBeNull();
+
+    // 5. Also works when meta is on opponent's fieldZone (秩序の聖結界 white_f03)
+    state.players[1].battlefield = [];
+    state.players[1].fieldZone.push({
+      instanceId: 'opp_meta_field',
+      cardId: 'white_f03',
+      owner: 1,
+    });
+    const fieldWarn = evaluateAntiCheatMetaWarning(state, 0, CARD_MAP['pink_u10'], false);
+    expect(fieldWarn?.metaCardName).toBe('秩序の聖結界');
+    expect(fieldWarn?.message).toBe('この効果でバトル場に出したカードは山札の下に送られますがよろしいですか？');
   });
 
   it('resolves new Green trump unit 世界樹の創世獣ユグドラ (Base Cost 10 / Green 5 / Power 20) dynamic Soul cost reduction', () => {
