@@ -116,6 +116,10 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const opp = state.players[oppId];
 
   const [hoveredCard, setHoveredCard] = useState<CardDef | null>(null);
+  const [hoveredUnitRef, setHoveredUnitRef] = useState<{
+    ownerId: PlayerId;
+    unitInstanceId: string;
+  } | null>(null);
   const [selectedHandId, setSelectedHandId] = useState<string | null>(null);
   const [selectedAttackerId, setSelectedAttackerId] = useState<string | null>(null);
   const [mulliganSelected, setMulliganSelected] = useState<string[]>([]);
@@ -476,6 +480,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     const def = getCardDef(unit.cardId);
     soundEngine.playSe('select');
     setHoveredCard(def);
+    setHoveredUnitRef({ ownerId, unitInstanceId: unit.instanceId });
     setZoomedCard({
       kind: 'unit',
       ownerId,
@@ -487,6 +492,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const openZoomField = (ownerId: PlayerId, def: CardDef) => {
     soundEngine.playSe('select');
     setHoveredCard(def);
+    setHoveredUnitRef(null);
     setZoomedCard({
       kind: 'field',
       ownerId,
@@ -497,6 +503,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const openZoomCard = (def: CardDef) => {
     soundEngine.playSe('select');
     setHoveredCard(def);
+    setHoveredUnitRef(null);
     setZoomedCard({
       kind: 'card',
       card: def,
@@ -589,6 +596,29 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   };
 
   const inspectedCard = hoveredCard ?? selectedHandDef;
+  const inspectedLiveUnit = hoveredUnitRef
+    ? state.players[hoveredUnitRef.ownerId].battlefield.find(
+        (u) => u.instanceId === hoveredUnitRef.unitInstanceId
+      ) ?? null
+    : null;
+  const inspectedKeywords =
+    inspectedCard &&
+    hoveredUnitRef &&
+    inspectedLiveUnit &&
+    inspectedLiveUnit.cardId === inspectedCard.id
+      ? getUnitKeywords(state, hoveredUnitRef.ownerId, inspectedLiveUnit)
+      : inspectedCard?.keywords ?? [];
+  const cutInKeywords = useMemo(() => {
+    if (!playCutIn) return undefined;
+    if (playCutIn.card.type !== 'unit') return playCutIn.card.keywords;
+    const actorBoard = state.players[playCutIn.playerId].battlefield;
+    const latestMatchingUnit = [...actorBoard]
+      .reverse()
+      .find((u) => u.cardId === playCutIn.card.id);
+    return latestMatchingUnit
+      ? getUnitKeywords(state, playCutIn.playerId, latestMatchingUnit)
+      : playCutIn.card.keywords;
+  }, [playCutIn, state]);
 
   return (
     <div className="battle-shell">
@@ -784,7 +814,10 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       targetable={isSelectTarget || isAttackTarget}
                       onClick={() => handleClickUnit(oppId, u.instanceId)}
                       onZoom={() => openZoomUnit(oppId, u)}
-                      onMouseEnter={() => setHoveredCard(def)}
+                      onMouseEnter={() => {
+                        setHoveredCard(def);
+                        setHoveredUnitRef({ ownerId: oppId, unitInstanceId: u.instanceId });
+                      }}
                     />
                   );
                 })
@@ -923,7 +956,10 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       blockerHighlight={isBlockerOpt}
                       onClick={() => handleClickUnit(viewerId, u.instanceId)}
                       onZoom={() => openZoomUnit(viewerId, u)}
-                      onMouseEnter={() => setHoveredCard(def)}
+                      onMouseEnter={() => {
+                        setHoveredCard(def);
+                        setHoveredUnitRef({ ownerId: viewerId, unitInstanceId: u.instanceId });
+                      }}
                     />
                   );
                 })
@@ -1122,7 +1158,10 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                         prev === cardInst.instanceId ? null : cardInst.instanceId
                       );
                     }}
-                    onMouseEnter={() => setHoveredCard(def)}
+                    onMouseEnter={() => {
+                      setHoveredCard(def);
+                      setHoveredUnitRef(null);
+                    }}
                   />
                 );
               })
@@ -1202,13 +1241,19 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   </div>
                 );
               })()}
-              {inspectedCard.keywords.length > 0 && (
+              {inspectedKeywords.length > 0 && (
                 <div className="keyword-chips" style={{ marginTop: 6 }}>
-                  {inspectedCard.keywords.map((kw) => (
+                  {inspectedKeywords.map((kw) => (
                     <span
                       key={kw}
                       className={`keyword-chip ${
-                        kw === '速攻' ? 'haste' : kw === 'オーバーフロー' ? 'overflow' : ''
+                        kw === 'ブロッカー'
+                          ? 'blocker'
+                          : kw === '速攻'
+                          ? 'haste'
+                          : kw === 'オーバーフロー'
+                          ? 'overflow'
+                          : ''
                       }`}
                     >
                       {kw === 'ブロッカー' ? '🛡ブロッカー' : kw === '速攻' ? '⚡速攻' : '✦オーバーフロー'}
@@ -1397,7 +1442,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               </div>
             )}
             <div className="play-cutin-card-frame">
-              <CardView card={playCutIn.card} />
+              <CardView card={playCutIn.card} effectiveKeywords={cutInKeywords} />
             </div>
           </div>
         </div>
@@ -2287,7 +2332,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                           <span
                             key={kw}
                             className={`keyword-chip ${
-                              kw === '速攻' ? 'haste' : kw === 'オーバーフロー' ? 'overflow' : ''
+                              kw === 'ブロッカー'
+                                ? 'blocker'
+                                : kw === '速攻'
+                                ? 'haste'
+                                : kw === 'オーバーフロー'
+                                ? 'overflow'
+                                : ''
                             }`}
                             style={{ fontSize: 11, padding: '2px 7px' }}
                           >

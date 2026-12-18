@@ -1,3 +1,5 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { chooseCpuAction } from '../shared/ai';
 import {
@@ -25,6 +27,7 @@ import {
 } from '../shared/engine';
 import { BASE_COLORS, GameState } from '../shared/types';
 import { soundEngine } from '../src/audio/sound';
+import { CardView } from '../src/components/CardView';
 import { loadProfile } from '../src/store/collection';
 
 function makeDeckOf(cardId: string, count = 40): string[] {
@@ -316,13 +319,53 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       passives: [{ type: 'effectDamageBonus', amount: 3 }],
     });
 
-    // Other signature cards remain intact
+    // Blue balance updates (5 cards)
+    expect(CARD_MAP['blue_s01']).toMatchObject({
+      name: 'マナサージ',
+      type: 'spell',
+      cost: 0,
+      soulReq: { blue: 3 },
+      effects: [{ type: 'memoryGain', amount: 1 }],
+      text: '自分のエナジーを+1する。',
+    });
+    expect(CARD_MAP['blue_u10']).toMatchObject({
+      name: '刻律のアルカナメイジ',
+      type: 'unit',
+      cost: 4,
+      power: 5,
+      soulReq: { blue: 3 },
+      effects: [{ type: 'memoryGain', amount: 3 }],
+      text: '登場時：エナジーを+3する。',
+    });
+    expect(CARD_MAP['blue_u02']).toMatchObject({
+      name: '時空の魔術師クロノ',
+      type: 'unit',
+      cost: 2,
+      power: 2,
+      soulReq: { blue: 1 },
+      effects: [{ type: 'memoryGain', amount: 2 }],
+      text: '登場時：エナジーを+2する。',
+    });
+    expect(CARD_MAP['blue_s05']).toMatchObject({
+      name: 'アストラル・リワインド',
+      type: 'spell',
+      cost: 3,
+      soulReq: { blue: 3 },
+      effects: [
+        { type: 'draw', amount: 2 },
+        { type: 'memoryGain', amount: 2 },
+      ],
+      text: '2ドローし、自分のエナジーを+2する。',
+    });
     expect(CARD_MAP['blue_u12']).toMatchObject({
       name: '星詠みの大賢者',
+      type: 'unit',
       cost: 5,
       power: 20,
-      soulReq: { blue: 5 },
+      soulReq: { blue: 7 },
       keywords: ['オーバーフロー'],
+      overflow: { type: 'cardsPlayedThisTurnAtLeast', count: 5 },
+      text: 'OF：このターン、自分がカードを5枚以上プレイしていた場合、このカードをバトル場に登場させる。',
     });
     expect(CARD_MAP['green_u12']).toMatchObject({
       name: '世界樹の創世獣ユグドラ',
@@ -587,17 +630,17 @@ describe('Core Rules Engine', () => {
     expect(canPlayCard(state, 0, fourthField).reason).toContain('バトル場');
   });
 
-  it('resolves new Blue OF unit 星詠みの大賢者 (Cost 5 / Blue 5 / Power 20): OF blocked at <5 plays, free & ignores Soul at >=5 plays', () => {
+  it('resolves updated Blue OF unit 星詠みの大賢者 (Cost 5 / Blue 7 / Power 20): OF blocked at <5 plays, free & ignores Blue 7 Soul at >=5 plays', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
       player0Deck: [
-        'blue_u12', // 星詠みの大賢者
-        'blue_s01', // Cost 0 +1 memory
+        'blue_u12', // 星詠みの大賢者 (Cost 5 / Blue 7 / Power 20)
+        'blue_s01', // マナサージ (Cost 0 / Blue 3 / +1 energy)
         'blue_s01',
         'blue_s01',
         'blue_s01',
-        'blue_u02', // Cost 2 +2 memory
+        'blue_u02', // 時空の魔術師クロノ (Cost 2 / Blue 1 / Power 2 / +2 energy)
         ...makeDeckOf('blue_u01', 34),
       ],
       player1Deck: makeDeckOf('red_u01'),
@@ -605,15 +648,21 @@ describe('Core Rules Engine', () => {
       skipShuffle: true,
     });
     state = finishBothMulligans(state);
-    // Give ONLY 2 Blue Soul (NOT enough for Blue 5 normal play!)
+    // Give ONLY 2 Blue Soul first -> verify blue_s01 (now Blue 3) is blocked at Blue 2!
     addSoulCards(state, 0, ['blue_u01', 'blue_u01']);
     // Draw 1 extra card so we have 5 playable cards + blue_u12 in hand
     state.players[0].hand.push(state.players[0].deck.shift()!);
 
     const ofCardId = state.players[0].hand[0].instanceId;
+    const firstSurgeId = state.players[0].hand.find((c) => c.cardId === 'blue_s01')!.instanceId;
     expect(state.players[0].hand[0].cardId).toBe('blue_u12');
+    expect(canPlayCard(state, 0, firstSurgeId).ok).toBe(false);
 
-    // Initially cardsPlayedThisTurn is 0 -> neither normal play (Blue 2 < 5) nor OF works
+    // Add 3rd Blue Soul -> blue_s01 is now playable, while blue_u12 normal play (Blue 7) is still blocked!
+    addSoulCards(state, 0, ['blue_u01']);
+    expect(canPlayCard(state, 0, firstSurgeId).ok).toBe(true);
+
+    // Initially cardsPlayedThisTurn is 0 -> neither normal play (Blue 3 < 7) nor OF works
     expect(canPlayCard(state, 0, ofCardId).ok).toBe(false);
     expect(canPlayCardViaOverflow(state, 0, ofCardId).ok).toBe(false);
 
@@ -634,14 +683,16 @@ describe('Core Rules Engine', () => {
     });
     expect(earlyOfRes.error).toBeDefined();
 
-    // Play 5th card (blue_u02, Cost 2, +2 memory) -> cardsPlayedThisTurn becomes 5!
+    // Play 5th card (blue_u02, Cost 2, Power 2, +2 memory) -> cardsPlayedThisTurn becomes 5!
     const fifthId = state.players[0].hand.find((c) => c.cardId === 'blue_u02')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: fifthId }).state;
     expect(state.cardsPlayedThisTurn).toBe(5);
+    const chronoUnit = state.players[0].battlefield.find((u) => u.cardId === 'blue_u02')!;
+    expect(getUnitEffectivePower(state, 0, chronoUnit)).toBe(2);
 
-    // Drop memory to 0 (and Blue Soul is still only 2, NOT 5!) -> OF MUST succeed at Cost 0 & Soul ignored!
+    // Drop memory to 0 (and Blue Soul is still only 3, NOT 7!) -> OF MUST succeed at Cost 0 & Blue 7 Soul ignored!
     state.memory = 0;
-    expect(canPlayCard(state, 0, ofCardId).ok).toBe(false); // Normal still requires Blue 5
+    expect(canPlayCard(state, 0, ofCardId).ok).toBe(false); // Normal still requires Blue 7
     expect(canPlayCardViaOverflow(state, 0, ofCardId).ok).toBe(true);
 
     const ofRes = applyAction(state, {
@@ -664,6 +715,71 @@ describe('Core Rules Engine', () => {
     // End turn -> cardsPlayedThisTurn resets to 0 on next turn
     state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
     expect(state.cardsPlayedThisTurn).toBe(0);
+  });
+
+  it('enforces updated Blue balance stats in engine resolution (blue_s01 Blue 3, blue_u02 P2, blue_u10 P5 +3 energy, blue_s05 2 draw +2 energy, blue_u12 Blue 7)', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: [
+        'blue_s01', // Cost 0 / Blue 3 / +1 energy
+        'blue_u02', // Cost 2 / Blue 1 / Power 2 / +2 energy
+        'blue_u10', // Cost 4 / Blue 3 / Power 5 / +3 energy
+        'blue_s05', // Cost 3 / Blue 3 / 2 draw +2 energy
+        'blue_u12', // Cost 5 / Blue 7 / Power 20
+        ...makeDeckOf('blue_u01', 35),
+      ],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+
+    // 1. blue_s01 requires Blue 3 (blocked at Blue 2, allowed at Blue 3, gives +1 energy)
+    addSoulCards(state, 0, ['blue_u01', 'blue_u01']);
+    const s01Id = state.players[0].hand.find((c) => c.cardId === 'blue_s01')!.instanceId;
+    expect(canPlayCard(state, 0, s01Id).ok).toBe(false);
+    addSoulCards(state, 0, ['blue_u01']);
+    expect(canPlayCard(state, 0, s01Id).ok).toBe(true);
+    state.memory = 0;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: s01Id }).state;
+    expect(state.memory).toBe(1);
+
+    // 2. blue_u02 has Power 2 and grants +2 energy (Cost 2 -> net 0)
+    const u02Id = state.players[0].hand.find((c) => c.cardId === 'blue_u02')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: u02Id }).state;
+    expect(state.memory).toBe(1);
+    const u02Unit = state.players[0].battlefield.find((u) => u.cardId === 'blue_u02')!;
+    expect(getUnitEffectivePower(state, 0, u02Unit)).toBe(2);
+
+    // 3. blue_u10 has Power 5 and grants +3 energy (Cost 4 -> net -1)
+    const u10Id = state.players[0].hand.find((c) => c.cardId === 'blue_u10')!.instanceId;
+    state.memory = 2;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: u10Id }).state;
+    expect(state.memory).toBe(1);
+    const u10Unit = state.players[0].battlefield.find((u) => u.cardId === 'blue_u10')!;
+    expect(getUnitEffectivePower(state, 0, u10Unit)).toBe(5);
+
+    // 4. blue_s05 draws exactly 2 cards and grants +2 energy (Cost 3 -> net -1)
+    const s05Id = state.players[0].hand.find((c) => c.cardId === 'blue_s05')!.instanceId;
+    state.memory = 2;
+    const handBeforeS05 = state.players[0].hand.length;
+    const deckBeforeS05 = state.players[0].deck.length;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: s05Id }).state;
+    expect(state.memory).toBe(1); // 2 - 3 + 2
+    expect(state.players[0].deck.length).toBe(deckBeforeS05 - 2);
+    expect(state.players[0].hand.length).toBe(handBeforeS05 - 1 + 2); // played 1, drew 2
+
+    // 5. blue_u12 normal play requires Blue 7 (blocked at Blue 6, allowed at Blue 7)
+    const u12Id = state.players[0].hand.find((c) => c.cardId === 'blue_u12')!.instanceId;
+    addSoulCards(state, 0, ['blue_u01', 'blue_u01', 'blue_u01']); // now 6 Blue Soul
+    state.memory = 5;
+    expect(canPlayCard(state, 0, u12Id).ok).toBe(false);
+    addSoulCards(state, 0, ['blue_u01']); // now 7 Blue Soul
+    expect(canPlayCard(state, 0, u12Id).ok).toBe(true);
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: u12Id }).state;
+    const u12Unit = state.players[0].battlefield.find((u) => u.cardId === 'blue_u12')!;
+    expect(getUnitEffectivePower(state, 0, u12Unit)).toBe(20);
   });
 
   it('applies Red 0-cost spell temporary +3 buff this turn and reverts it at end of turn', () => {
@@ -1706,6 +1822,69 @@ describe('Core Rules Engine', () => {
     );
     const matchedCards = segments.filter((s) => s.card).map((s) => s.card!.id);
     expect(matchedCards).toEqual(['red_u01', 'green_u12']);
+  });
+
+  it('renders Blocker shield emblem and soft yellow aura overlay on both innate and passive-granted Blocker cards', () => {
+    // 1. Innate blocker card (white_u01) renders shield overlay & yellow aura
+    const innateHtml = renderToStaticMarkup(
+      React.createElement(CardView, { card: CARD_MAP['white_u01'] })
+    );
+    expect(innateHtml).toContain('is-blocker');
+    expect(innateHtml).toContain('blocker-aura-layer');
+    expect(innateHtml).toContain('blocker-shield-overlay');
+    expect(innateHtml).toContain('blocker-shield-emblem');
+
+    // 2. Non-blocker card (red_u01) without passive does NOT render blocker overlay
+    const normalHtml = renderToStaticMarkup(
+      React.createElement(CardView, { card: CARD_MAP['red_u01'] })
+    );
+    expect(normalHtml).not.toContain('is-blocker');
+    expect(normalHtml).not.toContain('blocker-shield-overlay');
+
+    // 3. Battlefield unit granted Blocker by passive field (white_f02) renders shield overlay via effectiveKeywords
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['red_u01', ...makeDeckOf('white_u01', 39)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    state.players[0].battlefield.push({
+      instanceId: 'u_red_1',
+      cardId: 'red_u01',
+      owner: 0,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 0,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+    state.players[0].fieldZone.push({
+      instanceId: 'f_white_02',
+      cardId: 'white_f02',
+      owner: 0,
+    });
+
+    const grantedUnit = state.players[0].battlefield[0];
+    const effKw = getUnitKeywords(state, 0, grantedUnit);
+    expect(effKw).toContain('ブロッカー');
+
+    const grantedHtml = renderToStaticMarkup(
+      React.createElement(CardView, {
+        card: CARD_MAP['red_u01'],
+        unit: grantedUnit,
+        effectivePower: getUnitEffectivePower(state, 0, grantedUnit),
+        effectiveKeywords: effKw,
+        size: 'compact',
+      })
+    );
+    expect(grantedHtml).toContain('is-blocker');
+    expect(grantedHtml).toContain('blocker-aura-layer');
+    expect(grantedHtml).toContain('blocker-shield-overlay');
+    expect(grantedHtml).toContain('blocker-shield-emblem');
   });
 
   it('guards Web Audio soundEngine safely in Node/Vitest environment (including turn-change SFX)', () => {

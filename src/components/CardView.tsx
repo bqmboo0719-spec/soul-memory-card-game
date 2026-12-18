@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { getEffectiveSoulReq } from '../../shared/engine';
 import {
   BASE_COLORS,
@@ -51,8 +51,10 @@ export const CardView: React.FC<CardViewProps> = ({
   onMouseEnter,
   onMouseLeave,
 }) => {
+  const svgUid = useId().replace(/:/g, '');
   const meta = COLOR_META[card.color];
   const keywords = effectiveKeywords ?? card.keywords;
+  const isBlocker = keywords.includes('ブロッカー');
   const basePower = card.power ?? 0;
   const dispPower = effectivePower ?? basePower;
   const dispCost = effectiveCost ?? card.cost;
@@ -68,6 +70,7 @@ export const CardView: React.FC<CardViewProps> = ({
   const classes = [
     'tcg-card',
     size === 'compact' ? 'compact' : size === 'mini' ? 'mini' : '',
+    isBlocker ? 'is-blocker' : '',
     onClick ? 'clickable' : '',
     playable ? 'playable' : '',
     selected ? 'selected' : '',
@@ -92,6 +95,7 @@ export const CardView: React.FC<CardViewProps> = ({
   return (
     <div
       className={classes}
+      data-blocker={isBlocker ? 'true' : undefined}
       style={{
         background: meta.bgGrad,
         opacity: dimmed ? 0.52 : 1,
@@ -100,6 +104,69 @@ export const CardView: React.FC<CardViewProps> = ({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
+      {/* Blocker visual layers (non-blocking pointer-events: none) */}
+      {isBlocker && (
+        <>
+          <div className="blocker-aura-layer" aria-hidden="true" />
+          <div className="blocker-shield-overlay" aria-hidden="true">
+            <svg
+              className="blocker-shield-emblem"
+              viewBox="0 0 64 74"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <linearGradient
+                  id={`blk-fill-${svgUid}`}
+                  x1="32"
+                  y1="4"
+                  x2="32"
+                  y2="70"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.28" />
+                  <stop offset="55%" stopColor="#facc15" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="#eab308" stopOpacity="0.08" />
+                </linearGradient>
+                <linearGradient
+                  id={`blk-stroke-${svgUid}`}
+                  x1="12"
+                  y1="6"
+                  x2="52"
+                  y2="68"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.92" />
+                  <stop offset="50%" stopColor="#fde047" stopOpacity="0.82" />
+                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.72" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M32 4L56 13.5V34.5C56 50.8 45.6 63.4 32 70C18.4 63.4 8 50.8 8 34.5V13.5L32 4Z"
+                fill={`url(#blk-fill-${svgUid})`}
+                stroke={`url(#blk-stroke-${svgUid})`}
+                strokeWidth="3"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M32 11.5L49.5 18.5V34C49.5 46.8 41.6 56.9 32 62.4C22.4 56.9 14.5 46.8 14.5 34V18.5L32 11.5Z"
+                stroke="#fef9c3"
+                strokeOpacity="0.45"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M32 19V54M20 32.5H44"
+                stroke="#fef9c3"
+                strokeOpacity="0.32"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        </>
+      )}
+
       {/* Unit battlefield status tags */}
       {unit && (
         <div className="unit-status-strip">
@@ -135,7 +202,7 @@ export const CardView: React.FC<CardViewProps> = ({
       )}
 
       {/* Top row: Cost, Type, Rarity */}
-      <div>
+      <div className="card-header-section">
         <div className="card-top-row">
           <span
             className={`cost-orb ${
@@ -194,7 +261,13 @@ export const CardView: React.FC<CardViewProps> = ({
             <span
               key={kw}
               className={`keyword-chip ${
-                kw === '速攻' ? 'haste' : kw === 'オーバーフロー' ? 'overflow' : ''
+                kw === 'ブロッカー'
+                  ? 'blocker'
+                  : kw === '速攻'
+                  ? 'haste'
+                  : kw === 'オーバーフロー'
+                  ? 'overflow'
+                  : ''
               }`}
               title={
                 kw === 'オーバーフロー'
