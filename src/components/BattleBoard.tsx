@@ -1262,6 +1262,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     key={cardInst.instanceId}
                     card={def}
                     effectiveCost={effCost}
+                    overflowReady={ofCheck.ok}
                     playable={playCheck.ok || ofCheck.ok}
                     selected={isSelected}
                     onClick={() => {
@@ -1556,7 +1557,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               </div>
             )}
             <div className="play-cutin-card-frame">
-              <CardView card={playCutIn.card} effectiveKeywords={cutInKeywords} />
+              <CardView
+                card={playCutIn.card}
+                effectiveKeywords={cutInKeywords}
+                overflowReady={playCutIn.viaOverflow}
+              />
             </div>
           </div>
         </div>

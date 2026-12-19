@@ -14,6 +14,7 @@ interface CardViewProps {
   effectiveCost?: number;
   effectivePower?: number;
   effectiveKeywords?: Keyword[];
+  overflowReady?: boolean;
   size?: 'normal' | 'compact' | 'mini';
   playable?: boolean;
   selected?: boolean;
@@ -39,6 +40,7 @@ export const CardView: React.FC<CardViewProps> = ({
   effectiveCost,
   effectivePower,
   effectiveKeywords,
+  overflowReady = false,
   size = 'normal',
   playable = false,
   selected = false,
@@ -55,6 +57,9 @@ export const CardView: React.FC<CardViewProps> = ({
   const meta = COLOR_META[card.color];
   const keywords = effectiveKeywords ?? card.keywords;
   const isBlocker = keywords.includes('ブロッカー');
+  const isHaste = keywords.includes('速攻');
+  const isOverflow = keywords.includes('オーバーフロー') || Boolean(card.overflow);
+  const keywordOverlayCount = Number(isBlocker) + Number(isHaste) + Number(isOverflow);
   const basePower = card.power ?? 0;
   const dispPower = effectivePower ?? basePower;
   const dispCost = effectiveCost ?? card.cost;
@@ -71,6 +76,10 @@ export const CardView: React.FC<CardViewProps> = ({
     'tcg-card',
     size === 'compact' ? 'compact' : size === 'mini' ? 'mini' : '',
     isBlocker ? 'is-blocker' : '',
+    isHaste ? 'is-haste' : '',
+    isOverflow ? 'is-overflow' : '',
+    overflowReady ? 'overflow-ready' : '',
+    keywordOverlayCount > 1 ? 'has-multi-keyword-overlay' : '',
     onClick ? 'clickable' : '',
     playable ? 'playable' : '',
     selected ? 'selected' : '',
@@ -96,6 +105,8 @@ export const CardView: React.FC<CardViewProps> = ({
     <div
       className={classes}
       data-blocker={isBlocker ? 'true' : undefined}
+      data-haste={isHaste ? 'true' : undefined}
+      data-overflow={isOverflow ? 'true' : undefined}
       style={{
         background: meta.bgGrad,
         opacity: dimmed ? 0.52 : 1,
@@ -104,7 +115,91 @@ export const CardView: React.FC<CardViewProps> = ({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      {/* Blocker visual layers (non-blocking pointer-events: none) */}
+      {/* Overflow (OF) minimal circular magic-circle visual layers (non-blocking) */}
+      {isOverflow && (
+        <>
+          <div className="overflow-aura-layer" aria-hidden="true" />
+          <div className="overflow-circle-overlay" aria-hidden="true">
+            <svg
+              className="overflow-circle-emblem"
+              viewBox="0 0 80 80"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <radialGradient
+                  id={`of-fill-${svgUid}`}
+                  cx="50%"
+                  cy="50%"
+                  r="50%"
+                >
+                  <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.16" />
+                  <stop offset="55%" stopColor="#a855f7" stopOpacity="0.08" />
+                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient
+                  id={`of-stroke-${svgUid}`}
+                  x1="10"
+                  y1="8"
+                  x2="70"
+                  y2="72"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.95" />
+                  <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.88" />
+                  <stop offset="100%" stopColor="#c084fc" stopOpacity="0.9" />
+                </linearGradient>
+              </defs>
+              <circle
+                cx="40"
+                cy="40"
+                r="34"
+                fill={`url(#of-fill-${svgUid})`}
+                stroke={`url(#of-stroke-${svgUid})`}
+                strokeWidth="1.5"
+              />
+              <circle
+                cx="40"
+                cy="40"
+                r="29"
+                stroke={`url(#of-stroke-${svgUid})`}
+                strokeWidth="1"
+                strokeOpacity="0.68"
+                strokeDasharray="3.5 4.5"
+              />
+              <path
+                d="M40 11L65.1 54.5H14.9L40 11Z"
+                stroke={`url(#of-stroke-${svgUid})`}
+                strokeWidth="1.15"
+                strokeOpacity="0.78"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M40 69L14.9 25.5H65.1L40 69Z"
+                stroke={`url(#of-stroke-${svgUid})`}
+                strokeWidth="1.15"
+                strokeOpacity="0.72"
+                strokeLinejoin="round"
+              />
+              <circle
+                cx="40"
+                cy="40"
+                r="18.5"
+                stroke="#e0f2fe"
+                strokeWidth="1"
+                strokeOpacity="0.58"
+              />
+              <circle cx="40" cy="6" r="1.5" fill="#bae6fd" fillOpacity="0.9" />
+              <circle cx="74" cy="40" r="1.5" fill="#7dd3fc" fillOpacity="0.85" />
+              <circle cx="40" cy="74" r="1.5" fill="#c084fc" fillOpacity="0.9" />
+              <circle cx="6" cy="40" r="1.5" fill="#a78bfa" fillOpacity="0.85" />
+              <circle cx="40" cy="40" r="2.1" fill="#e0f2fe" fillOpacity="0.75" />
+            </svg>
+          </div>
+        </>
+      )}
+
+      {/* Blocker minimal yellow shield visual layers (non-blocking) */}
       {isBlocker && (
         <>
           <div className="blocker-aura-layer" aria-hidden="true" />
@@ -124,9 +219,9 @@ export const CardView: React.FC<CardViewProps> = ({
                   y2="70"
                   gradientUnits="userSpaceOnUse"
                 >
-                  <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.28" />
-                  <stop offset="55%" stopColor="#facc15" stopOpacity="0.14" />
-                  <stop offset="100%" stopColor="#eab308" stopOpacity="0.08" />
+                  <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.22" />
+                  <stop offset="55%" stopColor="#facc15" stopOpacity="0.11" />
+                  <stop offset="100%" stopColor="#eab308" stopOpacity="0.05" />
                 </linearGradient>
                 <linearGradient
                   id={`blk-stroke-${svgUid}`}
@@ -137,30 +232,87 @@ export const CardView: React.FC<CardViewProps> = ({
                   gradientUnits="userSpaceOnUse"
                 >
                   <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.92" />
-                  <stop offset="50%" stopColor="#fde047" stopOpacity="0.82" />
-                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.72" />
+                  <stop offset="50%" stopColor="#fde047" stopOpacity="0.84" />
+                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.76" />
                 </linearGradient>
               </defs>
               <path
                 d="M32 4L56 13.5V34.5C56 50.8 45.6 63.4 32 70C18.4 63.4 8 50.8 8 34.5V13.5L32 4Z"
                 fill={`url(#blk-fill-${svgUid})`}
                 stroke={`url(#blk-stroke-${svgUid})`}
-                strokeWidth="3"
+                strokeWidth="2.4"
                 strokeLinejoin="round"
               />
               <path
                 d="M32 11.5L49.5 18.5V34C49.5 46.8 41.6 56.9 32 62.4C22.4 56.9 14.5 46.8 14.5 34V18.5L32 11.5Z"
                 stroke="#fef9c3"
-                strokeOpacity="0.45"
-                strokeWidth="1.4"
+                strokeOpacity="0.42"
+                strokeWidth="1.2"
                 strokeLinejoin="round"
               />
               <path
                 d="M32 19V54M20 32.5H44"
                 stroke="#fef9c3"
-                strokeOpacity="0.32"
-                strokeWidth="2"
+                strokeOpacity="0.28"
+                strokeWidth="1.6"
                 strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        </>
+      )}
+
+      {/* Haste (速攻) minimal red lightning-bolt visual layers (non-blocking) */}
+      {isHaste && (
+        <>
+          <div className="haste-aura-layer" aria-hidden="true" />
+          <div className="haste-lightning-overlay" aria-hidden="true">
+            <svg
+              className="haste-lightning-emblem"
+              viewBox="0 0 64 76"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <linearGradient
+                  id={`hst-fill-${svgUid}`}
+                  x1="34"
+                  y1="5"
+                  x2="28"
+                  y2="71"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#fecdd3" stopOpacity="0.26" />
+                  <stop offset="50%" stopColor="#f43f5e" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="#be123c" stopOpacity="0.06" />
+                </linearGradient>
+                <linearGradient
+                  id={`hst-stroke-${svgUid}`}
+                  x1="18"
+                  y1="6"
+                  x2="46"
+                  y2="70"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#ffe4e6" stopOpacity="0.94" />
+                  <stop offset="45%" stopColor="#fb7185" stopOpacity="0.9" />
+                  <stop offset="100%" stopColor="#e11d48" stopOpacity="0.86" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M38 5L14 40H31L25 71L50 35H33L38 5Z"
+                fill={`url(#hst-fill-${svgUid})`}
+                stroke={`url(#hst-stroke-${svgUid})`}
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M35 16L22 37H33L29 59"
+                stroke="#ffe4e6"
+                strokeOpacity="0.46"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
             </svg>
           </div>

@@ -28,10 +28,12 @@ import {
 import { BASE_COLORS, GameState } from '../shared/types';
 import { soundEngine } from '../src/audio/sound';
 import {
+  BattleBoard,
   evaluateAntiCheatMetaWarning,
   evaluateTurnPassWarning,
 } from '../src/components/BattleBoard';
 import { CardView } from '../src/components/CardView';
+import { DeckBuilder } from '../src/components/DeckBuilder';
 import { loadProfile } from '../src/store/collection';
 
 function makeDeckOf(cardId: string, count = 40): string[] {
@@ -1022,12 +1024,12 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].battlefield[0].tapped).toBe(true);
   });
 
-  it('enforces 0-Power Destruction Rule (Black Cost 2 -3 kills Power 3 unit to Graveyard)', () => {
+  it('enforces 0-Power Destruction Rule (Black 腐食の呪い -5 kills Power 3 unit to Graveyard)', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
       player0Deck: ['blue_u01', ...makeDeckOf('red_u01', 39)],
-      player1Deck: ['black_u02', ...makeDeckOf('black_u01', 39)],
+      player1Deck: ['black_s03', ...makeDeckOf('black_u01', 39)],
       firstPlayer: 0,
       skipShuffle: true,
     });
@@ -1044,7 +1046,7 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].battlefield.length).toBe(1);
     const p0UnitId = state.players[0].battlefield[0].instanceId;
 
-    // P1 plays black_u02 (Cost 2, ETB -3 enemy unit) at memory 1 -> triggers selectUnit prompt
+    // P1 plays black_s03 (腐食の呪い: Cost 1, -5 enemy unit) at memory 1 -> triggers selectUnit prompt
     state = applyAction(state, {
       type: 'PLAY_CARD',
       playerId: 1,
@@ -1058,9 +1060,87 @@ describe('Core Rules Engine', () => {
       unitId: p0UnitId,
     }).state;
 
-    // P0's Power 3 unit dropped to 0 -> immediately destroyed to Graveyard!
+    // P0's Power 3 unit dropped to <= 0 -> immediately destroyed to Graveyard!
     expect(state.players[0].battlefield.length).toBe(0);
     expect(state.players[0].graveyard.some((c) => c.instanceId === p0UnitId)).toBe(true);
+  });
+
+  it('enforces updated black_u02 (呪詛の影使い): Cost 2 / Black 1 / Power 4 / Blocker with no on-enter debuff', () => {
+    expect(CARD_MAP['black_u02']).toMatchObject({
+      id: 'black_u02',
+      name: '呪詛の影使い',
+      color: 'black',
+      type: 'unit',
+      cost: 2,
+      power: 4,
+      soulReq: { black: 1 },
+      keywords: ['ブロッカー'],
+      effects: [],
+      passives: [],
+      text: 'ブロッカー',
+    });
+
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['blue_u01', ...makeDeckOf('red_u01', 39)],
+      player1Deck: ['black_u02', ...makeDeckOf('black_u01', 39)],
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['blue_u01']);
+    addSoulCards(state, 1, ['black_u01']);
+
+    // P0 plays blue_u01 (Power 3) -> memory becomes -1 -> P1 starts at memory 1
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: state.players[0].hand[0].instanceId,
+    }).state;
+    expect(state.activePlayer).toBe(1);
+
+    // P1 plays black_u02 (Cost 2 / Black 1 / Power 4 / Blocker) -> NO selectUnit debuff prompt!
+    const playRes = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 1,
+      handInstanceId: state.players[1].hand[0].instanceId,
+    });
+    expect(playRes.error).toBeUndefined();
+    state = playRes.state;
+    expect(state.pendingPrompt).toBeNull();
+
+    // P0's blue_u01 survived untouched at Power 3; P1's black_u02 has Power 4 and Blocker!
+    expect(state.players[0].battlefield.length).toBe(1);
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(3);
+    const shadowCaster = state.players[1].battlefield[0];
+    expect(shadowCaster.cardId).toBe('black_u02');
+    expect(getUnitEffectivePower(state, 1, shadowCaster)).toBe(4);
+    expect(getUnitKeywords(state, 1, shadowCaster)).toContain('ブロッカー');
+
+    // Now it's P0's turn -> P0 attacks player with blue_u01 (Power 3) -> P1 gets Blocker prompt with black_u02!
+    expect(state.activePlayer).toBe(0);
+    state = applyAction(state, {
+      type: 'ATTACK',
+      playerId: 0,
+      attackerInstanceId: state.players[0].battlefield[0].instanceId,
+      target: { kind: 'player' },
+    }).state;
+    expect(state.pendingPrompt?.type).toBe('blocker');
+    if (state.pendingPrompt?.type === 'blocker') {
+      expect(state.pendingPrompt.blockerCandidateIds).toContain(shadowCaster.instanceId);
+    }
+
+    // P1 blocks with black_u02 (Power 4) vs blue_u01 (Power 3) -> blue_u01 dies, black_u02 survives!
+    state = applyAction(state, {
+      type: 'RESPOND_BLOCKER',
+      playerId: 1,
+      blockerUnitId: shadowCaster.instanceId,
+    }).state;
+    expect(state.players[0].battlefield.length).toBe(0);
+    expect(state.players[1].battlefield.length).toBe(1);
+    expect(state.players[1].battlefield[0].cardId).toBe('black_u02');
+    expect(state.players[1].life).toBe(30);
   });
 
   it('resolves Pink Cost 2 passive (+1 on summon) and Green Cost 2 Soul-zone deploy (バトル場に出す suppresses ETB!)', () => {
@@ -2322,6 +2402,138 @@ describe('Core Rules Engine', () => {
     expect(grantedHtml).toContain('blocker-aura-layer');
     expect(grantedHtml).toContain('blocker-shield-overlay');
     expect(grantedHtml).toContain('blocker-shield-emblem');
+  });
+
+  it('renders minimal pulsing red lightning overlay for 速攻 (innate & Carmen-granted in BattleBoard) and circular magic-circle overlay for オーバーフロー', () => {
+    // 1. Innate 速攻 card (red_u06) renders red lightning overlay
+    const hasteHtml = renderToStaticMarkup(
+      React.createElement(CardView, { card: CARD_MAP['red_u06'] })
+    );
+    expect(hasteHtml).toContain('is-haste');
+    expect(hasteHtml).toContain('data-haste="true"');
+    expect(hasteHtml).toContain('haste-aura-layer');
+    expect(hasteHtml).toContain('haste-lightning-overlay');
+    expect(hasteHtml).toContain('haste-lightning-emblem');
+    expect(hasteHtml).not.toContain('overflow-circle-overlay');
+
+    // 2. Innate オーバーフロー card (blue_u12) renders circular magic-circle overlay
+    const overflowHtml = renderToStaticMarkup(
+      React.createElement(CardView, { card: CARD_MAP['blue_u12'] })
+    );
+    expect(overflowHtml).toContain('is-overflow');
+    expect(overflowHtml).toContain('data-overflow="true"');
+    expect(overflowHtml).toContain('overflow-aura-layer');
+    expect(overflowHtml).toContain('overflow-circle-overlay');
+    expect(overflowHtml).toContain('overflow-circle-emblem');
+    expect(overflowHtml).not.toContain('haste-lightning-overlay');
+
+    // 3. Normal card (red_u01) renders neither haste nor overflow overlay
+    const plainHtml = renderToStaticMarkup(
+      React.createElement(CardView, { card: CARD_MAP['red_u01'] })
+    );
+    expect(plainHtml).not.toContain('haste-lightning-overlay');
+    expect(plainHtml).not.toContain('overflow-circle-overlay');
+
+    // 4. Multi-keyword card (Blocker + granted 速攻) layers cleanly with has-multi-keyword-overlay
+    const multiHtml = renderToStaticMarkup(
+      React.createElement(CardView, {
+        card: CARD_MAP['black_u02'],
+        effectiveKeywords: ['ブロッカー', '速攻'],
+      })
+    );
+    expect(multiHtml).toContain('is-blocker');
+    expect(multiHtml).toContain('is-haste');
+    expect(multiHtml).toContain('has-multi-keyword-overlay');
+    expect(multiHtml).toContain('blocker-shield-emblem');
+    expect(multiHtml).toContain('haste-lightning-emblem');
+
+    // 5. BattleBoard SSR renders dynamic 速攻 red lightning overlay when granted by 瞬姫カルメン (pink_u12)
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['black_u02', 'pink_u12', ...makeDeckOf('pink_u01', 38)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['black_u01', 'pink_u01', 'pink_u01', 'pink_u01', 'pink_u01', 'pink_u01']);
+    state.memory = 5;
+
+    // Summon black_u02 (Blocker, no innate haste)
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: state.players[0].hand[0].instanceId,
+    }).state;
+
+    // Before Carmen: BattleBoard should NOT render haste-lightning-overlay on battlefield
+    const boardBeforeCarmen = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state,
+        viewerId: 0,
+        mode: 'cpu',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+    expect(boardBeforeCarmen).toContain('blocker-shield-emblem');
+    expect(boardBeforeCarmen).not.toContain('haste-lightning-emblem');
+
+    // Play 瞬姫カルメン (pink_u12) -> grants 速攻 to both black_u02 and pink_u12!
+    state = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: state.players[0].hand[0].instanceId,
+    }).state;
+
+    const boardAfterCarmen = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state,
+        viewerId: 0,
+        mode: 'cpu',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+    expect(boardAfterCarmen).toContain('is-haste');
+    expect(boardAfterCarmen).toContain('haste-lightning-overlay');
+    expect(boardAfterCarmen).toContain('haste-lightning-emblem');
+    expect(boardAfterCarmen).toContain('has-multi-keyword-overlay');
+  });
+
+  it('renders DeckBuilder cleanly in both catalog mode and visual deck card overview mode (デッキ一覧を確認)', () => {
+    const profile = loadProfile();
+
+    // 1. Default catalog mode shows prominent deck overview toggle buttons
+    const catalogHtml = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile,
+        onUpdateProfile: () => {},
+      })
+    );
+    expect(catalogHtml).toContain('デッキ一覧を見る (40/40)');
+    expect(catalogHtml).toContain('デッキ一覧を確認 (40/40)');
+
+    // 2. Visual Deck Card Overview mode shows card grid, quantity badges, type breakdown, color chips, cost curve, and quick +/- controls
+    const overviewHtml = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile,
+        onUpdateProfile: () => {},
+        initialView: 'overview',
+      })
+    );
+    expect(overviewHtml).toContain('デッキ一覧を確認');
+    expect(overviewHtml).toContain('deck-overview-grid');
+    expect(overviewHtml).toContain('deck-qty-badge');
+    expect(overviewHtml).toContain('×4');
+    expect(overviewHtml).toContain('ユニット');
+    expect(overviewHtml).toContain('スペル');
+    expect(overviewHtml).toContain('フィールド');
+    expect(overviewHtml).toContain('コストカーブ');
+    expect(overviewHtml).toContain('カラー構成');
+    expect(overviewHtml).toContain('カードカタログに戻る');
+    expect(overviewHtml).toContain('deck-overview-qty-btn');
   });
 
   it('guards Web Audio soundEngine safely in Node/Vitest environment (including turn-change SFX)', () => {

@@ -301,33 +301,86 @@ button:disabled {
 }
 
 .tcg-card.is-blocker {
-  border-color: rgba(253, 224, 71, 0.72);
+  border-color: rgba(253, 224, 71, 0.68);
   box-shadow:
-    0 0 14px rgba(250, 204, 21, 0.32),
-    inset 0 0 18px rgba(254, 240, 138, 0.2),
+    0 0 12px rgba(250, 204, 21, 0.26),
+    inset 0 0 16px rgba(254, 240, 138, 0.16),
     0 6px 18px rgba(0, 0, 0, 0.55);
 }
 
-.blocker-aura-layer {
+.tcg-card.is-haste {
+  border-color: rgba(251, 113, 133, 0.7);
+  box-shadow:
+    0 0 12px rgba(244, 63, 94, 0.28),
+    inset 0 0 16px rgba(251, 113, 133, 0.15),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.tcg-card.is-overflow {
+  border-color: rgba(125, 211, 252, 0.72);
+  box-shadow:
+    0 0 14px rgba(56, 189, 248, 0.28),
+    0 0 10px rgba(168, 85, 247, 0.2),
+    inset 0 0 16px rgba(125, 211, 252, 0.14),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.tcg-card.is-overflow.overflow-ready {
+  border-color: rgba(192, 132, 252, 0.85);
+  box-shadow:
+    0 0 18px rgba(56, 189, 248, 0.48),
+    0 0 14px rgba(168, 85, 247, 0.4),
+    0 6px 18px rgba(0, 0, 0, 0.58);
+}
+
+/* --- Subtle Keyword Aura Layers (z-index: 1) --- */
+.blocker-aura-layer,
+.haste-aura-layer,
+.overflow-aura-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 1;
   border-radius: inherit;
-  background:
-    radial-gradient(
-      circle at 50% 45%,
-      rgba(254, 249, 195, 0.2) 0%,
-      rgba(253, 224, 71, 0.13) 48%,
-      rgba(234, 179, 8, 0.08) 100%
-    );
-  box-shadow:
-    inset 0 0 16px rgba(253, 224, 71, 0.34),
-    inset 0 1px 0 rgba(254, 249, 195, 0.45);
-  animation: blockerAuraBreath 3.2s ease-in-out infinite;
 }
 
-.blocker-shield-overlay {
+.blocker-aura-layer {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(254, 249, 195, 0.14) 0%,
+    rgba(253, 224, 71, 0.08) 52%,
+    rgba(234, 179, 8, 0.04) 100%
+  );
+  box-shadow: inset 0 0 14px rgba(253, 224, 71, 0.22);
+  animation: keywordAuraBreath 3.0s ease-in-out infinite;
+}
+
+.haste-aura-layer {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(254, 205, 211, 0.13) 0%,
+    rgba(244, 63, 94, 0.09) 52%,
+    rgba(190, 18, 60, 0.04) 100%
+  );
+  box-shadow: inset 0 0 14px rgba(244, 63, 94, 0.24);
+  animation: keywordAuraBreath 2.7s ease-in-out infinite;
+}
+
+.overflow-aura-layer {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(125, 211, 252, 0.13) 0%,
+    rgba(168, 85, 247, 0.08) 54%,
+    rgba(56, 189, 248, 0.03) 100%
+  );
+  box-shadow: inset 0 0 15px rgba(125, 211, 252, 0.22);
+  animation: keywordAuraBreath 3.1s ease-in-out infinite;
+}
+
+/* --- Subtle Minimal SVG Emblem Overlays (z-index: 3, pointer-events: none) --- */
+.blocker-shield-overlay,
+.haste-lightning-overlay,
+.overflow-circle-overlay {
   position: absolute;
   inset: 0;
   display: flex;
@@ -336,50 +389,166 @@ button:disabled {
   pointer-events: none;
   z-index: 3;
   border-radius: inherit;
-  background: radial-gradient(
-    circle at 50% 52%,
-    rgba(254, 240, 138, 0.13) 0%,
-    rgba(250, 204, 21, 0.05) 56%,
-    transparent 85%
-  );
 }
 
 .blocker-shield-emblem {
-  width: 60px;
-  height: 70px;
-  transform: translateY(4px);
-  filter: drop-shadow(0 0 7px rgba(250, 204, 21, 0.55));
-  opacity: 0.84;
-}
-
-.tcg-card.compact .blocker-shield-emblem {
-  width: 50px;
-  height: 58px;
+  width: 56px;
+  height: 64px;
   transform: translateY(3px);
+  opacity: 0.3;
+  animation: blockerEmblemPulse 3.0s ease-in-out infinite;
 }
 
-.tcg-card.mini .blocker-shield-emblem {
-  width: 40px;
-  height: 46px;
+.haste-lightning-emblem {
+  width: 52px;
+  height: 62px;
+  transform: translateY(3px);
+  opacity: 0.28;
+  animation: hasteEmblemPulse 2.7s ease-in-out infinite;
+}
+
+.overflow-circle-emblem {
+  width: 72px;
+  height: 72px;
+  transform: translateY(3px);
+  opacity: 0.28;
+  animation: overflowEmblemPulse 3.1s ease-in-out infinite;
+}
+
+.tcg-card.is-overflow.overflow-ready .overflow-circle-emblem {
+  opacity: 0.38;
+}
+
+/* Compact & Mini sizes */
+.tcg-card.compact .blocker-shield-emblem {
+  width: 46px;
+  height: 54px;
   transform: translateY(2px);
 }
 
-.tcg-card.is-blocker.tapped .blocker-shield-overlay {
-  opacity: 0.68;
+.tcg-card.compact .haste-lightning-emblem {
+  width: 44px;
+  height: 52px;
+  transform: translateY(2px);
 }
 
-.tcg-card.is-blocker.tapped .blocker-aura-layer {
+.tcg-card.compact .overflow-circle-emblem {
+  width: 60px;
+  height: 60px;
+  transform: translateY(2px);
+}
+
+.tcg-card.mini .blocker-shield-emblem {
+  width: 36px;
+  height: 42px;
+  transform: translateY(2px);
+}
+
+.tcg-card.mini .haste-lightning-emblem {
+  width: 34px;
+  height: 40px;
+  transform: translateY(2px);
+}
+
+.tcg-card.mini .overflow-circle-emblem {
+  width: 48px;
+  height: 48px;
+  transform: translateY(2px);
+}
+
+/* Multi-keyword non-clashing layout */
+.tcg-card.is-blocker.is-haste .blocker-shield-emblem {
+  transform: translate(-15px, 4px) scale(0.8);
+}
+
+.tcg-card.is-blocker.is-haste .haste-lightning-emblem {
+  transform: translate(16px, 3px) scale(0.8);
+}
+
+.tcg-card.compact.is-blocker.is-haste .blocker-shield-emblem {
+  transform: translate(-12px, 3px) scale(0.78);
+}
+
+.tcg-card.compact.is-blocker.is-haste .haste-lightning-emblem {
+  transform: translate(13px, 2px) scale(0.78);
+}
+
+.tcg-card.mini.is-blocker.is-haste .blocker-shield-emblem {
+  transform: translate(-9px, 2px) scale(0.76);
+}
+
+.tcg-card.mini.is-blocker.is-haste .haste-lightning-emblem {
+  transform: translate(10px, 2px) scale(0.76);
+}
+
+.tcg-card.has-multi-keyword-overlay .overflow-circle-overlay {
+  opacity: 0.78;
+}
+
+.tcg-card.has-multi-keyword-overlay .blocker-aura-layer,
+.tcg-card.has-multi-keyword-overlay .haste-aura-layer,
+.tcg-card.has-multi-keyword-overlay .overflow-aura-layer {
+  opacity: 0.62;
+}
+
+/* Tapped state tones down emblem animations cleanly */
+.tcg-card.tapped .blocker-shield-emblem,
+.tcg-card.tapped .haste-lightning-emblem,
+.tcg-card.tapped .overflow-circle-emblem {
   animation: none;
-  opacity: 0.72;
+  opacity: 0.2;
 }
 
-@keyframes blockerAuraBreath {
+.tcg-card.tapped .blocker-aura-layer,
+.tcg-card.tapped .haste-aura-layer,
+.tcg-card.tapped .overflow-aura-layer {
+  animation: none;
+  opacity: 0.5;
+}
+
+@keyframes keywordAuraBreath {
   0%,
   100% {
-    opacity: 0.82;
+    opacity: 0.65;
   }
   50% {
     opacity: 1;
+  }
+}
+
+@keyframes blockerEmblemPulse {
+  0%,
+  100% {
+    opacity: 0.23;
+    filter: drop-shadow(0 0 3px rgba(250, 204, 21, 0.35));
+  }
+  50% {
+    opacity: 0.37;
+    filter: drop-shadow(0 0 9px rgba(250, 204, 21, 0.72));
+  }
+}
+
+@keyframes hasteEmblemPulse {
+  0%,
+  100% {
+    opacity: 0.21;
+    filter: drop-shadow(0 0 3px rgba(244, 63, 94, 0.4));
+  }
+  50% {
+    opacity: 0.38;
+    filter: drop-shadow(0 0 10px rgba(244, 63, 94, 0.82));
+  }
+}
+
+@keyframes overflowEmblemPulse {
+  0%,
+  100% {
+    opacity: 0.2;
+    filter: drop-shadow(0 0 3px rgba(56, 189, 248, 0.38));
+  }
+  50% {
+    opacity: 0.36;
+    filter: drop-shadow(0 0 9px rgba(168, 85, 247, 0.72)) drop-shadow(0 0 5px rgba(56, 189, 248, 0.6));
   }
 }
 
@@ -622,15 +791,17 @@ button:disabled {
 }
 
 .keyword-chip.haste {
-  background: rgba(249, 115, 22, 0.28);
-  border-color: #fb923c;
-  color: #fed7aa;
+  background: rgba(244, 63, 94, 0.25);
+  border-color: #fb7185;
+  color: #ffe4e6;
+  box-shadow: 0 0 6px rgba(244, 63, 94, 0.26);
 }
 
 .keyword-chip.overflow {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.35), rgba(56, 189, 248, 0.35));
-  border-color: #fde047;
-  color: #fef08a;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.32), rgba(168, 85, 247, 0.34));
+  border-color: #7dd3fc;
+  color: #e0f2fe;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.26);
 }
 
 .colorless-pip {
@@ -1514,6 +1685,148 @@ button:disabled {
   grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
   gap: 12px;
   justify-items: center;
+}
+
+/* Deck Builder: Visual Deck Card Overview */
+.deck-overview-panel {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.deck-overview-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.deck-overview-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(10, 15, 28, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.deck-overview-stat-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.deck-overview-stat-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+}
+
+.deck-overview-type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.deck-overview-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  font-size: 12px;
+  font-weight: 800;
+  color: #e2e8f0;
+}
+
+.deck-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 18px 14px;
+  justify-items: center;
+  padding: 6px 2px 12px;
+}
+
+.deck-overview-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 148px;
+}
+
+.deck-overview-card-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.deck-qty-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 12;
+  min-width: 34px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #0284c7, #4f46e5);
+  border: 1.5px solid #e0f2fe;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.72), 0 0 10px rgba(56, 189, 248, 0.45);
+  pointer-events: none;
+}
+
+.deck-overview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 142px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.deck-overview-qty-btn {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(30, 41, 59, 0.9);
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.14s ease;
+}
+
+.deck-overview-qty-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: #38bdf8;
+}
+
+.deck-overview-qty-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #e2e8f0;
+  text-align: center;
+  flex: 1;
 }
 
 /* =========================================================================

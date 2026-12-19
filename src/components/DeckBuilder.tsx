@@ -1,15 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Copy,
+  LayoutGrid,
   Plus,
   Search,
   Trash2,
   Unlock,
-  AlertTriangle,
+  X,
 } from 'lucide-react';
 import { ALL_CARDS, CARD_MAP } from '../../shared/cards';
-import { validateDeck } from '../../shared/engine';
+import { getEffectiveSoulReq, validateDeck } from '../../shared/engine';
 import {
   BASE_COLORS,
   CardDef,
@@ -23,6 +26,7 @@ import { CardView } from './CardView';
 interface DeckBuilderProps {
   profile: PlayerProfile;
   onUpdateProfile: (next: PlayerProfile) => void;
+  initialView?: 'catalog' | 'overview';
 }
 
 const ALL_COLOR_FILTERS: Array<Color | 'all'> = [
@@ -35,21 +39,51 @@ const ALL_COLOR_FILTERS: Array<Color | 'all'> = [
   'black',
 ];
 
+const COLOR_SORT_ORDER: Record<Color, number> = {
+  red: 0,
+  blue: 1,
+  green: 2,
+  pink: 3,
+  white: 4,
+  black: 5,
+  rainbow: 6,
+};
+
+const CARD_TYPE_LABEL: Record<CardType, string> = {
+  unit: 'ユニット',
+  spell: 'スペル',
+  field: 'フィールド',
+};
+
 export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   profile,
   onUpdateProfile,
+  initialView = 'catalog',
 }) => {
   const [selectedDeckId, setSelectedDeckId] = useState<string>(
     profile.activeDeckId || profile.decks[0]?.id || ''
   );
+  const [viewMode, setViewMode] = useState<'catalog' | 'overview'>(initialView);
   const [colorFilter, setColorFilter] = useState<Color | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all');
   const [costFilter, setCostFilter] = useState<number | 'all'>('all');
   const [searchText, setSearchText] = useState('');
   const [onlyOwned, setOnlyOwned] = useState(false);
+  const [zoomedCard, setZoomedCard] = useState<CardDef | null>(null);
+
+  useEffect(() => {
+    if (!zoomedCard) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomedCard(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomedCard]);
 
   const currentDeck: SavedDeck | undefined =
     profile.decks.find((d) => d.id === selectedDeckId) ?? profile.decks[0];
+
+  const deckTotalCount = currentDeck?.cards.length ?? 0;
 
   const deckCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -154,7 +188,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     setSelectedDeckId(nextActive);
   };
 
-  // Cost curve & Color summary
+  // Cost curve, Color & Type summary
   const costCurve = useMemo(() => {
     const buckets = [0, 0, 0, 0, 0, 0, 0];
     for (const id of currentDeck?.cards ?? []) {
@@ -163,6 +197,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     }
     return buckets;
   }, [currentDeck]);
+
+  const maxCostBucket = useMemo(() => Math.max(1, ...costCurve), [costCurve]);
 
   const colorBreakdown = useMemo(() => {
     const map: Record<Color, number> = {
@@ -181,16 +217,40 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     return map;
   }, [currentDeck]);
 
+  const typeBreakdown = useMemo(() => {
+    const map: Record<CardType, number> = {
+      unit: 0,
+      spell: 0,
+      field: 0,
+    };
+    for (const id of currentDeck?.cards ?? []) {
+      const c = CARD_MAP[id];
+      if (c) map[c.type]++;
+    }
+    return map;
+  }, [currentDeck]);
+
   const groupedDeckEntries = useMemo(() => {
     return Object.entries(deckCounts)
       .map(([id, count]) => ({ card: CARD_MAP[id], count }))
       .filter((e) => e.card)
-      .sort((a, b) => a.card.cost - b.card.cost || a.card.id.localeCompare(b.card.id));
+      .sort(
+        (a, b) =>
+          a.card.cost - b.card.cost ||
+          COLOR_SORT_ORDER[a.card.color] - COLOR_SORT_ORDER[b.card.color] ||
+          a.card.name.localeCompare(b.card.name, 'ja')
+      );
   }, [deckCounts]);
+
+  const activeColors = useMemo(
+    () =>
+      [...BASE_COLORS, 'rainbow' as Color].filter((c) => colorBreakdown[c] > 0),
+    [colorBreakdown]
+  );
 
   return (
     <div className="page-container">
-      {/* Header & Unlock-All Test Toggle */}
+      {/* Header, Deck Overview Toggle & Unlock-All Test Toggle */}
       <div
         className="glass-panel"
         style={{
@@ -204,273 +264,544 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 20 }}>🃏 デッキ構築（全{ALL_CARDS.length}種・自由混色・40枚制）</h2>
+          <h2 style={{ margin: 0, fontSize: 20 }}>
+            🃏 デッキ構築（全{ALL_CARDS.length}種・自由混色・40枚制）
+          </h2>
           <p style={{ margin: '4px 0 0', fontSize: 12, color: '#94a3b8' }}>
-            6色すべて自由に混色可能。同一カードは最大4枚まで。カードをクリックするとデッキに追加できます。
+            {viewMode === 'overview'
+              ? '現在選択中のデッキ内カードを一覧表示中。カードクリックで詳細拡大、下の「−」「＋」で枚数調整ができます。'
+              : '6色すべて自由に混色可能。同一カードは最大4枚まで。カードをクリックするとデッキに追加できます。'}
           </p>
         </div>
 
-        <button
-          className={`btn ${profile.unlockAllTestMode ? 'btn-gold' : ''}`}
-          onClick={() =>
-            onUpdateProfile({
-              ...profile,
-              unlockAllTestMode: !profile.unlockAllTestMode,
-            })
-          }
-          title="ONにすると全120種（破壊神ギガブレイズ・インフェルノ・サモン含む）を各4枚所持扱いで即テストできます"
-        >
-          <Unlock size={15} />
-          全カード解放（テスト用）: {profile.unlockAllTestMode ? 'ON' : 'OFF'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn ${viewMode === 'overview' ? 'btn-primary' : 'btn-emerald'}`}
+            onClick={() =>
+              setViewMode((prev) => (prev === 'overview' ? 'catalog' : 'overview'))
+            }
+          >
+            {viewMode === 'overview' ? (
+              <>
+                <ArrowLeft size={15} />
+                カードカタログに戻る
+              </>
+            ) : (
+              <>
+                <LayoutGrid size={15} />
+                デッキ一覧を見る ({deckTotalCount}/40)
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`btn ${profile.unlockAllTestMode ? 'btn-gold' : ''}`}
+            onClick={() =>
+              onUpdateProfile({
+                ...profile,
+                unlockAllTestMode: !profile.unlockAllTestMode,
+              })
+            }
+            title="ONにすると全120種（破壊神ギガブレイズ・インフェルノ・サモン含む）を各4枚所持扱いで即テストできます"
+          >
+            <Unlock size={15} />
+            全カード解放（テスト用）: {profile.unlockAllTestMode ? 'ON' : 'OFF'}
+          </button>
+        </div>
       </div>
 
-      <div className="deckbuilder-grid">
-        {/* LEFT: CARD CATALOG */}
-        <div className="glass-panel" style={{ padding: 14 }}>
-          {/* Filters */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {ALL_COLOR_FILTERS.map((col) => {
-                const isActive = colorFilter === col;
-                const label =
-                  col === 'all'
-                    ? `すべて (${ALL_CARDS.length})`
-                    : `${COLOR_META[col].jpColor} ${COLOR_META[col].className}`;
-                return (
-                  <button
-                    key={col}
-                    className={`btn btn-sm ${isActive ? 'btn-primary' : ''}`}
-                    style={
-                      col !== 'all' && isActive
-                        ? { borderColor: COLOR_META[col].hex }
-                        : undefined
-                    }
-                    onClick={() => setColorFilter(col)}
-                  >
-                    {col !== 'all' && (
-                      <span
-                        className="soul-dot"
-                        style={{ background: COLOR_META[col].hex }}
-                      />
-                    )}
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <div style={{ position: 'relative', flex: '1 1 200px' }}>
-                <Search
-                  size={14}
-                  style={{
-                    position: 'absolute',
-                    left: 10,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#94a3b8',
-                  }}
-                />
-                <input
-                  className="input-field"
-                  style={{ width: '100%', paddingLeft: 30 }}
-                  placeholder="カード名・効果テキストで検索..."
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                />
-              </div>
-
+      {viewMode === 'overview' ? (
+        /* ================= VISUAL DECK CARD OVERVIEW ================= */
+        <div className="glass-panel deck-overview-panel" data-testid="deck-overview-view">
+          {/* Top Bar: Title, Deck Selector, Validation, Back Button */}
+          <div className="deck-overview-topbar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0, fontSize: 18, display: 'flex', alignItems: 'center', gap: 7 }}>
+                <LayoutGrid size={18} color="#38bdf8" />
+                デッキ一覧を確認
+              </h3>
               <select
                 className="select-field"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as CardType | 'all')}
+                value={currentDeck?.id ?? ''}
+                onChange={(e) => {
+                  setSelectedDeckId(e.target.value);
+                  onUpdateProfile({ ...profile, activeDeckId: e.target.value });
+                }}
               >
-                <option value="all">種類: すべて</option>
-                <option value="unit">ユニット</option>
-                <option value="spell">スペル</option>
-                <option value="field">フィールド</option>
-              </select>
-
-              <select
-                className="select-field"
-                value={String(costFilter)}
-                onChange={(e) =>
-                  setCostFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))
-                }
-              >
-                <option value="all">コスト: すべて</option>
-                {[0, 1, 2, 3, 4, 5, 10].map((c) => (
-                  <option key={c} value={c}>
-                    コスト {c}
+                {profile.decks.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.cards.length}/40)
                   </option>
                 ))}
               </select>
+              {currentDeck && (
+                <span
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 800,
+                    background: validation.valid
+                      ? 'rgba(16, 185, 129, 0.16)'
+                      : 'rgba(244, 63, 94, 0.16)',
+                    border: `1px solid ${
+                      validation.valid
+                        ? 'rgba(52, 211, 153, 0.5)'
+                        : 'rgba(251, 113, 133, 0.5)'
+                    }`,
+                    color: validation.valid ? '#6ee7b7' : '#fda4af',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  {validation.valid ? (
+                    <>
+                      <CheckCircle2 size={14} /> 対戦可能 ({deckTotalCount}/40)
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle size={14} /> {validation.errors[0]}
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
 
-              <label
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setViewMode('catalog')}
+            >
+              <ArrowLeft size={14} /> カタログ編集に戻る
+            </button>
+          </div>
+
+          {/* Summary Bar: Total, Type Breakdown, Color Distribution, Cost Curve */}
+          <div className="deck-overview-summary">
+            <div className="deck-overview-stat-block">
+              <div className="deck-overview-stat-label">デッキ枚数 ／ タイプ内訳</div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+                <span
+                  className="font-display"
+                  style={{
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color: deckTotalCount === 40 ? '#6ee7b7' : '#fde047',
+                  }}
+                >
+                  {deckTotalCount}/40
+                </span>
+                <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 700 }}>
+                  ({groupedDeckEntries.length}種採用)
+                </span>
+              </div>
+              <div className="deck-overview-type-chips">
+                <span className="deck-overview-type-chip">
+                  ユニット <strong>{typeBreakdown.unit}</strong>
+                </span>
+                <span className="deck-overview-type-chip">
+                  スペル <strong>{typeBreakdown.spell}</strong>
+                </span>
+                <span className="deck-overview-type-chip">
+                  フィールド <strong>{typeBreakdown.field}</strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="deck-overview-stat-block">
+              <div className="deck-overview-stat-label">カラー構成</div>
+              {activeColors.length === 0 ? (
+                <div style={{ fontSize: 12, color: '#64748b' }}>カード未採用</div>
+              ) : (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                  {activeColors.map((c) => (
+                    <span
+                      key={c}
+                      className="soul-pip"
+                      style={{
+                        borderColor: COLOR_META[c].hex,
+                        fontSize: 11.5,
+                        padding: '3px 8px',
+                      }}
+                    >
+                      <span className="soul-dot" style={{ background: COLOR_META[c].hex }} />
+                      {COLOR_META[c].jpColor} {colorBreakdown[c]}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="deck-overview-stat-block">
+              <div className="deck-overview-stat-label">コストカーブ (0〜6+)</div>
+              <div
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  fontSize: 12,
-                  color: '#cbd5e1',
-                  cursor: 'pointer',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(7, 1fr)',
+                  gap: 4,
+                  alignItems: 'end',
+                  height: 54,
                 }}
               >
-                <input
-                  type="checkbox"
-                  checked={onlyOwned}
-                  onChange={(e) => setOnlyOwned(e.target.checked)}
-                />
-                所持のみ
-              </label>
-
-              <span style={{ fontSize: 12, color: '#94a3b8', marginLeft: 'auto' }}>
-                表示: {filteredCards.length}種
-              </span>
+                {costCurve.map((cnt, cost) => (
+                  <div key={cost} style={{ textAlign: 'center' }}>
+                    <div
+                      style={{
+                        height:
+                          cnt > 0
+                            ? Math.max(4, Math.round((cnt / maxCostBucket) * 34))
+                            : 0,
+                        background: 'linear-gradient(180deg, #38bdf8, #4f46e5)',
+                        borderRadius: '4px 4px 0 0',
+                        margin: '0 auto',
+                        width: '72%',
+                      }}
+                    />
+                    <div style={{ fontSize: 10, color: '#cbd5e1', fontWeight: 700 }}>
+                      {cost === 6 ? '6+' : cost}:{cnt}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Card Grid */}
-          <div
-            className="card-catalog-grid"
-            style={{ maxHeight: 680, overflowY: 'auto', padding: '6px 2px' }}
-          >
-            {filteredCards.map((card) => {
-              const owned = getOwnedCount(profile, card.id);
-              const inDeck = deckCounts[card.id] ?? 0;
-              const canAdd =
-                owned > inDeck && inDeck < 4 && (currentDeck?.cards.length ?? 0) < 40;
-              return (
-                <div key={card.id} style={{ position: 'relative' }}>
-                  <CardView
-                    card={card}
-                    dimmed={owned === 0}
-                    playable={inDeck > 0}
-                    ownedBadge={`所持${owned} / 採用${inDeck}`}
-                    onClick={() => {
-                      if (canAdd) addCardToDeck(card);
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* RIGHT: DECK EDITOR PANEL */}
-        <div className="glass-panel" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <select
-              className="select-field"
-              style={{ flex: 1 }}
-              value={currentDeck?.id ?? ''}
-              onChange={(e) => {
-                setSelectedDeckId(e.target.value);
-                onUpdateProfile({ ...profile, activeDeckId: e.target.value });
+          {/* Visual Card Grid */}
+          {groupedDeckEntries.length === 0 ? (
+            <div
+              style={{
+                textAlign: 'center',
+                padding: '44px 16px',
+                color: '#94a3b8',
+                background: 'rgba(10, 15, 28, 0.5)',
+                borderRadius: 12,
+                border: '1px dashed rgba(148, 163, 184, 0.25)',
               }}
             >
-              {profile.decks.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} ({d.cards.length}/40)
-                </option>
-              ))}
-            </select>
-            <button className="btn btn-sm btn-primary" onClick={createNewDeck} title="新規デッキ作成">
-              <Plus size={14} />
-            </button>
-            <button className="btn btn-sm" onClick={duplicateDeck} title="デッキ複製">
-              <Copy size={14} />
-            </button>
-            <button
-              className="btn btn-sm btn-danger"
-              disabled={profile.decks.length <= 1}
-              onClick={deleteDeck}
-              title="デッキ削除"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-
-          {currentDeck && (
-            <>
-              <input
-                className="input-field"
-                value={currentDeck.name}
-                onChange={(e) =>
-                  updateCurrentDeck((d) => ({ ...d, name: e.target.value }))
-                }
-                placeholder="デッキ名を入力"
-              />
-
-              {/* Validation badge */}
-              <div
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 9,
-                  background: validation.valid
-                    ? 'rgba(16, 185, 129, 0.16)'
-                    : 'rgba(244, 63, 94, 0.16)',
-                  border: `1px solid ${
-                    validation.valid ? 'rgba(52, 211, 153, 0.5)' : 'rgba(251, 113, 133, 0.5)'
-                  }`,
-                  fontSize: 12,
-                  fontWeight: 700,
-                }}
+              <p style={{ margin: '0 0 12px', fontSize: 14 }}>
+                このデッキにはまだカードが入っていません。
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setViewMode('catalog')}
               >
-                {validation.valid ? (
-                  <span style={{ color: '#6ee7b7', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <CheckCircle2 size={15} /> 対戦可能（40/40枚 OK）
-                  </span>
-                ) : (
-                  <span style={{ color: '#fda4af', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <AlertTriangle size={15} /> {validation.errors[0]}
-                  </span>
-                )}
+                <ArrowLeft size={14} /> カードカタログから追加する
+              </button>
+            </div>
+          ) : (
+            <div className="deck-overview-grid">
+              {groupedDeckEntries.map(({ card, count }) => {
+                const owned = getOwnedCount(profile, card.id);
+                const canAddMore =
+                  count < 4 && count < owned && deckTotalCount < 40;
+                return (
+                  <div key={card.id} className="deck-overview-slot">
+                    <div className="deck-overview-card-wrap">
+                      <span
+                        className="deck-qty-badge"
+                        aria-label={`${card.name} 採用枚数 ${count}枚`}
+                      >
+                        ×{count}
+                      </span>
+                      <CardView
+                        card={card}
+                        playable
+                        onClick={() => setZoomedCard(card)}
+                        onZoom={() => setZoomedCard(card)}
+                      />
+                    </div>
+                    <div className="deck-overview-controls">
+                      <button
+                        type="button"
+                        className="deck-overview-qty-btn"
+                        aria-label={`${card.name}を1枚減らす`}
+                        onClick={() => removeCardFromDeck(card.id)}
+                      >
+                        −
+                      </button>
+                      <span className="deck-overview-qty-label">
+                        {count} / 所持{owned}
+                      </span>
+                      <button
+                        type="button"
+                        className="deck-overview-qty-btn"
+                        aria-label={`${card.name}を1枚増やす`}
+                        disabled={!canAddMore}
+                        onClick={() => addCardToDeck(card)}
+                      >
+                        ＋
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* ================= CATALOG + SIDEBAR EDITOR ================= */
+        <div className="deckbuilder-grid">
+          {/* LEFT: CARD CATALOG */}
+          <div className="glass-panel" style={{ padding: 14 }}>
+            {/* Filters */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {ALL_COLOR_FILTERS.map((col) => {
+                  const isActive = colorFilter === col;
+                  const label =
+                    col === 'all'
+                      ? `すべて (${ALL_CARDS.length})`
+                      : `${COLOR_META[col].jpColor} ${COLOR_META[col].className}`;
+                  return (
+                    <button
+                      type="button"
+                      key={col}
+                      className={`btn btn-sm ${isActive ? 'btn-primary' : ''}`}
+                      style={
+                        col !== 'all' && isActive
+                          ? { borderColor: COLOR_META[col].hex }
+                          : undefined
+                      }
+                      onClick={() => setColorFilter(col)}
+                    >
+                      {col !== 'all' && (
+                        <span
+                          className="soul-dot"
+                          style={{ background: COLOR_META[col].hex }}
+                        />
+                      )}
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Cost Curve */}
-              <div
-                style={{
-                  background: 'rgba(10, 15, 28, 0.7)',
-                  padding: 10,
-                  borderRadius: 10,
-                  border: '1px solid rgba(148,163,184,0.15)',
-                }}
-              >
-                <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 800, marginBottom: 6 }}>
-                  コストカーブ ／ カラー構成
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <div style={{ position: 'relative', flex: '1 1 200px' }}>
+                  <Search
+                    size={14}
+                    style={{
+                      position: 'absolute',
+                      left: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: '#94a3b8',
+                    }}
+                  />
+                  <input
+                    className="input-field"
+                    style={{ width: '100%', paddingLeft: 30 }}
+                    placeholder="カード名・効果テキストで検索..."
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                  />
                 </div>
-                <div
+
+                <select
+                  className="select-field"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value as CardType | 'all')}
+                >
+                  <option value="all">種類: すべて</option>
+                  <option value="unit">ユニット</option>
+                  <option value="spell">スペル</option>
+                  <option value="field">フィールド</option>
+                </select>
+
+                <select
+                  className="select-field"
+                  value={String(costFilter)}
+                  onChange={(e) =>
+                    setCostFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))
+                  }
+                >
+                  <option value="all">コスト: すべて</option>
+                  {[0, 1, 2, 3, 4, 5, 10].map((c) => (
+                    <option key={c} value={c}>
+                      コスト {c}
+                    </option>
+                  ))}
+                </select>
+
+                <label
                   style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(7, 1fr)',
-                    gap: 4,
-                    alignItems: 'end',
-                    height: 54,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 12,
+                    color: '#cbd5e1',
+                    cursor: 'pointer',
                   }}
                 >
-                  {costCurve.map((cnt, cost) => (
-                    <div key={cost} style={{ textAlign: 'center' }}>
-                      <div
-                        style={{
-                          height: Math.min(34, cnt * 3),
-                          background: 'linear-gradient(180deg, #38bdf8, #4f46e5)',
-                          borderRadius: '4px 4px 0 0',
-                          margin: '0 auto',
-                          width: '72%',
-                        }}
-                      />
-                      <div style={{ fontSize: 10, color: '#cbd5e1', fontWeight: 700 }}>
-                        {cost}:{cnt}
-                      </div>
-                    </div>
-                  ))}
+                  <input
+                    type="checkbox"
+                    checked={onlyOwned}
+                    onChange={(e) => setOnlyOwned(e.target.checked)}
+                  />
+                  所持のみ
+                </label>
+
+                <span style={{ fontSize: 12, color: '#94a3b8', marginLeft: 'auto' }}>
+                  表示: {filteredCards.length}種
+                </span>
+              </div>
+            </div>
+
+            {/* Card Grid */}
+            <div
+              className="card-catalog-grid"
+              style={{ maxHeight: 680, overflowY: 'auto', padding: '6px 2px' }}
+            >
+              {filteredCards.map((card) => {
+                const owned = getOwnedCount(profile, card.id);
+                const inDeck = deckCounts[card.id] ?? 0;
+                const canAdd =
+                  owned > inDeck && inDeck < 4 && deckTotalCount < 40;
+                return (
+                  <div key={card.id} style={{ position: 'relative' }}>
+                    <CardView
+                      card={card}
+                      dimmed={owned === 0}
+                      playable={inDeck > 0}
+                      ownedBadge={`所持${owned} / 採用${inDeck}`}
+                      onClick={() => {
+                        if (canAdd) addCardToDeck(card);
+                      }}
+                      onZoom={() => setZoomedCard(card)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* RIGHT: DECK EDITOR PANEL */}
+          <div className="glass-panel" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <select
+                className="select-field"
+                style={{ flex: 1 }}
+                value={currentDeck?.id ?? ''}
+                onChange={(e) => {
+                  setSelectedDeckId(e.target.value);
+                  onUpdateProfile({ ...profile, activeDeckId: e.target.value });
+                }}
+              >
+                {profile.decks.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.cards.length}/40)
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn btn-sm btn-primary" onClick={createNewDeck} title="新規デッキ作成">
+                <Plus size={14} />
+              </button>
+              <button type="button" className="btn btn-sm" onClick={duplicateDeck} title="デッキ複製">
+                <Copy size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                disabled={profile.decks.length <= 1}
+                onClick={deleteDeck}
+                title="デッキ削除"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+
+            {currentDeck && (
+              <>
+                <input
+                  className="input-field"
+                  value={currentDeck.name}
+                  onChange={(e) =>
+                    updateCurrentDeck((d) => ({ ...d, name: e.target.value }))
+                  }
+                  placeholder="デッキ名を入力"
+                />
+
+                {/* Prominent Sidebar Button to Visual Deck Overview */}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ width: '100%' }}
+                  onClick={() => setViewMode('overview')}
+                >
+                  <LayoutGrid size={15} />
+                  デッキ一覧を確認 ({deckTotalCount}/40)
+                </button>
+
+                {/* Validation badge */}
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 9,
+                    background: validation.valid
+                      ? 'rgba(16, 185, 129, 0.16)'
+                      : 'rgba(244, 63, 94, 0.16)',
+                    border: `1px solid ${
+                      validation.valid ? 'rgba(52, 211, 153, 0.5)' : 'rgba(251, 113, 133, 0.5)'
+                    }`,
+                    fontSize: 12,
+                    fontWeight: 700,
+                  }}
+                >
+                  {validation.valid ? (
+                    <span style={{ color: '#6ee7b7', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <CheckCircle2 size={15} /> 対戦可能（40/40枚 OK）
+                    </span>
+                  ) : (
+                    <span style={{ color: '#fda4af', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <AlertTriangle size={15} /> {validation.errors[0]}
+                    </span>
+                  )}
                 </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                  {[...BASE_COLORS, 'rainbow' as Color]
-                    .filter((c) => colorBreakdown[c] > 0)
-                    .map((c) => (
+
+                {/* Cost Curve */}
+                <div
+                  style={{
+                    background: 'rgba(10, 15, 28, 0.7)',
+                    padding: 10,
+                    borderRadius: 10,
+                    border: '1px solid rgba(148,163,184,0.15)',
+                  }}
+                >
+                  <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 800, marginBottom: 6 }}>
+                    コストカーブ ／ カラー構成
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(7, 1fr)',
+                      gap: 4,
+                      alignItems: 'end',
+                      height: 54,
+                    }}
+                  >
+                    {costCurve.map((cnt, cost) => (
+                      <div key={cost} style={{ textAlign: 'center' }}>
+                        <div
+                          style={{
+                            height: Math.min(34, cnt * 3),
+                            background: 'linear-gradient(180deg, #38bdf8, #4f46e5)',
+                            borderRadius: '4px 4px 0 0',
+                            margin: '0 auto',
+                            width: '72%',
+                          }}
+                        />
+                        <div style={{ fontSize: 10, color: '#cbd5e1', fontWeight: 700 }}>
+                          {cost === 6 ? '6+' : cost}:{cnt}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                    {activeColors.map((c) => (
                       <span
                         key={c}
                         className="soul-pip"
@@ -480,100 +811,299 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                         {COLOR_META[c].jpColor} {colorBreakdown[c]}
                       </span>
                     ))}
-                </div>
-              </div>
-
-              {/* Deck Card List */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 5,
-                  maxHeight: 420,
-                  overflowY: 'auto',
-                }}
-              >
-                {groupedDeckEntries.length === 0 ? (
-                  <div style={{ color: '#64748b', fontSize: 12, textAlign: 'center', padding: 20 }}>
-                    左のカード一覧をクリックしてデッキに追加してください
                   </div>
-                ) : (
-                  groupedDeckEntries.map(({ card, count }) => (
+                </div>
+
+                {/* Deck Card List */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 5,
+                    maxHeight: 420,
+                    overflowY: 'auto',
+                  }}
+                >
+                  {groupedDeckEntries.length === 0 ? (
+                    <div style={{ color: '#64748b', fontSize: 12, textAlign: 'center', padding: 20 }}>
+                      左のカード一覧をクリックしてデッキに追加してください
+                    </div>
+                  ) : (
+                    groupedDeckEntries.map(({ card, count }) => (
+                      <div
+                        key={card.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          padding: '6px 9px',
+                          borderRadius: 8,
+                          background: 'rgba(15, 23, 42, 0.85)',
+                          borderLeft: `4px solid ${COLOR_META[card.color].hex}`,
+                          fontSize: 12,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 7,
+                            minWidth: 0,
+                            cursor: 'pointer',
+                            flex: 1,
+                          }}
+                          onClick={() => setZoomedCard(card)}
+                          title={`${card.name} の詳細を見る`}
+                        >
+                          <span
+                            style={{
+                              width: 20,
+                              height: 20,
+                              borderRadius: '50%',
+                              background: '#1e3a8a',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: 900,
+                              fontSize: 11,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {card.cost}
+                          </span>
+                          <span
+                            style={{
+                              fontWeight: 700,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {card.name}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '2px 7px' }}
+                            onClick={() => removeCardFromDeck(card.id)}
+                          >
+                            −
+                          </button>
+                          <span style={{ fontWeight: 900, width: 18, textAlign: 'center' }}>
+                            {count}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '2px 7px' }}
+                            disabled={
+                              count >= 4 ||
+                              count >= getOwnedCount(profile, card.id) ||
+                              deckTotalCount >= 40
+                            }
+                            onClick={() => addCardToDeck(card)}
+                          >
+                            ＋
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================= ZOOMED CARD DETAIL MODAL ================= */}
+      {zoomedCard &&
+        (() => {
+          const meta = COLOR_META[zoomedCard.color];
+          const req = getEffectiveSoulReq(zoomedCard);
+          const reqCols = BASE_COLORS.filter((c) => (req[c] ?? 0) > 0);
+          const owned = getOwnedCount(profile, zoomedCard.id);
+          const inDeck = deckCounts[zoomedCard.id] ?? 0;
+          const canAddMore =
+            inDeck < 4 && inDeck < owned && deckTotalCount < 40;
+
+          return (
+            <div
+              className="modal-backdrop zoom-modal-backdrop"
+              onClick={() => setZoomedCard(null)}
+            >
+              <div
+                className="modal-card zoom-modal-card"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="modal-header-bar">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, fontWeight: 800, color: meta.hex }}>
+                      {zoomedCard.cardClass} / {meta.label}
+                    </span>
+                    <span className="card-type-pill">{CARD_TYPE_LABEL[zoomedCard.type]}</span>
+                    <span className={`rarity-badge rarity-${zoomedCard.rarity}`}>
+                      {zoomedCard.rarity}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setZoomedCard(null)}
+                  >
+                    <X size={14} /> 閉じる
+                  </button>
+                </div>
+
+                <div className="zoom-modal-layout">
+                  <div className="zoom-card-showcase">
+                    <div className="zoom-card-scale">
+                      <CardView card={zoomedCard} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <h2 style={{ margin: '0 0 8px', fontSize: 22, lineHeight: 1.25 }}>
+                      {zoomedCard.name}
+                    </h2>
+
                     <div
-                      key={card.id}
+                      style={{
+                        display: 'flex',
+                        gap: 12,
+                        flexWrap: 'wrap',
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: '#e2e8f0',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <span>コスト: {zoomedCard.cost}</span>
+                      {zoomedCard.type === 'unit' && (
+                        <span className="power-badge" style={{ marginLeft: 0 }}>
+                          P {zoomedCard.power ?? 0}
+                        </span>
+                      )}
+                      {reqCols.length > 0 && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          必要ソウル:
+                          {reqCols.map((c) => (
+                            <span
+                              key={c}
+                              className="soul-pip"
+                              style={{ borderColor: COLOR_META[c].hex, fontSize: 11 }}
+                            >
+                              <span
+                                className="soul-dot"
+                                style={{ background: COLOR_META[c].hex }}
+                              />
+                              {COLOR_META[c].jpColor}
+                              {req[c]}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </div>
+
+                    {zoomedCard.keywords.length > 0 && (
+                      <div className="keyword-chips" style={{ marginTop: 10 }}>
+                        {zoomedCard.keywords.map((kw) => (
+                          <span
+                            key={kw}
+                            className={`keyword-chip ${
+                              kw === 'ブロッカー'
+                                ? 'blocker'
+                                : kw === '速攻'
+                                ? 'haste'
+                                : kw === 'オーバーフロー'
+                                ? 'overflow'
+                                : ''
+                            }`}
+                            style={{ fontSize: 11, padding: '2px 7px' }}
+                          >
+                            {kw === 'ブロッカー'
+                              ? '🛡ブロッカー'
+                              : kw === '速攻'
+                              ? '⚡速攻'
+                              : '✦オーバーフロー'}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: 12,
+                        borderRadius: 10,
+                        background: 'rgba(5, 8, 18, 0.78)',
+                        border: '1px solid rgba(148, 163, 184, 0.25)',
+                        fontSize: 13.5,
+                        lineHeight: 1.65,
+                        color: '#f1f5f9',
+                      }}
+                    >
+                      {zoomedCard.text}
+                    </div>
+
+                    {zoomedCard.flavor && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          fontSize: 12,
+                          fontStyle: 'italic',
+                          color: '#94a3b8',
+                        }}
+                      >
+                        “{zoomedCard.flavor}”
+                      </div>
+                    )}
+
+                    <div
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: 8,
-                        padding: '6px 9px',
-                        borderRadius: 8,
+                        gap: 10,
+                        flexWrap: 'wrap',
+                        marginTop: 14,
+                        padding: '10px 12px',
+                        borderRadius: 10,
                         background: 'rgba(15, 23, 42, 0.85)',
-                        borderLeft: `4px solid ${COLOR_META[card.color].hex}`,
-                        fontSize: 12,
+                        border: '1px solid rgba(148, 163, 184, 0.22)',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                        <span
-                          style={{
-                            width: 20,
-                            height: 20,
-                            borderRadius: '50%',
-                            background: '#1e3a8a',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 900,
-                            fontSize: 11,
-                            flexShrink: 0,
-                          }}
-                        >
-                          {card.cost}
-                        </span>
-                        <span
-                          style={{
-                            fontWeight: 700,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                          title={card.text}
-                        >
-                          {card.name}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 800, color: '#cbd5e1' }}>
+                        所持: {owned}枚 ／ デッキ採用: {inDeck}枚
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <button
+                          type="button"
                           className="btn btn-sm"
-                          style={{ padding: '2px 7px' }}
-                          onClick={() => removeCardFromDeck(card.id)}
+                          disabled={inDeck <= 0}
+                          onClick={() => removeCardFromDeck(zoomedCard.id)}
                         >
-                          −
+                          − 1枚減らす
                         </button>
-                        <span style={{ fontWeight: 900, width: 18, textAlign: 'center' }}>
-                          {count}
-                        </span>
                         <button
-                          className="btn btn-sm"
-                          style={{ padding: '2px 7px' }}
-                          disabled={
-                            count >= 4 ||
-                            count >= getOwnedCount(profile, card.id) ||
-                            currentDeck.cards.length >= 40
-                          }
-                          onClick={() => addCardToDeck(card)}
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={!canAddMore}
+                          onClick={() => addCardToDeck(zoomedCard)}
                         >
-                          ＋
+                          ＋ 1枚追加
                         </button>
                       </div>
                     </div>
-                  ))
-                )}
+                  </div>
+                </div>
               </div>
-            </>
-          )}
-        </div>
-      </div>
+            </div>
+          );
+        })()}
     </div>
   );
 };
