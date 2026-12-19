@@ -163,10 +163,11 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
       expect(byId['tower_red']).toContain(id);
     }
 
-    // Blue: post-nerf Blue draw/energy/bounce/tap + OF 星詠みの大賢者
-    for (const id of ['blue_u02', 'blue_u10', 'blue_s01', 'blue_s05', 'blue_u12']) {
+    // Blue: post-nerf Blue draw/energy/bounce/tap + 星辰の天文台 + buffed midrange threats + OF 星詠みの大賢者
+    for (const id of ['blue_u02', 'blue_u05', 'blue_u08', 'blue_u09', 'blue_u10', 'blue_s01', 'blue_s05', 'blue_f03', 'blue_u12']) {
       expect(byId['tower_blue']).toContain(id);
     }
+    expect(byId['tower_blue'].filter((id) => id === 'blue_f03').length).toBe(2);
 
     // Green: soul-ramp + buffed fields & Blocker Treant + soul-zone deploys + removal + Yggdra
     for (const id of ['green_u01', 'green_u03', 'green_u04', 'green_s02', 'green_u07', 'green_u08', 'green_f01', 'green_f03', 'green_u02', 'green_u06', 'green_u09', 'green_s04', 'green_s05', 'green_s03', 'green_u12']) {
