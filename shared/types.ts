@@ -7,7 +7,7 @@ export type CardClass =
   | 'サモナー'
   | 'ダンサー'
   | 'プリースト'
-  | 'ネクロマンサー'
+  | 'ウィザード'
   | 'スペシャル';
 
 export type CardType = 'unit' | 'spell' | 'field';
@@ -480,7 +480,7 @@ export const COLOR_META: Record<
   black: {
     label: 'ブラック',
     jpColor: '黒',
-    className: 'ネクロマンサー',
+    className: 'ウィザード',
     hex: '#a855f7',
     glow: 'rgba(168, 85, 247, 0.55)',
     bgGrad: 'linear-gradient(145deg, #1e0b36 0%, #581c87 55%, #0e051a 100%)',

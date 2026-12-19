@@ -77,7 +77,7 @@ export const PACK_CATALOG: PackInfo[] = [
     id: 'white_black',
     name: '聖光＆冥府ブースター',
     shortName: '聖光＆冥府',
-    subtitle: 'プリースト(白)＆ネクロマンサー(黒)のカードが出やすい！',
+    subtitle: 'プリースト(白)＆ウィザード(黒)のカードが出やすい！',
     gradient: 'linear-gradient(135deg, #334155, #4c1d95)',
     border: '#c084fc',
   },

@@ -26,7 +26,7 @@ import {
   sanitizeStateForPlayer,
   validateDeck,
 } from '../shared/engine';
-import { BASE_COLORS, DEFAULT_RULES, GameState, STARTING_LIFE } from '../shared/types';
+import { BASE_COLORS, COLOR_META, DEFAULT_RULES, GameState, STARTING_LIFE } from '../shared/types';
 import { soundEngine } from '../src/audio/sound';
 import {
   BattleBoard,
@@ -87,6 +87,29 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       expect(cpu.title).not.toContain('メモリー');
       expect(cpu.description).not.toContain('メモリー');
       expect(cpu.description).not.toContain('ファイナルフラッシュ');
+    }
+  });
+
+  it('uses ウィザード as the Black class name everywhere with zero remaining ネクロマンサー strings', () => {
+    expect(COLOR_META.black.className).toBe('ウィザード');
+    const blackCards = ALL_CARDS.filter((c) => c.color === 'black');
+    expect(blackCards).toHaveLength(20);
+    for (const card of blackCards) {
+      expect(card.cardClass).toBe('ウィザード');
+    }
+    for (const card of ALL_CARDS) {
+      expect(card.cardClass).not.toContain('ネクロマンサー');
+      expect(card.name).not.toContain('ネクロマンサー');
+      expect(card.text).not.toContain('ネクロマンサー');
+    }
+    for (const preset of PREBUILT_DECKS) {
+      expect(preset.name).not.toContain('ネクロマンサー');
+      expect(preset.description).not.toContain('ネクロマンサー');
+    }
+    for (const cpu of [...CPU_OPPONENTS, ...TOWER_OPPONENTS]) {
+      expect(cpu.name).not.toContain('ネクロマンサー');
+      expect(cpu.title).not.toContain('ネクロマンサー');
+      expect(cpu.description).not.toContain('ネクロマンサー');
     }
   });
 
@@ -469,7 +492,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['blue_u11']).toMatchObject({
       name: '蒼穹の秘術師',
       cost: 4,
-      power: 10,
+      power: 8,
       soulReq: { blue: 2 },
       text: '登場時：手札からコスト2以下の青スペル1枚を唱える。',
     });
@@ -651,13 +674,13 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['black_u07'].power).toBe(8);
     expect(CARD_MAP['black_u09'].power).toBe(10);
 
-    // Blue board power & field buffs (8 cards)
-    expect(CARD_MAP['blue_u05'].power).toBe(5);
-    expect(CARD_MAP['blue_u06'].power).toBe(7);
-    expect(CARD_MAP['blue_u07'].power).toBe(7);
-    expect(CARD_MAP['blue_u08'].power).toBe(9);
-    expect(CARD_MAP['blue_u09'].power).toBe(11);
-    expect(CARD_MAP['blue_u11'].power).toBe(10);
+    // Blue board power & field tuning (half-step dial-back: 8 cards)
+    expect(CARD_MAP['blue_u05'].power).toBe(4);
+    expect(CARD_MAP['blue_u06'].power).toBe(6);
+    expect(CARD_MAP['blue_u07'].power).toBe(6);
+    expect(CARD_MAP['blue_u08'].power).toBe(7);
+    expect(CARD_MAP['blue_u09'].power).toBe(9);
+    expect(CARD_MAP['blue_u11'].power).toBe(8);
     expect(CARD_MAP['blue_f01']).toMatchObject({
       cost: 2,
       soulReq: { blue: 2 },
@@ -671,9 +694,9 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       effects: [{ type: 'draw', amount: 1 }],
       passives: [
         { type: 'startOfTurnMemory', amount: 1 },
-        { type: 'allyPowerAura', amount: 3, colorFilter: 'blue' },
+        { type: 'allyPowerAura', amount: 2, colorFilter: 'blue' },
       ],
-      text: '登場時：1ドローする。パッシブ：自分のターン開始時、エナジーを+1する。自分の青ユニット全てのパワーを+3する。',
+      text: '登場時：1ドローする。パッシブ：自分のターン開始時、エナジーを+1する。自分の青ユニット全てのパワーを+2する。',
     });
 
     // Owner-preserved Blue & Black cards remain unchanged
@@ -2352,7 +2375,7 @@ describe('Core Rules Engine', () => {
     addSoulCards(state, 0, ['black_u01']);
     expect(canPlayCard(state, 0, hadesHandId).ok).toBe(true);
 
-    // Put 2 enemy units: Power 3 (killed immediately by -4) and Power 9 (survives at Power 5 this turn, reverts to 9 at end of turn!)
+    // Put 2 enemy units: Power 3 (killed immediately by -4) and Power 7 (survives at Power 3 this turn, reverts to 7 at end of turn!)
     state.players[1].battlefield.push(
       {
         instanceId: 'enemy_p3',
@@ -2366,8 +2389,8 @@ describe('Core Rules Engine', () => {
         grantedKeywords: [],
       },
       {
-        instanceId: 'enemy_p9',
-        cardId: 'blue_u08', // Power 9
+        instanceId: 'enemy_p7',
+        cardId: 'blue_u08', // Power 7
         owner: 1,
         tapped: false,
         skipNextUntap: false,
@@ -2393,12 +2416,12 @@ describe('Core Rules Engine', () => {
       handInstanceId: hadesHandId,
     }).state;
 
-    // Power 3 enemy unit immediately destroyed; Power 9 enemy unit dropped to Power 5 via turnPowerMod = -4!
-    expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['enemy_p9']);
+    // Power 3 enemy unit immediately destroyed; Power 7 enemy unit dropped to Power 3 via turnPowerMod = -4!
+    expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['enemy_p7']);
     expect(state.players[1].graveyard.some((c) => c.instanceId === 'enemy_p3')).toBe(true);
     expect(state.players[1].battlefield[0].turnPowerMod).toBe(-4);
     expect(state.players[1].battlefield[0].powerMod).toBe(0);
-    expect(getUnitEffectivePower(state, 1, state.players[1].battlefield[0])).toBe(5);
+    expect(getUnitEffectivePower(state, 1, state.players[1].battlefield[0])).toBe(3);
 
     // Hades itself has Power 10!
     const hadesUnit = state.players[0].battlefield.find((u) => u.cardId === 'black_u12')!;
@@ -2416,11 +2439,11 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].deck.length).toBe(deckBefore - 2); // ETB milled 2 cards!
     expect(state.players[0].graveyard.length).toBe(2);
 
-    // End turn -> enemy_p9's temporary -4 debuff clears and Power returns to 9!
+    // End turn -> enemy_p7's temporary -4 debuff clears and Power returns to 7!
     state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
-    const survivingEnemy = state.players[1].battlefield.find((u) => u.instanceId === 'enemy_p9')!;
+    const survivingEnemy = state.players[1].battlefield.find((u) => u.instanceId === 'enemy_p7')!;
     expect(survivingEnemy.turnPowerMod).toBe(0);
-    expect(getUnitEffectivePower(state, 1, survivingEnemy)).toBe(9);
+    expect(getUnitEffectivePower(state, 1, survivingEnemy)).toBe(7);
   });
 
   it('evaluates Anti-Cheat Meta pre-play warnings accurately for バトル場に出す, 蘇生, and OF activations', () => {
@@ -3323,7 +3346,7 @@ describe('Core Rules Engine', () => {
     expect(getUnitEffectivePower(secondRes.state, 0, stackedApprentice)).toBe(13);
   });
 
-  it('verifies blue_f01 draws 1 on enter and blue_f03 grants +3 power aura to Blue units', () => {
+  it('verifies blue_f01 draws 1 on enter and blue_f03 grants +2 power aura to Blue units', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -3347,7 +3370,7 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].hand.length).toBe(handBeforeF01); // -1 played + 1 drawn on enter
     expect(state.players[0].deck.length).toBe(deckBeforeF01 - 1);
 
-    // 2. Play blue_u05 (Power 5) and red_u01 (Power 5) before blue_f03
+    // 2. Play blue_u05 (Power 4) and red_u01 (Power 5) before blue_f03
     const blueUnitId = state.players[0].hand.find((c) => c.cardId === 'blue_u05')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: blueUnitId }).state;
     const redUnitId = state.players[0].hand.find((c) => c.cardId === 'red_u01')!.instanceId;
@@ -3355,10 +3378,10 @@ describe('Core Rules Engine', () => {
 
     const blueUnitBefore = state.players[0].battlefield.find((u) => u.cardId === 'blue_u05')!;
     const redUnitBefore = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
-    expect(getUnitEffectivePower(state, 0, blueUnitBefore)).toBe(5);
+    expect(getUnitEffectivePower(state, 0, blueUnitBefore)).toBe(4);
     expect(getUnitEffectivePower(state, 0, redUnitBefore)).toBe(5);
 
-    // 3. Play blue_f03 (星辰の天文台) -> draws 1 on enter and buffs allied Blue units by +3 (not Red)
+    // 3. Play blue_f03 (星辰の天文台) -> draws 1 on enter and buffs allied Blue units by +2 (not Red)
     state.memory = 6;
     const handBeforeF03 = state.players[0].hand.length;
     const f03Id = state.players[0].hand.find((c) => c.cardId === 'blue_f03')!.instanceId;
@@ -3370,7 +3393,7 @@ describe('Core Rules Engine', () => {
 
     const blueUnitAfter = state.players[0].battlefield.find((u) => u.cardId === 'blue_u05')!;
     const redUnitAfter = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
-    expect(getUnitEffectivePower(state, 0, blueUnitAfter)).toBe(8); // 5 + 3 aura
+    expect(getUnitEffectivePower(state, 0, blueUnitAfter)).toBe(6); // 4 + 2 aura
     expect(getUnitEffectivePower(state, 0, redUnitAfter)).toBe(5); // non-Blue unaffected
 
     // 4. End P0 turn & P1 turn -> at start of P0's next turn, blue_f01 passive draws +1 extra (total +2 draw)
