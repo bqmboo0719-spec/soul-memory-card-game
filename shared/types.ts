@@ -216,6 +216,7 @@ export interface PlayerState {
 
 export interface RulesConfig {
   startingLife: number;
+  maxLife: number;
   victoryMode: 'life';
   maxBattlefieldUnits: number;
   maxFieldCards: number;
@@ -227,9 +228,11 @@ export interface RulesConfig {
 }
 
 export const STARTING_LIFE = 40;
+export const MAX_LIFE = 50;
 
 export const DEFAULT_RULES: RulesConfig = {
   startingLife: STARTING_LIFE,
+  maxLife: MAX_LIFE,
   victoryMode: 'life',
   maxBattlefieldUnits: 7,
   maxFieldCards: 3,
@@ -448,7 +451,7 @@ export const COLOR_META: Record<
     hex: '#3b82f6',
     glow: 'rgba(59, 130, 246, 0.55)',
     bgGrad: 'linear-gradient(145deg, #0c1f4a 0%, #1d4ed8 55%, #07122b 100%)',
-    role: 'ドロー・エナジー操作の手数コンボ',
+    role: 'ドロー・バウンス・エナジー増加の手数コンボ',
   },
   green: {
     label: 'グリーン',
@@ -457,7 +460,7 @@ export const COLOR_META: Record<
     hex: '#22c55e',
     glow: 'rgba(34, 197, 94, 0.55)',
     bgGrad: 'linear-gradient(145deg, #052e16 0%, #15803d 55%, #031a0d 100%)',
-    role: 'ソウル加速・ソウルからの踏み倒し召喚',
+    role: 'ソウル操作・ソウルからの展開・強力なフィールド',
   },
   pink: {
     label: 'ピンク',

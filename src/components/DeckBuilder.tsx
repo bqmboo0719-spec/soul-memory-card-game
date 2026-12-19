@@ -826,6 +826,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                       type="button"
                       key={col}
                       className={`btn btn-sm ${isActive ? 'btn-primary' : ''}`}
+                      title={col !== 'all' ? COLOR_META[col].role : undefined}
                       style={
                         col !== 'all' && isActive
                           ? { borderColor: COLOR_META[col].hex }

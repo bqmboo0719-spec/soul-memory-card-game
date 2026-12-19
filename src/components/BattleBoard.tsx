@@ -1187,13 +1187,17 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 title={
                   activeAttacker
                     ? 'クリックして相手プレイヤーへダイレクトアタック！'
-                    : `${opp.name}（ライフ ${opp.life}）`
+                    : `${opp.name}（ライフ ${opp.life}/${opp.maxLife}・初期ライフ${state.rules.startingLife} / 上限${opp.maxLife}）`
                 }
               >
                 <div className="hud-top-line">
-                  <div className={`life-badge ${opp.life <= 10 ? 'life-danger' : ''}`}>
+                  <div
+                    className={`life-badge ${opp.life <= 10 ? 'life-danger' : ''}`}
+                    title={`ライフ ${opp.life}/${opp.maxLife}（初期ライフ${state.rules.startingLife}・上限${opp.maxLife}）`}
+                  >
                     <Heart size={15} fill="#f43f5e" color="#fda4af" />
                     <span className="font-display">{opp.life}</span>
+                    <span className="life-max font-display">/{opp.maxLife}</span>
                   </div>
                   <div className="hud-identity">
                     <div className="hud-name" title={opp.name}>
@@ -1398,9 +1402,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             <div className="arena-flank-left">
               <div className={`table-player-hud my-hud ${isMyTurn ? 'active-turn' : ''}`}>
                 <div className="hud-top-line">
-                  <div className={`life-badge ${me.life <= 10 ? 'life-danger' : ''}`}>
+                  <div
+                    className={`life-badge ${me.life <= 10 ? 'life-danger' : ''}`}
+                    title={`ライフ ${me.life}/${me.maxLife}（初期ライフ${state.rules.startingLife}・上限${me.maxLife}）`}
+                  >
                     <Heart size={15} fill="#f43f5e" color="#fda4af" />
                     <span className="font-display">{me.life}</span>
+                    <span className="life-max font-display">/{me.maxLife}</span>
                   </div>
                   <div className="hud-identity">
                     <div className="hud-name" title={`${me.name}（あなた）`}>

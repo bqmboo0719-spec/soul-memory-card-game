@@ -26,7 +26,7 @@ import {
   sanitizeStateForPlayer,
   validateDeck,
 } from '../shared/engine';
-import { BASE_COLORS, COLOR_META, DEFAULT_RULES, GameState, STARTING_LIFE } from '../shared/types';
+import { BASE_COLORS, COLOR_META, DEFAULT_RULES, GameState, MAX_LIFE, STARTING_LIFE } from '../shared/types';
 import { soundEngine } from '../src/audio/sound';
 import {
   BattleBoard,
@@ -97,6 +97,21 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       expect(cpu.description).not.toContain('メモリー');
       expect(cpu.description).not.toContain('ファイナルフラッシュ');
     }
+    for (const meta of Object.values(COLOR_META)) {
+      expect(meta.label).not.toContain('メモリー');
+      expect(meta.className).not.toContain('メモリー');
+      expect(meta.role).not.toContain('メモリー');
+    }
+  });
+
+  it('describes Green (サモナー) and Blue (マジシャン) class specialties accurately', () => {
+    expect(COLOR_META.green.className).toBe('サモナー');
+    expect(COLOR_META.green.role).toContain('強力なフィールド');
+    expect(COLOR_META.blue.className).toBe('マジシャン');
+    expect(COLOR_META.blue.role).toContain('ドロー');
+    expect(COLOR_META.blue.role).toContain('バウンス');
+    expect(COLOR_META.blue.role).toContain('エナジー増加');
+    expect(COLOR_META.blue.role).not.toContain('メモリー');
   });
 
   it('uses ウィザード as the Black class name everywhere with zero remaining ネクロマンサー strings', () => {
@@ -819,7 +834,9 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
 describe('Core Rules Engine', () => {
   it('performs Mulligan, starts Turn 1 at Memory 0 with 40 Life and no Turn-1 draw', () => {
     expect(STARTING_LIFE).toBe(40);
+    expect(MAX_LIFE).toBe(50);
     expect(DEFAULT_RULES.startingLife).toBe(40);
+    expect(DEFAULT_RULES.maxLife).toBe(50);
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -831,7 +848,9 @@ describe('Core Rules Engine', () => {
 
     expect(state.phase).toBe('mulligan');
     expect(state.players[0].life).toBe(40);
+    expect(state.players[0].maxLife).toBe(50);
     expect(state.players[1].life).toBe(40);
+    expect(state.players[1].maxLife).toBe(50);
     expect(state.players[0].hand.length).toBe(5);
 
     const toSwap = state.players[0].hand.slice(0, 3).map((c) => c.instanceId);
@@ -846,6 +865,82 @@ describe('Core Rules Engine', () => {
     expect(state.memory).toBe(0);
     expect(state.cardsPlayedThisTurn).toBe(0);
     expect(state.players[0].hand.length).toBe(5); // Turn 1 first player skips draw
+  });
+
+  it('caps player life healing at MAX_LIFE (50) across healLife and startOfTurnHeal effects', () => {
+    const p0Deck = [
+      'white_s01', // Cost 0 / White 2 / healLife 5
+      'white_s01',
+      'white_s04', // Cost 2 / White 2 / healLife 6 + draw 1
+      'white_f01', // Cost 1 / White 2 / startOfTurnHeal 2
+      'white_u01',
+      ...Array(35).fill('white_u01'),
+    ];
+    let state = createInitialGameState({
+      player0Name: 'Healer',
+      player1Name: 'Target',
+      player0Deck: p0Deck,
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    state.memory = 5;
+    state.players[0].soulZone.push(
+      { instanceId: 'ws_cap_1', cardId: 'white_u01', owner: 0 },
+      { instanceId: 'ws_cap_2', cardId: 'white_u01', owner: 0 },
+      { instanceId: 'ws_cap_3', cardId: 'white_u01', owner: 0 }
+    );
+
+    expect(state.players[0].life).toBe(40);
+    expect(state.players[0].maxLife).toBe(50);
+
+    // 1. Heal +6 from 40 -> 46
+    const s04 = state.players[0].hand.find((c) => c.cardId === 'white_s04')!;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: s04.instanceId }).state;
+    expect(state.players[0].life).toBe(46);
+
+    // 2. Heal +5 from 46 -> clamped at 50 (only 4 healed, never exceeds MAX_LIFE)
+    const s01a = state.players[0].hand.find((c) => c.cardId === 'white_s01')!;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: s01a.instanceId }).state;
+    expect(state.players[0].life).toBe(MAX_LIFE);
+    expect(state.logs[state.logs.length - 1].text).toContain('4回復');
+    expect(state.logs[state.logs.length - 1].text).toContain('50/50');
+
+    // 3. Heal +5 again at 50 -> stays 50 and logs cap message naturally
+    const s01b = state.players[0].hand.find((c) => c.cardId === 'white_s01')!;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: s01b.instanceId }).state;
+    expect(state.players[0].life).toBe(MAX_LIFE);
+    expect(state.logs[state.logs.length - 1].text).toContain('上限');
+    expect(state.logs[state.logs.length - 1].text).toContain('50/50');
+
+    // 4. Play white_f01 (startOfTurnHeal +2), drop life to 49, pass turns -> startOfTurnHeal clamps at 50
+    const f01 = state.players[0].hand.find((c) => c.cardId === 'white_f01')!;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: f01.instanceId }).state;
+    state.players[0].life = 49;
+    state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
+    state = applyAction(state, { type: 'END_TURN', playerId: 1 }).state;
+    expect(state.players[0].life).toBe(MAX_LIFE);
+    expect(state.logs.some((l) => l.text.includes('1回復（現在 50/50）'))).toBe(true);
+
+    // 5. Pass turns again while already at 50 -> startOfTurnHeal still stays at 50
+    state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
+    state = applyAction(state, { type: 'END_TURN', playerId: 1 }).state;
+    expect(state.players[0].life).toBe(MAX_LIFE);
+    expect(state.logs.some((l) => l.text.includes('既に上限（50/50）'))).toBe(true);
+
+    // 6. Verify BattleBoard HUD renders life with /50 max cap
+    const boardHtml = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state,
+        viewerId: 0,
+        mode: 'cpu',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+    expect(boardHtml).toContain('/50');
+    expect(boardHtml).toContain('初期ライフ40');
   });
 
   it('enforces mandatory minimum 1 matching Soul for all 6-color cards and Soul Charge (+1 draw, once per turn)', () => {

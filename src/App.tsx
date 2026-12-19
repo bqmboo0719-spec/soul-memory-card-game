@@ -18,7 +18,7 @@ import {
 import { chooseCpuAction } from '../shared/ai';
 import { ALL_CARDS, CARD_MAP, CpuOpponent } from '../shared/cards';
 import { applyAction, createInitialGameState } from '../shared/engine';
-import { BASE_COLORS, COLOR_META, GameAction, GameState } from '../shared/types';
+import { BASE_COLORS, COLOR_META, GameAction, GameState, MAX_LIFE, STARTING_LIFE } from '../shared/types';
 import { AudioSettings, soundEngine } from './audio/sound';
 import { BattleBoard } from './components/BattleBoard';
 import { CardView } from './components/CardView';
@@ -552,7 +552,7 @@ export const App: React.FC = () => {
                 <h2 style={{ marginTop: 0 }}>📘 SOUL ENERGY 公式ルールガイド</h2>
                 <h3>1. 勝利条件 ＆ デッキ構築</h3>
                 <ul>
-                  <li>初期ライフは両者 <strong>40</strong>。相手のライフを0以下にすると勝利！</li>
+                  <li>初期ライフは両者 <strong>{STARTING_LIFE}（上限{MAX_LIFE}）</strong>。回復効果を使っても上限の{MAX_LIFE}を超えて回復することはできません。相手のライフを0以下にすると勝利！</li>
                   <li>山札からカードを引けなくなった（デッキ切れ）プレイヤーは敗北。</li>
                   <li>デッキは<strong>40枚</strong>。全120種（6クラス×20種）を自由に混色でき、同名カードは最大<strong>4枚</strong>まで。</li>
                 </ul>
@@ -603,6 +603,21 @@ export const App: React.FC = () => {
                   <li>ユニット同士のバトルは現在パワー比較（高い方が勝利し低い方を破壊、同値なら相打ち）。</li>
                   <li>デバフ等でユニットの現在パワーが<strong>0以下</strong>になると即座に破壊され墓地へ送られます！</li>
                   <li><strong>⚖️ 踏み倒しメタ（白パッシブ）の解決順</strong>：相手がコストを踏み倒してユニットをバトル場に出したとき（OF・「蘇生する」・緑ソウル展開・桃山札リクルート・「インフェルノ・サモン」など全て対象）、<strong>① 登場時効果が発動する出し方（OF・蘇生）の場合はまず登場時効果を最後まで解決</strong>し、<strong>② その解決後に踏み倒しメタが発動して、そのユニットを持ち主の山札の下に送ります</strong>（「バトル場に出す」の場合は登場時効果が発動せずそのまま山札の下へ送られます／通常のコスト支払いプレイや、ユグドラのソウル軽減による通常プレイは対象外）。</li>
+                </ul>
+
+                <h3>7. 6大クラスの特徴</h3>
+                <ul>
+                  {BASE_COLORS.map((col) => {
+                    const meta = COLOR_META[col];
+                    return (
+                      <li key={col}>
+                        <strong style={{ color: meta.hex }}>
+                          {meta.className}（{meta.jpColor} / {meta.label}）
+                        </strong>
+                        ：{meta.role}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             </div>

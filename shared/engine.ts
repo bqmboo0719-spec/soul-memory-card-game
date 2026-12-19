@@ -11,6 +11,7 @@ import {
   GameState,
   Keyword,
   LogEntry,
+  MAX_LIFE,
   PassiveDef,
   PlayerId,
   PlayerState,
@@ -116,7 +117,7 @@ export function createInitialGameState(params: {
       id,
       name,
       life: rules.startingLife,
-      maxLife: rules.startingLife,
+      maxLife: rules.maxLife,
       deck,
       hand,
       soulZone: [],
@@ -980,10 +981,15 @@ function advanceTurn(state: GameState, nextStartMemory: number): void {
         { cardId: sourceCardId }
       );
     } else if (passive.type === 'startOfTurnHeal') {
-      active.life += passive.amount;
+      const cap = state.rules.maxLife ?? MAX_LIFE;
+      const before = active.life;
+      active.life = Math.min(cap, active.life + passive.amount);
+      const healed = Math.max(0, active.life - before);
       addLog(
         state,
-        `ターン開始効果：${active.name}のライフが${passive.amount}回復（計${active.life}）。`,
+        healed > 0
+          ? `ターン開始効果：${active.name}のライフが${healed}回復（現在 ${active.life}/${cap}）。`
+          : `ターン開始効果：${active.name}のライフは既に上限（${active.life}/${cap}）。`,
         'effect',
         state.activePlayer,
         { cardId: sourceCardId }
@@ -1447,10 +1453,15 @@ function processEffectQueue(state: GameState, rng: () => number = Math.random): 
         break;
       }
       case 'healLife': {
-        player.life += effect.amount;
+        const cap = state.rules.maxLife ?? MAX_LIFE;
+        const before = player.life;
+        player.life = Math.min(cap, player.life + effect.amount);
+        const healed = Math.max(0, player.life - before);
         addLog(
           state,
-          `${player.name}のライフが${effect.amount}回復した（現在 ${player.life}）。`,
+          healed > 0
+            ? `${player.name}のライフが${healed}回復した（現在 ${player.life}/${cap}）。`
+            : `${player.name}のライフは既に上限のため回復しなかった（現在 ${player.life}/${cap}）。`,
           'effect',
           playerId,
           { cardId: sourceCardId }
@@ -1568,10 +1579,15 @@ function processEffectQueue(state: GameState, rng: () => number = Math.random): 
       case 'healPerAlly': {
         const amount = player.battlefield.length * effect.perAlly;
         if (amount > 0) {
-          player.life += amount;
+          const cap = state.rules.maxLife ?? MAX_LIFE;
+          const before = player.life;
+          player.life = Math.min(cap, player.life + amount);
+          const healed = Math.max(0, player.life - before);
           addLog(
             state,
-            `味方${player.battlefield.length}体によりライフが${amount}回復（現在 ${player.life}）！`,
+            healed > 0
+              ? `味方${player.battlefield.length}体によりライフが${healed}回復（現在 ${player.life}/${cap}）！`
+              : `味方${player.battlefield.length}体の回復効果：ライフは既に上限（現在 ${player.life}/${cap}）。`,
             'effect',
             playerId,
             { cardId: sourceCardId }
