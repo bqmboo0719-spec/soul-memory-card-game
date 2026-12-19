@@ -307,6 +307,7 @@ export function getUnitEffectivePower(
       }
     } else if (passive.type === 'soulPowerBonus') {
       if (passive.target === 'allAllies' || sourceId === unit.instanceId) {
+        if (passive.targetColorFilter && def.color !== passive.targetColorFilter) continue;
         const soulCount = passive.colorFilter
           ? getSoulCounts(owner)[passive.colorFilter]
           : getTotalSoulCount(owner);

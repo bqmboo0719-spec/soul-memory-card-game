@@ -158,8 +158,8 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
   it('preserves signature full-power rebalanced cards in each TOWER_OPPONENTS deck', () => {
     const byId = Object.fromEntries(TOWER_OPPONENTS.map((c) => [c.id, c.deck]));
 
-    // Red: buffed vanilla ladder, haste, removal, draw, burn synergy
-    for (const id of ['red_u02', 'red_u03', 'red_u04', 'red_u05', 'red_u06', 'red_u11', 'red_u09', 'red_u13', 'red_u10', 'red_s02', 'red_f02']) {
+    // Red: buffed vanilla ladder, haste, removal, draw, burn synergy, and 覇者の戦場
+    for (const id of ['red_u02', 'red_u03', 'red_u04', 'red_u05', 'red_u06', 'red_u11', 'red_u09', 'red_u13', 'red_u10', 'red_s02', 'red_f02', 'red_f03']) {
       expect(byId['tower_red']).toContain(id);
     }
 
@@ -168,8 +168,8 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
       expect(byId['tower_blue']).toContain(id);
     }
 
-    // Green: soul-ramp + soul-zone deploys + removal + Yggdra
-    for (const id of ['green_u01', 'green_u03', 'green_u04', 'green_s02', 'green_u08', 'green_f01', 'green_u02', 'green_u06', 'green_u09', 'green_s04', 'green_s05', 'green_s03', 'green_u12']) {
+    // Green: soul-ramp + buffed fields & Blocker Treant + soul-zone deploys + removal + Yggdra
+    for (const id of ['green_u01', 'green_u03', 'green_u04', 'green_s02', 'green_u07', 'green_u08', 'green_f01', 'green_f03', 'green_u02', 'green_u06', 'green_u09', 'green_s04', 'green_s05', 'green_s03', 'green_u12']) {
       expect(byId['tower_green']).toContain(id);
     }
 

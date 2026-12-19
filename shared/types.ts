@@ -151,6 +151,7 @@ export type PassiveDef =
       perCard: number;
       colorFilter?: BaseColor;
       target: 'self' | 'allAllies';
+      targetColorFilter?: BaseColor;
     }
   | { type: 'startOfTurnDraw'; amount: number }
   | { type: 'startOfTurnHeal'; amount: number }

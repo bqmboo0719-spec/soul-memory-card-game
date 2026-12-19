@@ -618,7 +618,11 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['green_u04'].power).toBe(5);
     expect(CARD_MAP['green_u05'].power).toBe(6);
     expect(CARD_MAP['green_u06'].power).toBe(7);
-    expect(CARD_MAP['green_u07'].power).toBe(7);
+    expect(CARD_MAP['green_u07']).toMatchObject({
+      power: 7,
+      keywords: ['ブロッカー'],
+      text: 'ブロッカー。パッシブ：自分のソウル1枚につき、このユニットのパワーを+1する。',
+    });
     expect(CARD_MAP['green_u08'].power).toBe(6);
     expect(CARD_MAP['green_u09'].power).toBe(10);
     expect(CARD_MAP['green_u10'].power).toBe(12);
@@ -2919,6 +2923,350 @@ describe('Core Rules Engine', () => {
     const shieldKnight = state.players[1].battlefield.find((u) => u.cardId === 'white_u04')!;
     expect(getUnitEffectivePower(state, 1, paladin)).toBe(6); // base 5 + 1 Blocker aura
     expect(getUnitEffectivePower(state, 1, shieldKnight)).toBe(5); // base 4 + 1 Blocker aura
+  });
+
+  it('resolves buffed Green cards: green_f03 (万色共鳴の祭壇), green_f01 (豊穣の霊樹林), and green_u07 (ソウル・トレント Blocker)', () => {
+    // 1. Verify exact card definitions & texts
+    expect(CARD_MAP['green_f03']).toMatchObject({
+      id: 'green_f03',
+      name: '万色共鳴の祭壇',
+      color: 'green',
+      type: 'field',
+      cost: 3,
+      soulReq: { green: 3 },
+      effects: [{ type: 'soulChargeFromDeck', amount: 2 }],
+      passives: [
+        { type: 'startOfTurnSoulFromDeck', amount: 1 },
+        { type: 'soulPowerBonus', perCard: 1, target: 'allAllies', targetColorFilter: 'green' },
+      ],
+      text: '登場時：山札の上から2枚を自分のソウルに置く。パッシブ：自分のターン開始時、山札の上から1枚を自分のソウルに置く。自分のソウル1枚につき、自分の緑ユニット全てのパワーを+1する。',
+    });
+    expect(CARD_MAP['green_f01']).toMatchObject({
+      id: 'green_f01',
+      name: '豊穣の霊樹林',
+      color: 'green',
+      type: 'field',
+      cost: 2,
+      soulReq: { green: 1 },
+      effects: [{ type: 'soulChargeFromDeck', amount: 1 }],
+      passives: [{ type: 'startOfTurnSoulFromDeck', amount: 1 }],
+      text: '登場時：山札の上から1枚を自分のソウルに置く。パッシブ：自分のターン開始時、山札の上から1枚を自分のソウルに置く。',
+    });
+    expect(CARD_MAP['green_u07']).toMatchObject({
+      id: 'green_u07',
+      name: 'ソウル・トレント',
+      color: 'green',
+      type: 'unit',
+      cost: 3,
+      power: 7,
+      soulReq: { green: 2 },
+      keywords: ['ブロッカー'],
+      passives: [{ type: 'soulPowerBonus', perCard: 1, target: 'self' }],
+      text: 'ブロッカー。パッシブ：自分のソウル1枚につき、このユニットのパワーを+1する。',
+    });
+
+    // 2. Test green_f01 (requires Green 1, immediately adds +1 Soul from deck on enter)
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['green_f01', 'green_f03', 'green_u07', 'green_u03', 'red_u01', ...makeDeckOf('green_u01', 35)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['green_u01']); // Only 1 Green Soul!
+    state.memory = 5;
+
+    const f01Id = state.players[0].hand.find((c) => c.cardId === 'green_f01')!.instanceId;
+    const f03Id = state.players[0].hand.find((c) => c.cardId === 'green_f03')!.instanceId;
+    expect(canPlayCard(state, 0, f01Id).ok).toBe(true); // Green 1 is enough!
+    expect(canPlayCard(state, 0, f03Id).ok).toBe(false); // Needs Green 3!
+
+    const deckBeforeF01 = state.players[0].deck.length;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: f01Id }).state;
+    expect(state.players[0].fieldZone.some((f) => f.cardId === 'green_f01')).toBe(true);
+    expect(state.players[0].soulZone.length).toBe(2); // 1 + 1 on enter!
+    expect(state.players[0].deck.length).toBe(deckBeforeF01 - 1);
+
+    // Still only 2 Green Soul -> green_f03 still blocked
+    expect(canPlayCard(state, 0, f03Id).ok).toBe(false);
+
+    // 3. Summon green_u07 (ソウル・トレント) and a non-green unit (red_u01)
+    addSoulCards(state, 0, ['red_u01', 'green_u01']); // Now 3 Green + 1 Red = 4 Total Valid Soul!
+    state.memory = 5;
+    const u07Id = state.players[0].hand.find((c) => c.cardId === 'green_u07')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: u07Id }).state;
+    state.memory = 5;
+    const redUnitId = state.players[0].hand.find((c) => c.cardId === 'red_u01')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: redUnitId }).state;
+    state.memory = 5;
+    const greenU03Id = state.players[0].hand.find((c) => c.cardId === 'green_u03')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: greenU03Id }).state;
+    // green_u03 ETB adds +1 Soul from deck -> now 5 Total Valid Soul!
+    expect(getTotalSoulCount(state.players[0])).toBe(5);
+
+    const treantBefore = state.players[0].battlefield.find((u) => u.cardId === 'green_u07')!;
+    const greenBefore = state.players[0].battlefield.find((u) => u.cardId === 'green_u03')!;
+    const redBefore = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
+    expect(getUnitKeywords(state, 0, treantBefore)).toContain('ブロッカー');
+    expect(getUnitEffectivePower(state, 0, treantBefore)).toBe(7 + 5); // base 7 + 5 soul
+    expect(getUnitEffectivePower(state, 0, greenBefore)).toBe(4); // base 4
+    expect(getUnitEffectivePower(state, 0, redBefore)).toBe(5); // base 5
+
+    // 4. Play green_f03 (万色共鳴の祭壇) -> adds 2 cards from deck to Soul (5 -> 7) and buffs all friendly Green units by +totalValidSoul!
+    state.memory = 5;
+    // Verify AI proactively prioritizes playing green_f03 when affordable!
+    const aiCheckState = JSON.parse(JSON.stringify(state)) as GameState;
+    aiCheckState.soulChargedThisTurn = true;
+    aiCheckState.players[0].hand = [
+      { instanceId: 'ai_u06', cardId: 'green_u06', owner: 0 },
+      aiCheckState.players[0].hand.find((c) => c.cardId === 'green_f03')!,
+    ];
+    expect(chooseCpuAction(aiCheckState, 0)).toEqual({
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: f03Id,
+    });
+
+    const deckBeforeF03 = state.players[0].deck.length;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: f03Id }).state;
+    expect(state.players[0].deck.length).toBe(deckBeforeF03 - 2);
+    expect(getTotalSoulCount(state.players[0])).toBe(7);
+
+    const treantAfter = state.players[0].battlefield.find((u) => u.cardId === 'green_u07')!;
+    const greenAfter = state.players[0].battlefield.find((u) => u.cardId === 'green_u03')!;
+    const redAfter = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
+    // green_u07: base 7 + self soulPowerBonus (+7) + green_f03 soulPowerBonus (+7) = 21!
+    expect(getUnitEffectivePower(state, 0, treantAfter)).toBe(21);
+    // green_u03: base 4 + green_f03 soulPowerBonus (+7) = 11!
+    expect(getUnitEffectivePower(state, 0, greenAfter)).toBe(11);
+    // red_u01 (non-green ally): unaffected by green_f03 -> stays 5!
+    expect(getUnitEffectivePower(state, 0, redAfter)).toBe(5);
+
+    // 5. Turn cycle: P0 ends turn -> P1 attacks with a ready unit -> P0 can block with green_u07 (ブロッカー)!
+    state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
+    state.players[1].battlefield.push({
+      instanceId: 'p1_atk',
+      cardId: 'red_u03', // Power 12
+      owner: 1,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 0,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+    state = applyAction(state, {
+      type: 'ATTACK',
+      playerId: 1,
+      attackerInstanceId: 'p1_atk',
+      target: { kind: 'player' },
+    }).state;
+    expect(state.pendingPrompt?.type).toBe('blocker');
+    if (state.pendingPrompt?.type === 'blocker') {
+      expect(state.pendingPrompt.blockerCandidateIds).toContain(treantAfter.instanceId);
+    }
+    state = applyAction(state, {
+      type: 'RESPOND_BLOCKER',
+      playerId: 0,
+      blockerUnitId: treantAfter.instanceId,
+    }).state;
+    // Treant (P21) destroys Red P12 attacker and P0 takes 0 damage!
+    expect(state.players[0].life).toBe(40);
+    expect(state.players[1].battlefield.length).toBe(0);
+    expect(state.players[0].battlefield.some((u) => u.instanceId === treantAfter.instanceId)).toBe(true);
+
+    // 6. P1 ends turn -> P0's turn start triggers BOTH green_f01 (+1) and green_f03 (+1) startOfTurnSoulFromDeck (Soul 7 -> 9)!
+    state = applyAction(state, { type: 'END_TURN', playerId: 1 }).state;
+    expect(state.activePlayer).toBe(0);
+    expect(getTotalSoulCount(state.players[0])).toBe(9);
+    expect(
+      getUnitEffectivePower(
+        state,
+        0,
+        state.players[0].battlefield.find((u) => u.cardId === 'green_u03')!
+      )
+    ).toBe(4 + 9);
+    expect(
+      getUnitEffectivePower(
+        state,
+        0,
+        state.players[0].battlefield.find((u) => u.cardId === 'green_u07')!
+      )
+    ).toBe(7 + 9 + 9);
+  });
+
+  it('resolves buffed Red red_f03 (覇者の戦場): Red 4, ETB KO <=8 (or clean enter if none), +4 all allies, passive 速攻 to Red allies with Haste overlay', () => {
+    // 1. Verify exact card definition & text
+    expect(CARD_MAP['red_f03']).toMatchObject({
+      id: 'red_f03',
+      name: '覇者の戦場',
+      color: 'red',
+      type: 'field',
+      cost: 4,
+      soulReq: { red: 4 },
+      effects: [{ type: 'destroyUnitWithPowerAtMost', maxPower: 8, target: 'enemy', optional: true }],
+      passives: [
+        { type: 'allyPowerAura', amount: 4 },
+        { type: 'grantKeywordToAllies', keyword: '速攻', colorFilter: 'red' },
+      ],
+      text: '登場時：パワー8以下の相手ユニット1体を破壊する。パッシブ：自分のユニット全てのパワーを+4し、自分の赤ユニット全てに速攻を付与する。',
+    });
+
+    // 2. Test Red 4 requirement, ETB KO <=8, +4 aura, and passive 速攻 on freshly summoned Red units (red_u05 & red_u01)
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['red_f03', 'red_u05', 'red_u01', 'blue_u01', 'red_f03', ...makeDeckOf('red_u01', 35)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    state.memory = 5;
+
+    const firstFieldId = state.players[0].hand[0].instanceId;
+
+    // Blocked at Red 3!
+    addSoulCards(state, 0, ['red_u01', 'red_u01', 'red_u01']);
+    expect(canPlayCard(state, 0, firstFieldId).ok).toBe(false);
+
+    // Playable at Red 4 (plus give 3 more Red Soul + 1 Blue Soul for red_u05 & blue_u01 tests)
+    addSoulCards(state, 0, ['red_u01', 'red_u01', 'red_u01', 'red_u01', 'blue_u01']);
+    expect(canPlayCard(state, 0, firstFieldId).ok).toBe(true);
+
+    // Put 2 enemy units: Power 8 (red_u02 — eligible!) and Power 12 (red_u03 — NOT eligible!)
+    state.players[1].battlefield.push(
+      {
+        instanceId: 'opp_p8',
+        cardId: 'red_u02',
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      },
+      {
+        instanceId: 'opp_p12',
+        cardId: 'red_u03',
+        owner: 1,
+        tapped: false,
+        skipNextUntap: false,
+        summoningSick: false,
+        powerMod: 0,
+        turnPowerMod: 0,
+        grantedKeywords: [],
+      }
+    );
+
+    // Verify AI proactively prioritizes red_f03 over a vanilla unit and auto-picks opp_p8!
+    const aiState = JSON.parse(JSON.stringify(state)) as GameState;
+    aiState.soulChargedThisTurn = true;
+    aiState.players[0].hand = [
+      { instanceId: 'ai_u04', cardId: 'red_u04', owner: 0 },
+      aiState.players[0].hand.find((c) => c.instanceId === firstFieldId)!,
+    ];
+    expect(chooseCpuAction(aiState, 0)).toEqual({
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: firstFieldId,
+    });
+
+    // Play red_f03 -> selectUnit prompt contains ONLY opp_p8!
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: firstFieldId }).state;
+    expect(state.pendingPrompt?.type).toBe('selectUnit');
+    if (state.pendingPrompt?.type === 'selectUnit') {
+      expect(state.pendingPrompt.candidateUnitIds).toEqual(['opp_p8']);
+    }
+
+    // AI auto-picks opp_p8 cleanly
+    expect(chooseCpuAction(state, 0)).toEqual({
+      type: 'RESPOND_SELECT_UNIT',
+      playerId: 0,
+      unitId: 'opp_p8',
+    });
+
+    state = applyAction(state, {
+      type: 'RESPOND_SELECT_UNIT',
+      playerId: 0,
+      unitId: 'opp_p8',
+    }).state;
+    expect(state.pendingPrompt).toBeNull();
+    expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['opp_p12']);
+    expect(state.players[1].graveyard.some((c) => c.instanceId === 'opp_p8')).toBe(true);
+
+    // 3. Play freshly summoned Red units (破壊神ギガブレイズ red_u05 & 紅蓮の徒弟 red_u01) AND a Blue unit (blue_u01)
+    state.memory = 5;
+    const gigaHandId = state.players[0].hand.find((c) => c.cardId === 'red_u05')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: gigaHandId }).state;
+
+    state.memory = 5;
+    const apprenticeHandId = state.players[0].hand.find((c) => c.cardId === 'red_u01')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: apprenticeHandId }).state;
+
+    state.memory = 5;
+    const blueHandId = state.players[0].hand.find((c) => c.cardId === 'blue_u01')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: blueHandId }).state;
+
+    const gigaUnit = state.players[0].battlefield.find((u) => u.cardId === 'red_u05')!;
+    const apprenticeUnit = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
+    const blueUnit = state.players[0].battlefield.find((u) => u.cardId === 'blue_u01')!;
+
+    // All friendly units get +4 power!
+    expect(getUnitEffectivePower(state, 0, gigaUnit)).toBe(34); // 30 + 4
+    expect(getUnitEffectivePower(state, 0, apprenticeUnit)).toBe(9); // 5 + 4
+    expect(getUnitEffectivePower(state, 0, blueUnit)).toBe(7); // 3 + 4
+
+    // Friendly Red units gain 速攻 and can attack immediately, while non-Red unit does NOT gain 速攻!
+    expect(getUnitKeywords(state, 0, gigaUnit)).toContain('速攻');
+    expect(getUnitKeywords(state, 0, apprenticeUnit)).toContain('速攻');
+    expect(getUnitKeywords(state, 0, blueUnit)).not.toContain('速攻');
+    expect(canUnitAttack(state, 0, gigaUnit)).toBe(true);
+    expect(canUnitAttack(state, 0, apprenticeUnit)).toBe(true);
+    expect(canUnitAttack(state, 0, blueUnit)).toBe(false);
+
+    // BattleBoard SSR renders the red lightning Haste overlay on passively hasted Red units!
+    const boardHtml = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state,
+        viewerId: 0,
+        mode: 'cpu',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+    expect(boardHtml).toContain('is-haste');
+    expect(boardHtml).toContain('haste-lightning-overlay');
+    expect(boardHtml).toContain('haste-lightning-emblem');
+
+    // Freshly summoned 破壊神ギガブレイズ attacks immediately for 34 damage! (Life 40 -> 6)
+    state = applyAction(state, {
+      type: 'ATTACK',
+      playerId: 0,
+      attackerInstanceId: gigaUnit.instanceId,
+      target: { kind: 'player' },
+    }).state;
+    expect(state.players[1].life).toBe(6);
+
+    // 4. Play a second red_f03 when NO enemy unit has power <= 8 (only opp_p12 remains) -> enters cleanly with no prompt!
+    state.memory = 5;
+    const secondFieldId = state.players[0].hand.find((c) => c.cardId === 'red_f03')!.instanceId;
+    const secondRes = applyAction(state, {
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: secondFieldId,
+    });
+    expect(secondRes.error).toBeUndefined();
+    expect(secondRes.state.pendingPrompt).toBeNull();
+    expect(secondRes.state.players[0].fieldZone.filter((f) => f.cardId === 'red_f03').length).toBe(2);
+    // Double red_f03 stacks +4 + +4 = +8 power on apprenticeUnit (5 + 8 = 13)!
+    const stackedApprentice = secondRes.state.players[0].battlefield.find(
+      (u) => u.cardId === 'red_u01'
+    )!;
+    expect(getUnitEffectivePower(secondRes.state, 0, stackedApprentice)).toBe(13);
   });
 
   it('completes full simulated CPU vs CPU games cleanly on both CPU_OPPONENTS and TOWER_OPPONENTS', () => {

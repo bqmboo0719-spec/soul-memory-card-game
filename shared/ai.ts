@@ -11,6 +11,7 @@ import {
   getTotalSoulCount,
   getUnitEffectivePower,
   opponentOf,
+  unitHasKeyword,
 } from './engine';
 import { BaseColor, GameAction, GameState, PlayerId } from './types';
 
@@ -128,7 +129,11 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
         let score = 0;
         if (eff.type === 'buffUnit') {
           // Prefer untapped/ready ally with good power
-          score = allyUnit ? pow + (!unit.tapped && !unit.summoningSick ? 5 : 0) : -100;
+          const ready =
+            allyUnit !== undefined &&
+            !allyUnit.tapped &&
+            (!allyUnit.summoningSick || unitHasKeyword(state, cpuId, allyUnit, '速攻'));
+          score = allyUnit ? pow + (ready ? 5 : 0) : -100;
         } else if (eff.type === 'untapUnit') {
           score = allyUnit ? pow + (unit.tapped ? 10 : -5) : -100;
         } else if (eff.type === 'debuffUnit' || eff.type === 'debuffByGraveyard') {
@@ -325,6 +330,31 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
     return state.memory - effCost + memGain >= 0;
   });
 
+  const scoreTrumpFieldBonus = (def: ReturnType<typeof getCardDef>): number => {
+    if (def.type !== 'field') return 0;
+    if (def.id === 'green_f03') {
+      const greenAllies = me.battlefield.filter((u) => getCardDef(u.cardId).color === 'green').length;
+      return 45 + greenAllies * 6 + (getTotalSoulCount(me) + 2) * 2;
+    }
+    if (def.id === 'green_f01') {
+      return 22 + (getTotalSoulCount(me) < 6 ? 10 : 0);
+    }
+    if (def.id === 'red_f03') {
+      const hasKillTarget = opp.battlefield.some(
+        (u) => getUnitEffectivePower(state, oppId, u) <= 8
+      );
+      const hasSickRedAlly = me.battlefield.some(
+        (u) =>
+          getCardDef(u.cardId).color === 'red' &&
+          u.summoningSick &&
+          !u.tapped &&
+          !unitHasKeyword(state, cpuId, u, '速攻')
+      );
+      return 48 + (hasKillTarget ? 26 : 0) + me.battlefield.length * 8 + (hasSickRedAlly ? 30 : 0);
+    }
+    return 0;
+  };
+
   if (nonTurnEndingCards.length > 0) {
     // Sort by: memory gainers first, then cost-0 plays, then fields/units;
     // play turn-only all-friendly buffs AFTER units/fields/haste-granters so newly played attackers also get buffed!
@@ -345,7 +375,7 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
         }
         if (def.id === 'black_s05') s += 80;
         if (effCost === 0) s += 30;
-        if (def.type === 'field') s += 25;
+        if (def.type === 'field') s += 25 + scoreTrumpFieldBonus(def);
         if (def.type === 'unit') s += 20 + effCost * 3 + (def.power ?? 0) * 1.5;
         if (def.type === 'spell') s += 18 + effCost * 2;
         return s;
@@ -428,7 +458,7 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
           s += 45 + opp.battlefield.length * 8;
         }
         if (def.type === 'unit') s += 30 + effCost * 4 + (def.power ?? 0) * 2;
-        if (def.type === 'field') s += 35 + effCost * 4;
+        if (def.type === 'field') s += 35 + effCost * 4 + scoreTrumpFieldBonus(def);
         if (def.type === 'spell') s += 25 + effCost * 3;
         // Slight penalty for giving opponent 5 memory if a cheaper play is close in value
         const oppMem = Math.max(0, -(state.memory - effCost));
@@ -525,6 +555,10 @@ function pickBestSoulChargeCard(
 
     // Avoid charging Soul-cost-reduction trump units once we are close to casting them
     if (def.costReduction && getTotalSoulCount(me) >= 4) score -= 30;
+
+    // Avoid charging trump fields (万色共鳴の祭壇 / 覇者の戦場) once we are close to casting them
+    if (def.id === 'green_f03' && dupeCount === 1 && soulCounts.green >= 2) score -= 28;
+    if (def.id === 'red_f03' && dupeCount === 1 && soulCounts.red >= 3) score -= 28;
 
     // Slight penalty for charging 0-cost plays that are already active
     if (getEffectivePlayCost(state, cpuId, def) === 0 && canPlayCard(state, cpuId, id).ok) {
