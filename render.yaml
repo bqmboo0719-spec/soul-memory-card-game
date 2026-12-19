@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: soul-memory-card-game
+    name: soul-energy-tcg
     runtime: node
     plan: free
     buildCommand: npm ci && npm run build

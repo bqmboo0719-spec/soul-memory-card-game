@@ -424,7 +424,7 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
 
       // Legacy persisted run using cpu_* opponentIds is preserved cleanly and resolves via fallback
       mockLS.setItem(
-        'soul_memory_tcg_profile_v1',
+        'soul_energy_tcg_profile_v1',
         JSON.stringify({
           ...reloaded,
           spiralTowerRun: {
@@ -439,7 +439,7 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
 
       // Legacy/corrupt run referencing removed cpu_rainbow_boss is sanitized to null
       mockLS.setItem(
-        'soul_memory_tcg_profile_v1',
+        'soul_energy_tcg_profile_v1',
         JSON.stringify({
           ...reloaded,
           spiralTowerRun: {

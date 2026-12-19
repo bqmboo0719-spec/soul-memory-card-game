@@ -90,7 +90,8 @@ export const PACK_INFO_MAP: Record<PackType, PackInfo> = Object.fromEntries(
   PACK_CATALOG.map((p) => [p.id, p])
 ) as Record<PackType, PackInfo>;
 
-const STORAGE_KEY = 'soul_memory_tcg_profile_v1';
+export const STORAGE_KEY = 'soul_energy_tcg_profile_v1';
+export const LEGACY_STORAGE_KEY = 'soul_memory_tcg_profile_v1';
 export const PACK_PRICE = 100;
 
 export function buildStarterOwnedCards(): Record<string, number> {
@@ -174,7 +175,14 @@ export function addMissingStarterDecks(
 
 export function loadProfile(): PlayerProfile {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY);
+    let migratedFromLegacy = false;
+    if (!raw) {
+      raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (raw) {
+        migratedFromLegacy = true;
+      }
+    }
     if (!raw) return createDefaultProfile();
     const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
     const fallback = createDefaultProfile();
@@ -242,7 +250,7 @@ export function loadProfile(): PlayerProfile {
       }
     }
 
-    return {
+    const loadedProfile: PlayerProfile = {
       playerName: parsed.playerName || fallback.playerName,
       coins: typeof parsed.coins === 'number' ? parsed.coins : fallback.coins,
       wins: typeof parsed.wins === 'number' ? parsed.wins : 0,
@@ -261,6 +269,14 @@ export function loadProfile(): PlayerProfile {
           ? Math.min(5, Math.floor(parsed.spiralTowerBestWins))
           : 0,
     };
+    if (migratedFromLegacy) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(loadedProfile));
+      } catch {
+        // Ignore storage quota errors during migration
+      }
+    }
+    return loadedProfile;
   } catch {
     return createDefaultProfile();
   }

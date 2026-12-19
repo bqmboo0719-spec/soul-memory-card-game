@@ -505,7 +505,7 @@ export const ALL_CARDS: CardDef[] = [
   },
   {
     id: 'blue_s01',
-    name: 'マナサージ',
+    name: '湧き出る力',
     color: 'blue',
     cardClass: 'マジシャン',
     type: 'spell',

@@ -78,11 +78,14 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(ALL_CARDS.some((c) => c.name === 'ファイナルフラッシュ')).toBe(false);
   });
 
-  it('has zero remaining user-facing メモリー terminology in card texts or deck/CPU descriptions', () => {
+  it('has zero remaining user-facing メモリー or マナサージ terminology in card texts or deck/CPU descriptions', () => {
     for (const card of ALL_CARDS) {
       expect(card.name).not.toContain('メモリー');
       expect(card.text).not.toContain('メモリー');
       expect(card.flavor ?? '').not.toContain('メモリー');
+      expect(card.name).not.toContain('マナサージ');
+      expect(card.text).not.toContain('マナサージ');
+      expect(card.flavor ?? '').not.toContain('マナサージ');
     }
     for (const preset of PREBUILT_DECKS) {
       expect(preset.name).not.toContain('メモリー');
@@ -367,7 +370,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
 
     // Blue balance updates (5 cards)
     expect(CARD_MAP['blue_s01']).toMatchObject({
-      name: 'マナサージ',
+      name: '湧き出る力',
       type: 'spell',
       cost: 0,
       soulReq: { blue: 3 },
@@ -932,9 +935,17 @@ describe('Core Rules Engine', () => {
         })
       );
       const loaded = loadProfile();
+      expect(loaded.playerName).toBe('LegacyPlayer');
+      expect(loaded.coins).toBe(500);
+      expect(loaded.wins).toBe(3);
+      expect(loaded.losses).toBe(1);
       expect(loaded.ownedCards['rainbow_s01']).toBeUndefined();
       expect(loaded.ownedCards['red_u01']).toBe(4);
       expect(loaded.decks[0].cards).toEqual(['red_u01']);
+      // Legacy save is automatically migrated to the new SOUL ENERGY storage key
+      const migratedRaw = mockLocalStorage.getItem('soul_energy_tcg_profile_v1');
+      expect(migratedRaw).not.toBeNull();
+      expect(JSON.parse(migratedRaw!).coins).toBe(500);
     } finally {
       if (prevLS === undefined) {
         delete (globalThis as Record<string, unknown>).localStorage;
@@ -1013,7 +1024,7 @@ describe('Core Rules Engine', () => {
       player1Name: 'P1',
       player0Deck: [
         'blue_u12', // 星詠みの大賢者 (Cost 5 / Blue 7 / Power 20)
-        'blue_s01', // マナサージ (Cost 0 / Blue 3 / +1 energy)
+        'blue_s01', // 湧き出る力 (Cost 0 / Blue 3 / +1 energy)
         'blue_s01',
         'blue_s01',
         'blue_s01',

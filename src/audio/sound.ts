@@ -28,7 +28,8 @@ export interface AudioSettings {
   seMuted: boolean;
 }
 
-const AUDIO_STORAGE_KEY = 'soul_memory_audio_prefs_v1';
+const AUDIO_STORAGE_KEY = 'soul_energy_audio_prefs_v1';
+const LEGACY_AUDIO_STORAGE_KEY = 'soul_memory_audio_prefs_v1';
 
 type AudioContextCtor = typeof AudioContext;
 
@@ -46,13 +47,22 @@ function loadAudioSettings(): AudioSettings {
     if (typeof window === 'undefined' || !window.localStorage) {
       return { bgmMuted: false, seMuted: false };
     }
-    const raw = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+    let raw = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+    let migrated = false;
+    if (!raw) {
+      raw = window.localStorage.getItem(LEGACY_AUDIO_STORAGE_KEY);
+      if (raw) migrated = true;
+    }
     if (!raw) return { bgmMuted: false, seMuted: false };
     const parsed = JSON.parse(raw) as Partial<AudioSettings>;
-    return {
+    const settings: AudioSettings = {
       bgmMuted: Boolean(parsed.bgmMuted),
       seMuted: Boolean(parsed.seMuted),
     };
+    if (migrated) {
+      saveAudioSettings(settings);
+    }
+    return settings;
   } catch {
     return { bgmMuted: false, seMuted: false };
   }
