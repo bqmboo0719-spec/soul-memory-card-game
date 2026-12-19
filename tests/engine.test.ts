@@ -518,8 +518,9 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     ).toBe(true);
   });
 
-  it('validates all prebuilt decks and all 7 CPU opponent decks as legal 40-card decks', () => {
-    expect(CPU_OPPONENTS.length).toBeGreaterThanOrEqual(7);
+  it('validates all prebuilt decks and all 6 class CPU opponent decks as legal 40-card decks (Arcadia removed)', () => {
+    expect(CPU_OPPONENTS.length).toBe(6);
+    expect(CPU_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss')).toBe(false);
     for (const preset of PREBUILT_DECKS) {
       expect(validateDeck(preset.cards).valid, preset.name).toBe(true);
     }
@@ -2646,12 +2647,14 @@ describe('Core Rules Engine', () => {
     expect(getUnitEffectivePower(blackState, 0, ghoulUnit)).toBe(4);
   });
 
-  it('completes full simulated CPU vs CPU games cleanly under all new mechanics & curated 120-card decks', () => {
+  it('completes full simulated CPU vs CPU games cleanly under all new mechanics & tuned 6-class NPC decks', () => {
     const matchups: Array<[number, number]> = [
       [0, 1], // Red (rebalanced) vs Blue (with OF unit!)
       [2, 3], // Green (Soul-summon) vs Pink (Deck recruit + 瞬姫カルメン)
       [4, 5], // White (Freeze trump + Anti-cheat meta) vs Black (Hades/Necrolord/インフェルノ・サモン)
-      [3, 6], // Pink (Deck recruit) vs 6-Color Grand Master Boss!
+      [0, 4], // Red (vanilla power + burn) vs White (Blocker + removal)
+      [1, 5], // Blue (OF combo) vs Black (Mill + revive)
+      [2, 0], // Green (Soul ramp + Yggdra) vs Red (Aggro/burn)
     ];
 
     for (const [idxA, idxB] of matchups) {

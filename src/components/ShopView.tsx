@@ -4,8 +4,10 @@ import { soundEngine } from '../audio/sound';
 import {
   getCollectionStats,
   openCardPack,
+  PACK_CATALOG,
   PACK_PRICE,
   PackResultCard,
+  PackType,
   PlayerProfile,
 } from '../store/collection';
 import { CardView } from './CardView';
@@ -15,44 +17,13 @@ interface ShopViewProps {
   onUpdateProfile: (next: PlayerProfile) => void;
 }
 
-const PACKS = [
-  {
-    id: 'standard' as const,
-    name: 'ソウルエナジー基本パック',
-    subtitle: '全120種（6クラス×20種）から5枚封入！',
-    gradient: 'linear-gradient(135deg, #1e1b4b, #312e81 45%, #581c87)',
-    border: '#818cf8',
-  },
-  {
-    id: 'red_blue' as const,
-    name: '紅蓮＆蒼穹ブースター',
-    subtitle: 'ファイター(赤)＆マジシャン(青)のカードが出やすい！',
-    gradient: 'linear-gradient(135deg, #7f1d1d, #1e3a8a)',
-    border: '#38bdf8',
-  },
-  {
-    id: 'green_pink' as const,
-    name: '翠森＆桜舞ブースター',
-    subtitle: 'サモナー(緑)＆ダンサー(桃)のカードが出やすい！',
-    gradient: 'linear-gradient(135deg, #14532d, #831843)',
-    border: '#34d399',
-  },
-  {
-    id: 'white_black' as const,
-    name: '聖光＆冥府ブースター',
-    subtitle: 'プリースト(白)＆ネクロマンサー(黒)のカードが出やすい！',
-    gradient: 'linear-gradient(135deg, #334155, #4c1d95)',
-    border: '#c084fc',
-  },
-];
-
 export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) => {
   const [pulled, setPulled] = useState<PackResultCard[] | null>(null);
   const [revealed, setRevealed] = useState<boolean[]>([false, false, false, false, false]);
 
   const stats = getCollectionStats(profile);
 
-  const handleBuyPack = (packId: (typeof PACKS)[number]['id']) => {
+  const handleBuyPack = (packId: PackType) => {
     const res = openCardPack(profile, packId);
     if (!res) return;
     soundEngine.playSe('packOpen');
@@ -124,7 +95,7 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
           gap: 16,
         }}
       >
-        {PACKS.map((pack) => (
+        {PACK_CATALOG.map((pack) => (
           <div
             key={pack.id}
             style={{

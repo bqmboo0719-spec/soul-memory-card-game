@@ -1,24 +1,28 @@
 import React from 'react';
-import { Bot, Coins, Swords } from 'lucide-react';
+import { Bot, Coins, Crown, Flame, Swords } from 'lucide-react';
 import { CPU_OPPONENTS, CpuOpponent } from '../../shared/cards';
 import { validateDeck } from '../../shared/engine';
 import { COLOR_META } from '../../shared/types';
 import { PlayerProfile } from '../store/collection';
+import { SPIRAL_TOWER_ENTRY_FEE } from '../store/spiralTower';
 
 interface CpuLobbyProps {
   profile: PlayerProfile;
   onSelectDeck: (deckId: string) => void;
   onStartBattle: (opponent: CpuOpponent, deckCards: string[]) => void;
+  onOpenSpiralTower?: () => void;
 }
 
 export const CpuLobby: React.FC<CpuLobbyProps> = ({
   profile,
   onSelectDeck,
   onStartBattle,
+  onOpenSpiralTower,
 }) => {
   const activeDeck =
     profile.decks.find((d) => d.id === profile.activeDeckId) ?? profile.decks[0];
   const deckValidation = validateDeck(activeDeck?.cards ?? []);
+  const activeTowerRun = profile.spiralTowerRun;
 
   return (
     <div className="page-container">
@@ -37,10 +41,10 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
         <div>
           <h2 style={{ margin: 0, fontSize: 21 }}>
             <Bot size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-            CPU バトルアリーナ（全7体のライバル）
+            CPU バトルアリーナ（全6クラスのライバル）
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            6クラスの代表と、6色すべてを操るグランドマスターに挑戦！ 勝利するとコインを獲得できます。
+            赤・青・緑・桃・白・黒の6クラス代表に挑戦！ 勝利するとコインを獲得できます。
           </p>
         </div>
 
@@ -64,6 +68,59 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
           )}
         </div>
       </div>
+
+      {/* SPIRAL TOWER EVENT PROMO BANNER */}
+      {onOpenSpiralTower && (
+        <div
+          className="glass-panel tower-promo-banner"
+          style={{
+            padding: '16px 20px',
+            marginBottom: 18,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 14,
+          }}
+        >
+          <div style={{ maxWidth: 740 }}>
+            <div
+              className="font-display"
+              style={{
+                fontSize: 11,
+                fontWeight: 900,
+                color: '#fde047',
+                letterSpacing: '0.14em',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                marginBottom: 4,
+              }}
+            >
+              <Crown size={13} /> NEW 5-MATCH GAUNTLET EVENT
+            </div>
+            <h3 style={{ margin: '0 0 4px', fontSize: 18, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <Flame size={18} color="#fbbf24" />
+              螺旋の塔（5連戦NPCガントレット）
+              {activeTowerRun && (
+                <span className="tower-active-mini-badge">
+                  挑戦中 第{activeTowerRun.wins + 1}層
+                </span>
+              )}
+            </h3>
+            <p style={{ margin: 0, fontSize: 12.5, color: '#e2e8f0', lineHeight: 1.5 }}>
+              参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong> で6クラスからランダム5体と連戦！
+              3勝で黒字転換（400コイン＋1パック）、<strong>5連勝完全制覇で1,200コイン＋ランダムパック4個</strong>を獲得！
+            </p>
+          </div>
+          <button className="btn btn-gold" onClick={onOpenSpiralTower}>
+            <Crown size={15} />
+            {activeTowerRun
+              ? `螺旋の塔を再開（第${activeTowerRun.wins + 1}層へ）`
+              : '螺旋の塔に挑む'}
+          </button>
+        </div>
+      )}
 
       <div
         style={{

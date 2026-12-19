@@ -2,16 +2,24 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   Copy,
+  Download,
   LayoutGrid,
   Plus,
   Search,
+  Share2,
   Trash2,
   Unlock,
   X,
 } from 'lucide-react';
 import { ALL_CARDS, CARD_MAP } from '../../shared/cards';
+import {
+  analyzeDeckOwnership,
+  decodeDeckCode,
+  encodeDeckCode,
+} from '../../shared/deckCode';
 import { getEffectiveSoulReq, validateDeck } from '../../shared/engine';
 import {
   BASE_COLORS,
@@ -71,14 +79,27 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   const [onlyOwned, setOnlyOwned] = useState(false);
   const [zoomedCard, setZoomedCard] = useState<CardDef | null>(null);
 
+  // Deck Code export/import state
+  const [exportedCode, setExportedCode] = useState<string | null>(null);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importInput, setImportInput] = useState('');
+  const [deckCodeNotice, setDeckCodeNotice] = useState<{
+    tone: 'success' | 'warn';
+    message: string;
+  } | null>(null);
+
   useEffect(() => {
-    if (!zoomedCard) return;
+    if (!zoomedCard && !importModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setZoomedCard(null);
+      if (e.key === 'Escape') {
+        setZoomedCard(null);
+        setImportModalOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [zoomedCard]);
+  }, [zoomedCard, importModalOpen]);
 
   const currentDeck: SavedDeck | undefined =
     profile.decks.find((d) => d.id === selectedDeckId) ?? profile.decks[0];
@@ -97,6 +118,127 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     () => validateDeck(currentDeck?.cards ?? []),
     [currentDeck]
   );
+
+  const currentOwnership = useMemo(
+    () =>
+      analyzeDeckOwnership(currentDeck?.cards ?? [], (id) =>
+        getOwnedCount(profile, id)
+      ),
+    [currentDeck, profile]
+  );
+
+  const decodedImportPreview = useMemo(() => {
+    if (!importInput.trim()) return null;
+    return decodeDeckCode(importInput);
+  }, [importInput]);
+
+  const importOwnershipPreview = useMemo(() => {
+    if (!decodedImportPreview || !decodedImportPreview.ok) return null;
+    return analyzeDeckOwnership(decodedImportPreview.cards, (id) =>
+      getOwnedCount(profile, id)
+    );
+  }, [decodedImportPreview, profile]);
+
+  const copyTextToClipboard = async (text: string): Promise<boolean> => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleExportDeckCode = async () => {
+    if (!currentDeck || currentDeck.cards.length === 0) return;
+    try {
+      const code = encodeDeckCode(currentDeck.cards, currentDeck.name);
+      setExportedCode(code);
+      const copied = await copyTextToClipboard(code);
+      setCopiedFeedback(copied);
+      setDeckCodeNotice({
+        tone: 'success',
+        message: copied
+          ? `「${currentDeck.name}」のデッキコードを発行し、クリップボードにコピーしました！`
+          : `「${currentDeck.name}」のデッキコードを発行しました。下のコードをコピーして共有できます。`,
+      });
+      if (copied) {
+        window.setTimeout(() => setCopiedFeedback(false), 2400);
+      }
+    } catch (err) {
+      setDeckCodeNotice({
+        tone: 'warn',
+        message: err instanceof Error ? err.message : 'デッキコードの発行に失敗しました',
+      });
+    }
+  };
+
+  const handleImportDeck = (mode: 'new' | 'overwrite') => {
+    const decoded = decodeDeckCode(importInput);
+    if (!decoded.ok) return;
+
+    const missing = analyzeDeckOwnership(decoded.cards, (id) =>
+      getOwnedCount(profile, id)
+    );
+    const importedName = decoded.name || `インポートデッキ ${profile.decks.length + 1}`;
+
+    if (mode === 'new' || !currentDeck) {
+      const id = `deck_${Date.now()}`;
+      const newDeck: SavedDeck = {
+        id,
+        name: importedName,
+        cards: [...decoded.cards],
+      };
+      onUpdateProfile({
+        ...profile,
+        decks: [...profile.decks, newDeck],
+        activeDeckId: id,
+      });
+      setSelectedDeckId(id);
+    } else {
+      const nextDecks = profile.decks.map((d) =>
+        d.id === currentDeck.id
+          ? {
+              ...d,
+              name: decoded.name || d.name,
+              cards: [...decoded.cards],
+            }
+          : d
+      );
+      onUpdateProfile({ ...profile, decks: nextDecks });
+    }
+
+    setImportModalOpen(false);
+    setImportInput('');
+    setExportedCode(null);
+
+    if (missing.totalMissingCopies > 0 && !profile.unlockAllTestMode) {
+      setDeckCodeNotice({
+        tone: 'warn',
+        message: `デッキ「${importedName}」（${decoded.totalCount}枚）を読み込みました。未所持カードが${missing.totalMissingCopies}枚含まれます（全カード解放モードONですぐ使用可）。`,
+      });
+    } else {
+      setDeckCodeNotice({
+        tone: 'success',
+        message: `デッキ「${importedName}」（${decoded.totalCount}枚）を読み込みました！`,
+      });
+    }
+  };
 
   const filteredCards = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -277,6 +419,30 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
+            className="btn btn-primary"
+            disabled={!currentDeck || deckTotalCount === 0}
+            onClick={handleExportDeckCode}
+            title="現在選択中のデッキをコンパクトな共有コードとして発行＆コピーします"
+          >
+            {copiedFeedback ? <Check size={15} /> : <Share2 size={15} />}
+            {copiedFeedback ? 'コピー完了！' : 'デッキコード発行（コピー）'}
+          </button>
+
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setImportModalOpen(true);
+              setImportInput('');
+            }}
+            title="共有されたデッキコード（SE1:...）を貼り付けてデッキを読み込みます"
+          >
+            <Download size={15} />
+            デッキコードから読み込み
+          </button>
+
+          <button
+            type="button"
             className={`btn ${viewMode === 'overview' ? 'btn-primary' : 'btn-emerald'}`}
             onClick={() =>
               setViewMode((prev) => (prev === 'overview' ? 'catalog' : 'overview'))
@@ -311,6 +477,71 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
           </button>
         </div>
       </div>
+
+      {/* DECK CODE FEEDBACK & EXPORTED CODE BOX */}
+      {(exportedCode || deckCodeNotice) && (
+        <div
+          className={`glass-panel deck-code-banner ${
+            deckCodeNotice?.tone === 'warn' ? 'is-warn' : 'is-success'
+          }`}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700 }}>
+              {deckCodeNotice?.tone === 'warn' ? (
+                <AlertTriangle size={16} color="#fbbf24" />
+              ) : (
+                <CheckCircle2 size={16} color="#34d399" />
+              )}
+              <span>{deckCodeNotice?.message ?? 'デッキコードを発行しました'}</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setExportedCode(null);
+                setDeckCodeNotice(null);
+              }}
+            >
+              <X size={13} /> 閉じる
+            </button>
+          </div>
+
+          {exportedCode && (
+            <div className="deck-code-output-row">
+              <input
+                type="text"
+                readOnly
+                className="input-field deck-code-readonly"
+                value={exportedCode}
+                onFocus={(e) => e.currentTarget.select()}
+                aria-label="発行されたデッキコード"
+              />
+              <button
+                type="button"
+                className="btn btn-gold btn-sm"
+                onClick={async () => {
+                  const ok = await copyTextToClipboard(exportedCode);
+                  if (ok) {
+                    setCopiedFeedback(true);
+                    window.setTimeout(() => setCopiedFeedback(false), 2400);
+                  }
+                }}
+              >
+                {copiedFeedback ? <Check size={14} /> : <Copy size={14} />}
+                {copiedFeedback ? 'コピー済み' : '再コピー'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {viewMode === 'overview' ? (
         /* ================= VISUAL DECK CARD OVERVIEW ================= */
@@ -762,6 +993,16 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                   )}
                 </div>
 
+                {!profile.unlockAllTestMode && currentOwnership.totalMissingCopies > 0 && (
+                  <div className="deck-missing-notice">
+                    <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                    <span>
+                      未所持カードが <strong>{currentOwnership.totalMissingCopies}枚</strong>{' '}
+                      含まれます（全カード解放モードONですぐ使用可）
+                    </span>
+                  </div>
+                )}
+
                 {/* Cost Curve */}
                 <div
                   style={{
@@ -915,6 +1156,157 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ================= DECK CODE IMPORT MODAL ================= */}
+      {importModalOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setImportModalOpen(false)}
+        >
+          <div
+            className="modal-card deck-code-import-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header-bar">
+              <h3 style={{ margin: 0, fontSize: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Download size={18} color="#38bdf8" />
+                デッキコードから読み込み
+              </h3>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setImportModalOpen(false)}
+              >
+                <X size={14} /> 閉じる
+              </button>
+            </div>
+
+            <p style={{ margin: '0 0 12px', fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.55 }}>
+              Discord等で共有されたデッキコード（<code>SE1:...</code>）を貼り付けてください。
+              新規デッキとして追加するか、現在選択中のデッキに上書きできます。
+            </p>
+
+            <textarea
+              className="input-field deck-code-textarea"
+              rows={3}
+              value={importInput}
+              onChange={(e) => setImportInput(e.target.value)}
+              placeholder="SE1:... のデッキコードをここに貼り付け"
+              autoFocus
+            />
+
+            {/* Live validation & preview */}
+            {decodedImportPreview && !decodedImportPreview.ok && (
+              <div className="deck-import-error">
+                <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                <span>{decodedImportPreview.error}</span>
+              </div>
+            )}
+
+            {decodedImportPreview && decodedImportPreview.ok && (
+              <div className="deck-import-preview">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    marginBottom: 8,
+                  }}
+                >
+                  <strong style={{ fontSize: 14, color: '#f8fafc' }}>
+                    {decodedImportPreview.name ?? '（デッキ名なし）'}
+                  </strong>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 800,
+                      color: decodedImportPreview.isCompleteDeck ? '#6ee7b7' : '#fde047',
+                    }}
+                  >
+                    {decodedImportPreview.totalCount} / 40枚
+                    {decodedImportPreview.isCompleteDeck ? ' (対戦可能)' : ' (未完成デッキ)'}
+                  </span>
+                </div>
+
+                {/* Color breakdown preview */}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {BASE_COLORS.map((col) => {
+                    const cnt = decodedImportPreview.cards.filter(
+                      (id) => CARD_MAP[id]?.color === col
+                    ).length;
+                    if (cnt === 0) return null;
+                    return (
+                      <span
+                        key={col}
+                        className="soul-pip"
+                        style={{ borderColor: COLOR_META[col].hex }}
+                      >
+                        <span className="soul-dot" style={{ background: COLOR_META[col].hex }} />
+                        {COLOR_META[col].jpColor} {cnt}
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {/* Missing owned cards info */}
+                {importOwnershipPreview &&
+                  importOwnershipPreview.totalMissingCopies > 0 &&
+                  !profile.unlockAllTestMode && (
+                    <div className="deck-missing-notice" style={{ marginTop: 8 }}>
+                      <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                      <div>
+                        <div>
+                          未所持カードが{' '}
+                          <strong>{importOwnershipPreview.totalMissingCopies}枚</strong>{' '}
+                          含まれます（全カード解放モードONですぐ使用可）。そのまま取り込めます。
+                        </div>
+                        <div style={{ fontSize: 11, color: '#fde68a', marginTop: 3 }}>
+                          不足例:{' '}
+                          {importOwnershipPreview.missingEntries
+                            .slice(0, 4)
+                            .map((m) => `${m.card.name}(不足${m.short})`)
+                            .join(' / ')}
+                          {importOwnershipPreview.missingEntries.length > 4
+                            ? ` ほか${importOwnershipPreview.missingEntries.length - 4}種`
+                            : ''}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+              </div>
+            )}
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 8,
+                flexWrap: 'wrap',
+                marginTop: 14,
+              }}
+            >
+              <button
+                type="button"
+                className="btn"
+                disabled={!decodedImportPreview?.ok || !currentDeck}
+                onClick={() => handleImportDeck('overwrite')}
+              >
+                現在のデッキに上書き
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!decodedImportPreview?.ok}
+                onClick={() => handleImportDeck('new')}
+              >
+                <Plus size={15} /> 新規デッキとして読み込み
+              </button>
+            </div>
           </div>
         </div>
       )}

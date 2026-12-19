@@ -55,6 +55,9 @@ interface BattleBoardProps {
   viewerId: PlayerId;
   mode: 'cpu' | 'pvp';
   rewardCoins?: number;
+  eventBadge?: string;
+  resultBanner?: string;
+  exitLabel?: string;
   rematchRequestedByOpp?: boolean;
   rematchSentByMe?: boolean;
   errorToast?: string | null;
@@ -213,6 +216,9 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   viewerId,
   mode,
   rewardCoins,
+  eventBadge,
+  resultBanner,
+  exitLabel,
   rematchRequestedByOpp,
   rematchSentByMe,
   errorToast,
@@ -762,6 +768,21 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             >
               TURN {state.turnNumber}
             </span>
+            {eventBadge && (
+              <span
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 8,
+                  background: 'linear-gradient(135deg, rgba(217,119,6,0.28), rgba(168,85,247,0.28))',
+                  border: '1px solid rgba(251,191,36,0.55)',
+                  color: '#fef08a',
+                  fontSize: 12,
+                  fontWeight: 900,
+                }}
+              >
+                {eventBadge}
+              </span>
+            )}
             <span style={{ fontSize: 13, fontWeight: 800 }}>
               {state.phase === 'mulligan'
                 ? 'マリガンフェイズ'
@@ -2672,6 +2693,31 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             <p style={{ fontSize: 14, color: '#cbd5e1', margin: '0 0 14px' }}>
               {state.winReason}
             </p>
+            {resultBanner && (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 18px',
+                  borderRadius: 999,
+                  background:
+                    state.winner === viewerId
+                      ? 'rgba(251, 191, 36, 0.2)'
+                      : 'rgba(244, 63, 94, 0.18)',
+                  border:
+                    state.winner === viewerId
+                      ? '1px solid #facc15'
+                      : '1px solid rgba(251, 113, 133, 0.6)',
+                  color: state.winner === viewerId ? '#fef08a' : '#fecdd3',
+                  fontWeight: 900,
+                  marginBottom: 18,
+                  fontSize: 13.5,
+                }}
+              >
+                {resultBanner}
+              </div>
+            )}
             {mode === 'cpu' && state.winner === viewerId && rewardCoins && (
               <div
                 style={{
@@ -2711,8 +2757,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   {mode === 'pvp' ? '再戦を申し込む' : 'もう1戦する'}
                 </button>
               )}
-              <button className="btn" onClick={onExit}>
-                ロビーに戻る
+              <button className={onRematch ? 'btn' : 'btn btn-gold'} onClick={onExit}>
+                {exitLabel ?? 'ロビーに戻る'}
               </button>
             </div>
           </div>

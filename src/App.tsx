@@ -3,6 +3,7 @@ import {
   BookOpen,
   Bot,
   Coins,
+  Crown,
   Globe,
   Home,
   Layers,
@@ -25,14 +26,20 @@ import { CpuLobby } from './components/CpuLobby';
 import { DeckBuilder } from './components/DeckBuilder';
 import { PvPLobby } from './components/PvPLobby';
 import { ShopView } from './components/ShopView';
+import { SpiralTowerView } from './components/SpiralTowerView';
 import {
   getCollectionStats,
   loadProfile,
   PlayerProfile,
   saveProfile,
 } from './store/collection';
+import {
+  resolveSpiralTowerMatch,
+  SPIRAL_TOWER_FLOORS,
+  SpiralTowerOutcome,
+} from './store/spiralTower';
 
-type NavPage = 'home' | 'cpu' | 'pvp' | 'deck' | 'shop' | 'rules';
+type NavPage = 'home' | 'cpu' | 'tower' | 'pvp' | 'deck' | 'shop' | 'rules';
 
 export const App: React.FC = () => {
   const [page, setPage] = useState<NavPage>('home');
@@ -45,13 +52,15 @@ export const App: React.FC = () => {
     return soundEngine.subscribe(setAudioSettings);
   }, []);
 
-  // CPU Battle state
+  // CPU Battle state (shared by standard CPU battles and Spiral Tower floors)
   const [cpuMatch, setCpuMatch] = useState<{
     opponent: CpuOpponent;
     playerDeck: string[];
     state: GameState;
     rewardClaimed: boolean;
+    towerFloor?: number;
   } | null>(null);
+  const [towerOutcome, setTowerOutcome] = useState<SpiralTowerOutcome | null>(null);
   const [cpuError, setCpuError] = useState<string | null>(null);
   const cpuTimerRef = useRef<number | null>(null);
 
@@ -60,8 +69,12 @@ export const App: React.FC = () => {
     saveProfile(next);
   };
 
-  // Start CPU Battle
-  const startCpuBattle = (opponent: CpuOpponent, playerDeck: string[]) => {
+  // Start CPU Battle (normal or Spiral Tower floor)
+  const startCpuBattle = (
+    opponent: CpuOpponent,
+    playerDeck: string[],
+    towerFloor?: number
+  ) => {
     const initial = createInitialGameState({
       player0Name: profile.playerName || 'プレイヤー',
       player1Name: opponent.name,
@@ -73,6 +86,7 @@ export const App: React.FC = () => {
       playerDeck,
       state: initial,
       rewardClaimed: false,
+      towerFloor,
     });
     setCpuError(null);
   };
@@ -100,12 +114,20 @@ export const App: React.FC = () => {
     if (state.phase === 'gameover' && !rewardClaimed) {
       const won = state.winner === 0;
       setCpuMatch((prev) => (prev ? { ...prev, rewardClaimed: true } : prev));
-      updateProfile({
-        ...profile,
-        coins: profile.coins + (won ? opponent.rewardCoins : 0),
-        wins: profile.wins + (won ? 1 : 0),
-        losses: profile.losses + (won ? 0 : 1),
-      });
+      if (cpuMatch.towerFloor !== undefined) {
+        const res = resolveSpiralTowerMatch(profile, won);
+        if (res) {
+          updateProfile(res.nextProfile);
+          setTowerOutcome(res.outcome);
+        }
+      } else {
+        updateProfile({
+          ...profile,
+          coins: profile.coins + (won ? opponent.rewardCoins : 0),
+          wins: profile.wins + (won ? 1 : 0),
+          losses: profile.losses + (won ? 0 : 1),
+        });
+      }
       return;
     }
 
@@ -173,13 +195,29 @@ export const App: React.FC = () => {
             <Home size={15} /> ホーム
           </button>
           <button
-            className={`nav-tab ${page === 'cpu' || cpuMatch ? 'active' : ''}`}
+            className={`nav-tab ${
+              (page === 'cpu' && !cpuMatch) || (cpuMatch && !cpuMatch.towerFloor) ? 'active' : ''
+            }`}
             onClick={() => {
               setCpuMatch(null);
               setPage('cpu');
             }}
           >
             <Bot size={15} /> CPUバトル
+          </button>
+          <button
+            className={`nav-tab nav-tab-tower ${
+              (page === 'tower' && !cpuMatch) || Boolean(cpuMatch?.towerFloor) ? 'active' : ''
+            }`}
+            onClick={() => {
+              setCpuMatch(null);
+              setPage('tower');
+            }}
+          >
+            <Crown size={15} color="#fde047" /> 螺旋の塔
+            {profile.spiralTowerRun && (
+              <span className="nav-tower-badge">{profile.spiralTowerRun.wins + 1}F</span>
+            )}
           </button>
           <button
             className={`nav-tab ${page === 'pvp' && !cpuMatch ? 'active' : ''}`}
@@ -249,19 +287,45 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* ACTIVE CPU BATTLE SCREEN */}
+      {/* ACTIVE CPU / SPIRAL TOWER BATTLE SCREEN */}
       {cpuMatch ? (
         <BattleBoard
           state={cpuMatch.state}
           viewerId={0}
           mode="cpu"
-          rewardCoins={cpuMatch.opponent.rewardCoins}
+          rewardCoins={cpuMatch.towerFloor ? undefined : cpuMatch.opponent.rewardCoins}
+          eventBadge={
+            cpuMatch.towerFloor
+              ? `🏰 螺旋の塔 第${cpuMatch.towerFloor}層 / 全${SPIRAL_TOWER_FLOORS}層`
+              : undefined
+          }
+          resultBanner={
+            cpuMatch.towerFloor
+              ? cpuMatch.state.winner === 0
+                ? cpuMatch.towerFloor >= SPIRAL_TOWER_FLOORS
+                  ? '👑 螺旋の塔 完全制覇！（5連勝達成）豪華報酬を受け取ろう！'
+                  : `✨ 第${cpuMatch.towerFloor}層 突破！ 第${cpuMatch.towerFloor + 1}層へ進もう！`
+                : `💀 第${cpuMatch.towerFloor}層で敗退… 獲得報酬を確認しよう`
+              : undefined
+          }
+          exitLabel={
+            cpuMatch.towerFloor
+              ? cpuMatch.state.winner === 0 && cpuMatch.towerFloor < SPIRAL_TOWER_FLOORS
+                ? '次の階層へ進む'
+                : '結果・報酬を確認する'
+              : 'ロビーに戻る'
+          }
           errorToast={cpuError}
           onAction={handleCpuHumanAction}
-          onRematch={() => startCpuBattle(cpuMatch.opponent, cpuMatch.playerDeck)}
+          onRematch={
+            cpuMatch.towerFloor
+              ? undefined
+              : () => startCpuBattle(cpuMatch.opponent, cpuMatch.playerDeck)
+          }
           onExit={() => {
+            const wasTower = Boolean(cpuMatch.towerFloor);
             setCpuMatch(null);
-            setPage('cpu');
+            setPage(wasTower ? 'tower' : 'cpu');
           }}
         />
       ) : (
@@ -306,11 +370,17 @@ export const App: React.FC = () => {
                     <button className="btn btn-primary" onClick={() => setPage('cpu')}>
                       <Swords size={16} /> CPUバトルを始める
                     </button>
+                    <button className="btn btn-gold" onClick={() => setPage('tower')}>
+                      <Crown size={16} />{' '}
+                      {profile.spiralTowerRun
+                        ? `螺旋の塔を再開 (${profile.spiralTowerRun.wins + 1}F)`
+                        : '螺旋の塔（5連戦）に挑む'}
+                    </button>
                     <button className="btn btn-emerald" onClick={() => setPage('pvp')}>
                       <Globe size={16} /> オンライン1vs1対戦
                     </button>
-                    <button className="btn btn-gold" onClick={() => setPage('shop')}>
-                      <PackageOpen size={16} /> パックを開封する ({profile.coins}コイン)
+                    <button className="btn" onClick={() => setPage('shop')}>
+                      <PackageOpen size={16} /> パック開封 ({profile.coins}コイン)
                     </button>
                     <button className="btn" onClick={() => setPage('deck')}>
                       <Layers size={16} /> デッキを組む
@@ -381,7 +451,23 @@ export const App: React.FC = () => {
               onSelectDeck={(deckId) =>
                 updateProfile({ ...profile, activeDeckId: deckId })
               }
-              onStartBattle={startCpuBattle}
+              onStartBattle={(opp, deck) => startCpuBattle(opp, deck)}
+              onOpenSpiralTower={() => setPage('tower')}
+            />
+          )}
+
+          {/* SPIRAL TOWER */}
+          {page === 'tower' && (
+            <SpiralTowerView
+              profile={profile}
+              recentOutcome={towerOutcome}
+              onDismissOutcome={() => setTowerOutcome(null)}
+              onSelectDeck={(deckId) =>
+                updateProfile({ ...profile, activeDeckId: deckId })
+              }
+              onUpdateProfile={updateProfile}
+              onStartFloorBattle={(opp, deck, floor) => startCpuBattle(opp, deck, floor)}
+              onOutcomeProduced={(outcome) => setTowerOutcome(outcome)}
             />
           )}
 

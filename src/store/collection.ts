@@ -1,10 +1,20 @@
-import { ALL_CARDS, CARD_MAP, PREBUILT_DECKS } from '../../shared/cards';
+import { ALL_CARDS, CARD_MAP, CPU_OPPONENTS, PREBUILT_DECKS } from '../../shared/cards';
 import { CardDef } from '../../shared/types';
 
 export interface SavedDeck {
   id: string;
   name: string;
   cards: string[];
+}
+
+export interface SpiralTowerRun {
+  id: string;
+  deckId: string;
+  deckName: string;
+  deckCards: string[];
+  opponentIds: string[]; // 5 distinct opponent IDs from CPU_OPPONENTS
+  wins: number; // 0..4 while run is active
+  startedAt: number;
 }
 
 export interface PlayerProfile {
@@ -16,7 +26,63 @@ export interface PlayerProfile {
   decks: SavedDeck[];
   activeDeckId: string;
   unlockAllTestMode: boolean;
+  spiralTowerRun: SpiralTowerRun | null;
+  spiralTowerClears: number;
+  spiralTowerBestWins: number;
 }
+
+export type PackType = 'standard' | 'red_blue' | 'green_pink' | 'white_black';
+
+export interface PackInfo {
+  id: PackType;
+  name: string;
+  shortName: string;
+  subtitle: string;
+  gradient: string;
+  border: string;
+}
+
+export const PACK_CATALOG: PackInfo[] = [
+  {
+    id: 'standard',
+    name: 'ソウルエナジー基本パック',
+    shortName: '基本パック',
+    subtitle: '全120種（6クラス×20種）から5枚封入！',
+    gradient: 'linear-gradient(135deg, #1e1b4b, #312e81 45%, #581c87)',
+    border: '#818cf8',
+  },
+  {
+    id: 'red_blue',
+    name: '紅蓮＆蒼穹ブースター',
+    shortName: '紅蓮＆蒼穹',
+    subtitle: 'ファイター(赤)＆マジシャン(青)のカードが出やすい！',
+    gradient: 'linear-gradient(135deg, #7f1d1d, #1e3a8a)',
+    border: '#38bdf8',
+  },
+  {
+    id: 'green_pink',
+    name: '翠森＆桜舞ブースター',
+    shortName: '翠森＆桜舞',
+    subtitle: 'サモナー(緑)＆ダンサー(桃)のカードが出やすい！',
+    gradient: 'linear-gradient(135deg, #14532d, #831843)',
+    border: '#34d399',
+  },
+  {
+    id: 'white_black',
+    name: '聖光＆冥府ブースター',
+    shortName: '聖光＆冥府',
+    subtitle: 'プリースト(白)＆ネクロマンサー(黒)のカードが出やすい！',
+    gradient: 'linear-gradient(135deg, #334155, #4c1d95)',
+    border: '#c084fc',
+  },
+];
+
+// Future-proof pool for random reward packs (Set 2 / Set 3 packs can be appended to PACK_CATALOG)
+export const REWARD_PACK_POOL: PackType[] = PACK_CATALOG.map((p) => p.id);
+
+export const PACK_INFO_MAP: Record<PackType, PackInfo> = Object.fromEntries(
+  PACK_CATALOG.map((p) => [p.id, p])
+) as Record<PackType, PackInfo>;
 
 const STORAGE_KEY = 'soul_memory_tcg_profile_v1';
 export const PACK_PRICE = 100;
@@ -50,13 +116,16 @@ export function createDefaultProfile(): PlayerProfile {
   }));
   return {
     playerName: 'プレイヤー',
-    coins: 300, // Start with 300 coins so player can open 3 packs right away!
+    coins: 300, // Start with 300 coins so player can open 3 packs or enter Spiral Tower right away!
     wins: 0,
     losses: 0,
     ownedCards: buildStarterOwnedCards(),
     decks,
     activeDeckId: decks[0].id,
     unlockAllTestMode: false,
+    spiralTowerRun: null,
+    spiralTowerClears: 0,
+    spiralTowerBestWins: 0,
   };
 }
 
@@ -93,6 +162,39 @@ export function loadProfile(): PlayerProfile {
       ? (parsed.activeDeckId as string)
       : finalDecks[0].id;
 
+    // Guard persisted Spiral Tower run against corrupted data or removed opponents/cards
+    const validOpponentIds = new Set(CPU_OPPONENTS.map((c) => c.id));
+    let sanitizedTowerRun: SpiralTowerRun | null = null;
+    if (parsed.spiralTowerRun && typeof parsed.spiralTowerRun === 'object') {
+      const r = parsed.spiralTowerRun as Partial<SpiralTowerRun>;
+      const oppIds = Array.isArray(r.opponentIds)
+        ? r.opponentIds.filter((id): id is string => typeof id === 'string' && validOpponentIds.has(id))
+        : [];
+      const distinctOppIds = new Set(oppIds);
+      const deckCards = Array.isArray(r.deckCards)
+        ? r.deckCards.filter((id): id is string => typeof id === 'string' && Boolean(CARD_MAP[id]))
+        : [];
+      if (
+        oppIds.length === 5 &&
+        distinctOppIds.size === 5 &&
+        deckCards.length === 40 &&
+        typeof r.wins === 'number' &&
+        Number.isInteger(r.wins) &&
+        r.wins >= 0 &&
+        r.wins < 5
+      ) {
+        sanitizedTowerRun = {
+          id: typeof r.id === 'string' && r.id ? r.id : `tower_${Date.now()}`,
+          deckId: typeof r.deckId === 'string' ? r.deckId : activeDeckId,
+          deckName: typeof r.deckName === 'string' && r.deckName.trim() ? r.deckName : '使用デッキ',
+          deckCards,
+          opponentIds: oppIds,
+          wins: r.wins,
+          startedAt: typeof r.startedAt === 'number' ? r.startedAt : Date.now(),
+        };
+      }
+    }
+
     return {
       playerName: parsed.playerName || fallback.playerName,
       coins: typeof parsed.coins === 'number' ? parsed.coins : fallback.coins,
@@ -102,6 +204,15 @@ export function loadProfile(): PlayerProfile {
       decks: finalDecks,
       activeDeckId,
       unlockAllTestMode: !!parsed.unlockAllTestMode,
+      spiralTowerRun: sanitizedTowerRun,
+      spiralTowerClears:
+        typeof parsed.spiralTowerClears === 'number' && parsed.spiralTowerClears >= 0
+          ? Math.floor(parsed.spiralTowerClears)
+          : 0,
+      spiralTowerBestWins:
+        typeof parsed.spiralTowerBestWins === 'number' && parsed.spiralTowerBestWins >= 0
+          ? Math.min(5, Math.floor(parsed.spiralTowerBestWins))
+          : 0,
     };
   } catch {
     return createDefaultProfile();
@@ -139,30 +250,38 @@ export interface PackResultCard {
   newCount: number;
 }
 
-function pickRandomByRarity(pool: CardDef[]): CardDef {
-  return pool[Math.floor(Math.random() * pool.length)];
+export interface RewardPackOpening {
+  packType: PackType;
+  packName: string;
+  shortName: string;
+  gradient: string;
+  border: string;
+  pulled: PackResultCard[];
 }
 
-export function openCardPack(
-  profile: PlayerProfile,
-  packType: 'standard' | 'red_blue' | 'green_pink' | 'white_black' = 'standard'
-): { nextProfile: PlayerProfile; pulled: PackResultCard[] } | null {
-  if (profile.coins < PACK_PRICE) return null;
+function pickRandomByRarity(pool: CardDef[], rng: () => number): CardDef {
+  return pool[Math.floor(rng() * pool.length) % pool.length];
+}
 
-  const filterPool = (cards: CardDef[]): CardDef[] => {
-    if (packType === 'red_blue') {
-      return cards.filter((c) => c.color === 'red' || c.color === 'blue');
-    }
-    if (packType === 'green_pink') {
-      return cards.filter((c) => c.color === 'green' || c.color === 'pink');
-    }
-    if (packType === 'white_black') {
-      return cards.filter((c) => c.color === 'white' || c.color === 'black');
-    }
-    return cards;
-  };
+function filterPackPool(packType: PackType): CardDef[] {
+  if (packType === 'red_blue') {
+    return ALL_CARDS.filter((c) => c.color === 'red' || c.color === 'blue');
+  }
+  if (packType === 'green_pink') {
+    return ALL_CARDS.filter((c) => c.color === 'green' || c.color === 'pink');
+  }
+  if (packType === 'white_black') {
+    return ALL_CARDS.filter((c) => c.color === 'white' || c.color === 'black');
+  }
+  return ALL_CARDS;
+}
 
-  const pool = filterPool(ALL_CARDS);
+export function rollPackCards(
+  ownedCards: Record<string, number>,
+  packType: PackType = 'standard',
+  rng: () => number = Math.random
+): { nextOwned: Record<string, number>; pulled: PackResultCard[] } {
+  const pool = filterPackPool(packType);
   const byRarity = {
     C: pool.filter((c) => c.rarity === 'C'),
     R: pool.filter((c) => c.rarity === 'R'),
@@ -171,20 +290,20 @@ export function openCardPack(
   };
 
   const rollCard = (guaranteedHigh: boolean): CardDef => {
-    const r = Math.random();
+    const r = rng();
     if (guaranteedHigh) {
-      if (r < 0.14 && byRarity.UR.length > 0) return pickRandomByRarity(byRarity.UR);
-      if (r < 0.45 && byRarity.SR.length > 0) return pickRandomByRarity(byRarity.SR);
-      return pickRandomByRarity(byRarity.R.length > 0 ? byRarity.R : pool);
+      if (r < 0.14 && byRarity.UR.length > 0) return pickRandomByRarity(byRarity.UR, rng);
+      if (r < 0.45 && byRarity.SR.length > 0) return pickRandomByRarity(byRarity.SR, rng);
+      return pickRandomByRarity(byRarity.R.length > 0 ? byRarity.R : pool, rng);
     } else {
-      if (r < 0.04 && byRarity.UR.length > 0) return pickRandomByRarity(byRarity.UR);
-      if (r < 0.18 && byRarity.SR.length > 0) return pickRandomByRarity(byRarity.SR);
-      if (r < 0.5 && byRarity.R.length > 0) return pickRandomByRarity(byRarity.R);
-      return pickRandomByRarity(byRarity.C.length > 0 ? byRarity.C : pool);
+      if (r < 0.04 && byRarity.UR.length > 0) return pickRandomByRarity(byRarity.UR, rng);
+      if (r < 0.18 && byRarity.SR.length > 0) return pickRandomByRarity(byRarity.SR, rng);
+      if (r < 0.5 && byRarity.R.length > 0) return pickRandomByRarity(byRarity.R, rng);
+      return pickRandomByRarity(byRarity.C.length > 0 ? byRarity.C : pool, rng);
     }
   };
 
-  const nextOwned = { ...profile.ownedCards };
+  const nextOwned = { ...ownedCards };
   const pulled: PackResultCard[] = [];
 
   for (let i = 0; i < 5; i++) {
@@ -199,11 +318,52 @@ export function openCardPack(
     });
   }
 
+  return { nextOwned, pulled };
+}
+
+export function openCardPack(
+  profile: PlayerProfile,
+  packType: PackType = 'standard',
+  rng: () => number = Math.random
+): { nextProfile: PlayerProfile; pulled: PackResultCard[] } | null {
+  if (profile.coins < PACK_PRICE) return null;
+  const { nextOwned, pulled } = rollPackCards(profile.ownedCards, packType, rng);
   const nextProfile: PlayerProfile = {
     ...profile,
     coins: profile.coins - PACK_PRICE,
     ownedCards: nextOwned,
   };
-
   return { nextProfile, pulled };
+}
+
+/**
+ * Grants N random packs drawn from REWARD_PACK_POOL directly into ownedCards
+ * (5 cards per pack, 5th guaranteed R/SR/UR) and returns detailed pack results for UI reveal.
+ */
+export function grantRandomRewardPacks(
+  ownedCards: Record<string, number>,
+  packCount: number,
+  rng: () => number = Math.random
+): { nextOwned: Record<string, number>; packs: RewardPackOpening[] } {
+  let currentOwned = { ...ownedCards };
+  const packs: RewardPackOpening[] = [];
+  const count = Math.max(0, Math.floor(packCount));
+
+  for (let i = 0; i < count; i++) {
+    const packType =
+      REWARD_PACK_POOL[Math.floor(rng() * REWARD_PACK_POOL.length) % REWARD_PACK_POOL.length];
+    const info = PACK_INFO_MAP[packType];
+    const rolled = rollPackCards(currentOwned, packType, rng);
+    currentOwned = rolled.nextOwned;
+    packs.push({
+      packType,
+      packName: info.name,
+      shortName: info.shortName,
+      gradient: info.gradient,
+      border: info.border,
+      pulled: rolled.pulled,
+    });
+  }
+
+  return { nextOwned: currentOwned, packs };
 }
