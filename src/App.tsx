@@ -64,7 +64,7 @@ export const App: React.FC = () => {
   const [cpuError, setCpuError] = useState<string | null>(null);
   const cpuTimerRef = useRef<number | null>(null);
 
-  // Cozy RPG Town / Inn Waltz BGM outside battles; automatically yields to Battle BGM during matches
+  // Warm Pokemon-Town BGM outside battles; automatically yields to Battle / Spiral Tower BGM during matches
   useEffect(() => {
     if (cpuMatch) {
       soundEngine.stopLobbyBgm();
@@ -305,8 +305,8 @@ export const App: React.FC = () => {
             onClick={() => soundEngine.toggleBgmMute()}
             title={
               audioSettings.bgmMuted
-                ? 'BGM（ロビー・バトル）をONにする'
-                : 'BGM（ロビー・バトル）をミュートする'
+                ? 'BGM（ホーム・バトル・螺旋の塔）をONにする'
+                : 'BGM（ホーム・バトル・螺旋の塔）をミュートする'
             }
           >
             <Music size={13} />
@@ -340,6 +340,7 @@ export const App: React.FC = () => {
           state={cpuMatch.state}
           viewerId={0}
           mode="cpu"
+          bgmTrack={cpuMatch.towerFloor ? 'tower' : 'battle'}
           rewardCoins={cpuMatch.towerFloor ? undefined : cpuMatch.opponent.rewardCoins}
           eventBadge={
             cpuMatch.towerFloor

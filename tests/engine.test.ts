@@ -33,6 +33,7 @@ import {
   evaluateAntiCheatMetaWarning,
   evaluateTurnPassWarning,
 } from '../src/components/BattleBoard';
+import { CardBack } from '../src/components/CardBack';
 import {
   CardView,
   createLongPressController,
@@ -2913,7 +2914,7 @@ describe('Core Rules Engine', () => {
     expect(overviewHtml).toContain('deck-overview-qty-btn');
   });
 
-  it('guards Web Audio soundEngine safely in Node/Vitest environment (lobbyBgm, battleBgm priority, UI clicks & mute sync)', () => {
+  it('guards Web Audio soundEngine safely in Node/Vitest environment (3-mode lobby/battle/tower BGM priority, UI clicks & mute sync)', () => {
     expect(() => {
       soundEngine.playSe('select');
       soundEngine.playSe('uiClick');
@@ -2924,11 +2925,23 @@ describe('Core Rules Engine', () => {
       soundEngine.playSe('turnChangeMine');
       soundEngine.playSe('turnChangeOpp');
 
-      // Track switching: none -> lobby -> battle (takes priority) -> lobby -> none
+      // Track switching across all 3 tracks: none -> lobby -> battle -> tower (highest priority) -> lobby -> none
       expect(soundEngine.getCurrentBgmTrack()).toBe('none');
       soundEngine.startLobbyBgm();
       expect(soundEngine.getCurrentBgmTrack()).toBe('lobby');
       soundEngine.startBattleBgm();
+      expect(soundEngine.getCurrentBgmTrack()).toBe('battle');
+      soundEngine.startBattleBgm('tower');
+      expect(soundEngine.getCurrentBgmTrack()).toBe('tower');
+      soundEngine.stopBattleBgm();
+      expect(soundEngine.getCurrentBgmTrack()).toBe('lobby');
+
+      // Direct tower helpers & priority over battle/lobby
+      soundEngine.startBattleBgm('battle');
+      expect(soundEngine.getCurrentBgmTrack()).toBe('battle');
+      soundEngine.startTowerBgm();
+      expect(soundEngine.getCurrentBgmTrack()).toBe('tower');
+      soundEngine.stopTowerBgm();
       expect(soundEngine.getCurrentBgmTrack()).toBe('battle');
       soundEngine.stopBattleBgm();
       expect(soundEngine.getCurrentBgmTrack()).toBe('lobby');
@@ -2940,12 +2953,16 @@ describe('Core Rules Engine', () => {
       expect(soundEngine.playUiClickIfQuiet('uiClick', 60)).toBe(false);
       expect(soundEngine.playUiClickIfQuiet('uiTab', 0)).toBe(true);
 
-      // Mute sync
+      // Mute sync across lobby / battle / tower
       soundEngine.startLobbyBgm();
+      soundEngine.startBattleBgm('tower');
       soundEngine.toggleBgmMute();
       expect(soundEngine.getSettings().bgmMuted).toBe(true);
       soundEngine.toggleBgmMute();
       expect(soundEngine.getSettings().bgmMuted).toBe(false);
+      expect(soundEngine.getCurrentBgmTrack()).toBe('tower');
+      soundEngine.stopBattleBgm();
+      expect(soundEngine.getCurrentBgmTrack()).toBe('lobby');
       soundEngine.stopLobbyBgm();
 
       soundEngine.toggleSeMute();
@@ -3674,6 +3691,79 @@ describe('Core Rules Engine', () => {
     expect(mainHtml).toContain('長押しで拡大');
     expect(mainHtml).toContain('hand-tray-zoom-hint');
     expect(mainHtml).toContain('long-pressable');
+  });
+
+  it('renders AAA DCG BattleBoard tabletop UI (CardBack, opponent face-down hand, 3D deck stacks, soul/graveyard piles & right-flank turn-end)', () => {
+    // 1. Standalone CardBack renders ornate SVG crest cleanly
+    const cardBackHtml = renderToStaticMarkup(
+      React.createElement(CardBack, { size: 'normal', tone: 'player' })
+    );
+    expect(cardBackHtml).toContain('data-card-back="true"');
+    expect(cardBackHtml).toContain('card-back-svg');
+    expect(cardBackHtml).toContain('card-back-tone-player');
+
+    // 2. Full BattleBoard SSR with populated Soul Zone, Graveyard, low deck warning, and opponent hand
+    let state = createInitialGameState({
+      player0Name: 'ユウキ',
+      player1Name: 'ライバル',
+      player0Deck: makeDeckOf('red_u01', 40),
+      player1Deck: makeDeckOf('blue_u01', 40),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['red_u01', 'red_u01', 'blue_u01']);
+    addSoulCards(state, 1, ['blue_u01']);
+    state.players[0].graveyard.push({
+      instanceId: 'grave_top_me',
+      cardId: 'red_u05', // 破壊神ギガブレイズ (Power 30)
+      owner: 0,
+    });
+    // Trim player 0 deck to 4 cards (low-deck warning <=5) and player 1 deck to 0 (empty deck frame)
+    state.players[0].deck = state.players[0].deck.slice(0, 4);
+    state.players[1].deck = [];
+
+    const html = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state,
+        viewerId: 0,
+        mode: 'cpu',
+        bgmTrack: 'tower',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+
+    // Opponent hand tray renders face-down CardBacks matching oppHandCount (5) + numeric pill
+    expect(html).toContain('data-zone="opp-hand"');
+    expect(html).toContain('相手手札 5枚');
+    const oppHandCardBackMatches = html.match(/data-card-back-size="opp-hand"/g) ?? [];
+    expect(oppHandCardBackMatches.length).toBe(state.players[1].hand.length);
+
+    // Physical Deck stacks for both sides: low-deck glow for P0 (4 cards) & empty dashed frame for P1 (0 cards)
+    expect(html).toContain('data-zone="deck"');
+    expect(html).toContain('山札 4');
+    expect(html).toContain('is-low-deck');
+    expect(html).toContain('山札 0');
+    expect(html).toContain('deck-empty');
+
+    // Graveyard pile shows top card face-up mini preview (破壊神ギガブレイズ)
+    expect(html).toContain('data-zone="graveyard"');
+    expect(html).toContain('grave-top-card');
+    expect(html).toContain('破壊神ギガブレイズ');
+    expect(html).toContain('墓地 1');
+
+    // Soul Zone piles show physical stack + total soul + prominent color-coded pips
+    expect(html).toContain('data-zone="soul"');
+    expect(html).toContain('ソウル 3');
+    expect(html).toContain('piles-soul-breakdown');
+    expect(html).toContain('soul-pile-core');
+
+    // Classic right-flank DCG Turn-End button & upgraded player hand slots
+    expect(html).toContain('dcg-end-turn-btn');
+    expect(html).toContain('YOUR TURN');
+    expect(html).toContain('ターン終了');
+    expect(html).toContain('hand-card-slot');
   });
 
   it('completes full simulated CPU vs CPU games cleanly on both CPU_OPPONENTS and TOWER_OPPONENTS', () => {

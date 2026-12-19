@@ -46,7 +46,8 @@ import {
   PlayerState,
   UnitInstance,
 } from '../../shared/types';
-import { soundEngine } from '../audio/sound';
+import { BattleBgmVariant, soundEngine } from '../audio/sound';
+import { CardBack } from './CardBack';
 import { CardView } from './CardView';
 import { MemoryGauge } from './MemoryGauge';
 
@@ -54,6 +55,7 @@ interface BattleBoardProps {
   state: GameState | ClientGameState;
   viewerId: PlayerId;
   mode: 'cpu' | 'pvp';
+  bgmTrack?: BattleBgmVariant;
   rewardCoins?: number;
   eventBadge?: string;
   resultBanner?: string;
@@ -215,6 +217,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   state,
   viewerId,
   mode,
+  bgmTrack = 'battle',
   rewardCoins,
   eventBadge,
   resultBanner,
@@ -257,14 +260,14 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const turnHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ignoreNextZoomBackdropClickRef = useRef(false);
 
-  // Battle BGM lifecycle
+  // Battle BGM lifecycle (standard battle track for CPU/PvP, dedicated tower track for Spiral Tower)
   useEffect(() => {
     if (state.phase === 'gameover') {
       soundEngine.stopBattleBgm();
     } else {
-      soundEngine.startBattleBgm();
+      soundEngine.startBattleBgm(bgmTrack);
     }
-  }, [state.phase]);
+  }, [state.phase, bgmTrack]);
 
   useEffect(() => {
     return () => {
@@ -697,18 +700,19 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     setSelectedAttackerId(null);
   };
 
-  const renderSoulBadges = (counts: Record<string, number>) => {
+  const renderSoulBadges = (counts: Record<string, number>, compact = false) => {
     const activeColors = BASE_COLORS.filter((c) => counts[c] > 0);
     if (activeColors.length === 0) {
-      return <span style={{ color: '#64748b', fontSize: 11 }}>なし</span>;
+      return <span className="soul-empty-label">ソウルなし</span>;
     }
     return (
-      <span className="soul-summary-badges">
+      <span className={`soul-summary-badges ${compact ? 'is-compact' : ''}`}>
         {activeColors.map((c) => (
           <span
             key={c}
             className="soul-pip"
             style={{ borderColor: COLOR_META[c].hex }}
+            title={`${COLOR_META[c].label}ソウル: ${counts[c]}`}
           >
             <span className="soul-dot" style={{ background: COLOR_META[c].hex }} />
             {COLOR_META[c].jpColor}
@@ -718,6 +722,280 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       </span>
     );
   };
+
+  const renderPilesDock = (opts: {
+    owner: 'me' | 'opp';
+    ownerLabel: string;
+    deckCount: number;
+    graveyard: CardInstance[];
+    soulZone: CardInstance[];
+    soulCounts: Record<string, number>;
+    totalSoul: number;
+    colorlessCount: number;
+  }) => {
+    const {
+      owner,
+      ownerLabel,
+      deckCount,
+      graveyard,
+      soulZone,
+      soulCounts,
+      totalSoul,
+      colorlessCount,
+    } = opts;
+    const isMeOwner = owner === 'me';
+    const deckLayers = deckCount === 0 ? 0 : Math.min(5, Math.max(1, Math.ceil(deckCount / 8)));
+    const isLowDeck = deckCount > 0 && deckCount <= 5;
+    const isEmptyDeck = deckCount === 0;
+    const topGraveInst = graveyard.length > 0 ? graveyard[graveyard.length - 1] : null;
+    const topGraveDef = topGraveInst ? getCardDef(topGraveInst.cardId) : null;
+    const graveLayers = graveyard.length <= 1 ? 0 : Math.min(3, graveyard.length - 1);
+    const soulLayers = soulZone.length <= 1 ? 0 : Math.min(3, soulZone.length - 1);
+    const activeSoulColors = BASE_COLORS.filter((c) => soulCounts[c] > 0);
+
+    const openSoulInspector = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      soundEngine.playSe('select');
+      setInspectZone({
+        title: `${ownerLabel}のソウルゾーン (有効ソウル ${totalSoul} / 全${soulZone.length}枚)`,
+        cards: soulZone,
+      });
+    };
+
+    const openGraveInspector = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      soundEngine.playSe('select');
+      setInspectZone({
+        title: `${ownerLabel}の墓地 (${graveyard.length}枚)`,
+        cards: graveyard,
+      });
+    };
+
+    return (
+      <div className={`table-piles-dock ${isMeOwner ? 'my-piles' : 'opp-piles'}`}>
+        <div className="table-piles-row">
+          {/* 1. SOUL ZONE PILE */}
+          <button
+            type="button"
+            className={`table-pile soul-pile ${soulZone.length > 0 ? 'has-cards' : 'is-empty'}`}
+            data-zone="soul"
+            data-owner={owner}
+            data-count={totalSoul}
+            onClick={openSoulInspector}
+            title={`${ownerLabel}のソウルゾーンを確認（有効ソウル ${totalSoul} / 全${soulZone.length}枚）`}
+          >
+            <div className="pile-stack-stage">
+              {soulZone.length > 0 ? (
+                <>
+                  {Array.from({ length: soulLayers }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className="pile-depth-layer soul-depth"
+                      style={{
+                        transform: `translate(${(soulLayers - idx) * 1.5}px, ${(soulLayers - idx) * 1.5}px)`,
+                      }}
+                      aria-hidden="true"
+                    />
+                  ))}
+                  <CardBack size="pile" tone="soul" className="pile-top-cardback">
+                    <div className="soul-pile-core">
+                      <Sparkles size={15} className="soul-pile-icon" />
+                      <span className="soul-pile-total font-display">{totalSoul}</span>
+                    </div>
+                    {activeSoulColors.length > 0 && (
+                      <div className="soul-pile-orb-strip" aria-hidden="true">
+                        {activeSoulColors.map((c) => (
+                          <span
+                            key={c}
+                            className="soul-pile-orb-dot"
+                            style={{
+                              background: COLOR_META[c].hex,
+                              boxShadow: `0 0 6px ${COLOR_META[c].hex}`,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </CardBack>
+                </>
+              ) : (
+                <div className="pile-empty-slot soul-empty">
+                  <Sparkles size={16} color="#38bdf8" style={{ opacity: 0.5 }} />
+                  <span>SOUL</span>
+                </div>
+              )}
+            </div>
+            <div className="pile-count-badge soul-badge">
+              <Sparkles size={10} color="#7dd3fc" />
+              <span>ソウル {totalSoul}</span>
+            </div>
+          </button>
+
+          {/* 2. GRAVEYARD PILE */}
+          <button
+            type="button"
+            className={`table-pile grave-pile ${graveyard.length > 0 ? 'has-cards' : 'is-empty'}`}
+            data-zone="graveyard"
+            data-owner={owner}
+            data-count={graveyard.length}
+            onClick={openGraveInspector}
+            onMouseEnter={() => {
+              if (topGraveDef) {
+                setHoveredCard(topGraveDef);
+                setHoveredUnitRef(null);
+              }
+            }}
+            title={
+              topGraveDef
+                ? `${ownerLabel}の墓地を確認（${graveyard.length}枚／一番上：${topGraveDef.name}）`
+                : `${ownerLabel}の墓地を確認（0枚）`
+            }
+          >
+            <div className="pile-stack-stage">
+              {topGraveDef ? (
+                <>
+                  {Array.from({ length: graveLayers }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className="pile-depth-layer grave-depth"
+                      style={{
+                        transform: `translate(${(graveLayers - idx) * 1.5}px, ${(graveLayers - idx) * 1.5}px)`,
+                      }}
+                      aria-hidden="true"
+                    />
+                  ))}
+                  <div
+                    className="grave-top-card"
+                    style={{
+                      background: COLOR_META[topGraveDef.color].bgGrad,
+                      borderColor: COLOR_META[topGraveDef.color].hex,
+                    }}
+                  >
+                    <div className="grave-top-header">
+                      <span className="grave-top-cost">{topGraveDef.cost}</span>
+                      <Skull size={10} className="grave-top-skull" />
+                    </div>
+                    <div className="grave-top-name">{topGraveDef.name}</div>
+                    <div className="grave-top-footer">
+                      <span className="grave-top-type">{CARD_TYPE_LABEL[topGraveDef.type].slice(0, 2)}</span>
+                      {topGraveDef.type === 'unit' && (
+                        <span className="grave-top-power">P{topGraveDef.power}</span>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="pile-empty-slot grave-empty">
+                  <Skull size={16} color="#c084fc" style={{ opacity: 0.48 }} />
+                  <span>GRAVE</span>
+                </div>
+              )}
+            </div>
+            <div className="pile-count-badge grave-badge">
+              <Skull size={10} color="#d8b4fe" />
+              <span>墓地 {graveyard.length}</span>
+            </div>
+          </button>
+
+          {/* 3. DECK STACK */}
+          <div
+            className={`table-pile deck-pile ${
+              isEmptyDeck ? 'is-empty-deck' : isLowDeck ? 'is-low-deck' : 'has-cards'
+            }`}
+            data-zone="deck"
+            data-owner={owner}
+            data-count={deckCount}
+            title={`${ownerLabel}の山札：残り${deckCount}枚${
+              isLowDeck ? '（残りわずか！山札切れに注意）' : isEmptyDeck ? '（山札0枚）' : ''
+            }`}
+          >
+            <div className="pile-stack-stage">
+              {deckCount > 0 ? (
+                <>
+                  {Array.from({ length: Math.max(0, deckLayers - 1) }).map((_, idx) => {
+                    const depthOffset = (deckLayers - 1 - idx) * 1.8;
+                    return (
+                      <span
+                        key={idx}
+                        className="pile-depth-layer deck-depth"
+                        style={{
+                          transform: `translate(${depthOffset}px, ${depthOffset}px)`,
+                        }}
+                        aria-hidden="true"
+                      />
+                    );
+                  })}
+                  <CardBack
+                    size="pile"
+                    tone={isMeOwner ? 'player' : 'opponent'}
+                    className="pile-top-cardback"
+                  />
+                </>
+              ) : (
+                <div className="pile-empty-slot deck-empty">
+                  <Layers size={16} color="#fb7185" style={{ opacity: 0.6 }} />
+                  <span>EMPTY</span>
+                </div>
+              )}
+            </div>
+            <div
+              className={`pile-count-badge deck-badge ${
+                isEmptyDeck ? 'is-empty' : isLowDeck ? 'is-low' : ''
+              }`}
+            >
+              <Layers size={10} />
+              <span>山札 {deckCount}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Dedicated prominent Soul Color Breakdown Strip */}
+        <button
+          type="button"
+          className="piles-soul-breakdown"
+          onClick={openSoulInspector}
+          title={`${ownerLabel}のソウル内訳（クリックでソウルゾーン一覧を表示）`}
+        >
+          {renderSoulBadges(soulCounts, true)}
+          {colorlessCount > 0 && (
+            <span className="colorless-pip">無色{colorlessCount}</span>
+          )}
+        </button>
+      </div>
+    );
+  };
+
+  const playableHandCount = useMemo(() => {
+    if (!isMyTurn || prompt !== null) return 0;
+    return me.hand.filter(
+      (c) =>
+        canPlayCard(state, viewerId, c.instanceId).ok ||
+        canPlayCardViaOverflow(state, viewerId, c.instanceId).ok
+    ).length;
+  }, [isMyTurn, me.hand, prompt, state, viewerId]);
+
+  const oppHandVisibleCount = Math.min(oppHandCount, 18);
+  const oppHandOverlapPx =
+    oppHandVisibleCount <= 5
+      ? -6
+      : oppHandVisibleCount <= 8
+      ? -13
+      : oppHandVisibleCount <= 12
+      ? -19
+      : -24;
+
+  const myHandOverlapPx =
+    me.hand.length <= 5
+      ? 0
+      : me.hand.length === 6
+      ? -10
+      : me.hand.length === 7
+      ? -20
+      : me.hand.length <= 9
+      ? -30
+      : -38;
+
+  const canPassTurnNow = isMyTurn && prompt === null && state.memory >= 0;
 
   const inspectedCard = hoveredCard ?? selectedHandDef;
   const inspectedLiveUnit = hoveredUnitRef
@@ -749,16 +1027,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       {/* LEFT MAIN ARENA */}
       <div className="battle-main">
         {/* Top bar: Turn info & Surrender */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="battle-topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span
               className="font-display"
               style={{
@@ -787,7 +1057,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 {eventBadge}
               </span>
             )}
-            <span style={{ fontSize: 13, fontWeight: 800 }}>
+            <span className={`turn-owner-pill ${isMyTurn ? 'is-mine' : 'is-opp'}`}>
               {state.phase === 'mulligan'
                 ? 'マリガンフェイズ'
                 : isMyTurn
@@ -800,7 +1070,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 title="このターンにターンプレイヤーが手札からプレイしたカード枚数（5枚以上でOF発動条件達成）"
               >
                 <Zap size={13} />
-                このターンのプレイ枚数: {state.cardsPlayedThisTurn}枚
+                このターン {state.cardsPlayedThisTurn}枚プレイ
               </span>
             )}
             {errorToast && (
@@ -860,340 +1130,413 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           </div>
         )}
 
-        {/* OPPONENT HUD */}
+        {/* TOP EDGE: OPPONENT HAND TRAY (Face-down CardBack fan/overlap) */}
         <div
-          className={`player-hud ${
-            state.phase === 'main' && state.activePlayer === oppId ? 'active-turn' : ''
-          } ${activeAttacker ? 'attack-target-player' : ''}`}
-          onClick={activeAttacker ? handleAttackOpponentPlayer : undefined}
-          title={activeAttacker ? 'クリックして相手プレイヤーへダイレクトアタック！' : undefined}
+          className="opp-hand-tray"
+          data-zone="opp-hand"
+          data-count={oppHandCount}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="life-badge">
-              <Heart size={16} fill="#f43f5e" color="#fda4af" />
-              {opp.life}
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 14 }}>
-                {opp.name}
-                {activeAttacker && (
-                  <span style={{ marginLeft: 8, color: '#fda4af', fontSize: 12 }}>
-                    ⚔️ クリックして直接攻撃！
-                  </span>
-                )}
-              </div>
-              <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                手札 {oppHandCount}枚 ／ 山札 {oppDeckCount}枚
-              </div>
-            </div>
-          </div>
-
-          <div className="zone-pills">
-            <button
-              className="zone-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                setInspectZone({
-                  title: `${opp.name} のソウルゾーン (有効ソウル ${oppTotalSoul} / 全${opp.soulZone.length}枚)`,
-                  cards: opp.soulZone,
-                });
-              }}
-            >
-              <Sparkles size={13} color="#38bdf8" />
-              ソウル ({oppTotalSoul}) {renderSoulBadges(oppSoulCounts)}
-              {oppColorlessInSoul > 0 && (
-                <span className="colorless-pip">無色{oppColorlessInSoul}(加算なし)</span>
-              )}
-            </button>
-            <button
-              className="zone-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                setInspectZone({
-                  title: `${opp.name} の墓地 (${opp.graveyard.length}枚)`,
-                  cards: opp.graveyard,
-                });
-              }}
-            >
-              <Skull size={13} color="#c084fc" />
-              墓地 ({opp.graveyard.length})
-            </button>
-          </div>
-        </div>
-
-        {/* OPPONENT BATTLEFIELD & FIELDS */}
-        <div className="arena-side">
-          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            <div style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 800, marginBottom: 2 }}>
-              相手のバトル場（ユニット {opp.battlefield.length}/{state.rules.maxBattlefieldUnits}）
-            </div>
-            <div className="unit-lane">
-              {opp.battlefield.length === 0 ? (
-                <div style={{ color: '#475569', fontSize: 12, margin: 'auto' }}>
-                  相手のバトル場にユニットなし（最大{state.rules.maxBattlefieldUnits}体）
-                </div>
-              ) : (
-                opp.battlefield.map((u) => {
-                  const def = getCardDef(u.cardId);
-                  const effPow = getUnitEffectivePower(state, oppId, u);
-                  const effKw = getUnitKeywords(state, oppId, u);
-                  const isSelectTarget =
-                    isMyPrompt &&
-                    prompt?.type === 'selectUnit' &&
-                    prompt.candidateUnitIds.includes(u.instanceId);
-                  const isAttackTarget = Boolean(activeAttacker && u.tapped);
-                  return (
-                    <CardView
-                      key={u.instanceId}
-                      card={def}
-                      unit={u}
-                      effectivePower={effPow}
-                      effectiveKeywords={effKw}
-                      size="compact"
-                      targetable={isSelectTarget || isAttackTarget}
-                      onClick={() => handleClickUnit(oppId, u.instanceId)}
-                      onZoom={() => openZoomUnit(oppId, u)}
-                      onMouseEnter={() => {
-                        setHoveredCard(def);
-                        setHoveredUnitRef({ ownerId: oppId, unitInstanceId: u.instanceId });
-                      }}
+          <div className="opp-hand-cards-fan" aria-label={`相手の手札 ${oppHandCount}枚`}>
+            {oppHandCount === 0 ? (
+              <span className="opp-hand-empty">相手手札なし</span>
+            ) : (
+              Array.from({ length: oppHandVisibleCount }).map((_, idx) => {
+                const mid = (oppHandVisibleCount - 1) / 2;
+                const deg = Math.max(-10, Math.min(10, (idx - mid) * 1.45));
+                const arcY = Math.min(6, Math.abs(idx - mid) * 0.9);
+                return (
+                  <div
+                    key={idx}
+                    className="opp-hand-card-slot"
+                    style={{
+                      marginLeft: idx === 0 ? 0 : oppHandOverlapPx,
+                      transform: `translateY(${arcY}px) rotate(${deg}deg)`,
+                      zIndex: idx + 1,
+                    }}
+                  >
+                    <CardBack
+                      size="opp-hand"
+                      tone="opponent"
+                      title={`${opp.name}の手札（裏向き）`}
                     />
-                  );
-                })
-              )}
-            </div>
-          </div>
-          <div className="field-lane">
-            <div style={{ fontSize: 10, color: '#94a3b8', fontWeight: 800 }}>
-              バトル場フィールド ({opp.fieldZone.length}/{state.rules.maxFieldCards})
-            </div>
-            {opp.fieldZone.length === 0 && (
-              <div style={{ fontSize: 10, color: '#475569' }}>なし</div>
+                  </div>
+                );
+              })
             )}
-            {opp.fieldZone.map((f) => {
-              const def = getCardDef(f.cardId);
-              return (
-                <div
-                  key={f.instanceId}
-                  className="field-chip"
-                  style={{ background: COLOR_META[def.color].bgGrad }}
-                  onClick={() => openZoomField(oppId, def)}
-                  onMouseEnter={() => setHoveredCard(def)}
-                  title={`クリックで詳細を拡大表示：${def.text}`}
-                >
-                  <div>{def.name}</div>
-                  <span className="field-chip-zoom" aria-hidden="true">🔍</span>
-                </div>
-              );
-            })}
+            {oppHandCount > oppHandVisibleCount && (
+              <span className="opp-hand-overflow-more">+{oppHandCount - oppHandVisibleCount}</span>
+            )}
+          </div>
+          <div className="opp-hand-count-pill">
+            <Layers size={12} color="#fda4af" />
+            <span>相手手札 {oppHandCount}枚</span>
           </div>
         </div>
 
-        {/* SHARED 5-0-5 ENERGY GAUGE */}
-        <MemoryGauge
-          activeMemory={state.memory}
-          activePlayer={state.activePlayer}
-          viewerId={viewerId}
-          previewCard={memoryPreviewCard}
-          previewEffectiveCost={memoryPreviewEffectiveCost}
-        />
-
-        {/* INTERACTIVE BANNERS (Targeting / Attacking / Waiting for Opp Prompt) */}
-        {activeAttacker && (
-          <div className="prompt-banner">
-            <span>
-              <Swords size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-              「{getCardDef(activeAttacker.cardId).name}」で攻撃宣言：相手プレイヤー または
-              タップ状態の相手ユニットを選択してください
-            </span>
-            <button
-              className="btn btn-sm"
-              onClick={() => setSelectedAttackerId(null)}
-            >
-              <X size={13} /> キャンセル
-            </button>
-          </div>
-        )}
-
-        {isMyPrompt && prompt?.type === 'selectUnit' && (
-          <div className="prompt-banner">
-            <span>🎯 {prompt.message}</span>
-            {prompt.optional && (
-              <button
-                className="btn btn-sm"
-                onClick={() =>
-                  onAction({
-                    type: 'RESPOND_SELECT_UNIT',
-                    playerId: viewerId,
-                    unitId: null,
-                  })
+        {/* MAIN SYMMETRIC DCG BATTLE TABLE MAT */}
+        <div className="battle-table-mat">
+          {/* OPPONENT HALF OF TABLE */}
+          <div className="arena-half opp-half">
+            {/* Opponent Left Flank: Compact HUD + Field Zone */}
+            <div className="arena-flank-left">
+              <div
+                className={`table-player-hud opp-hud ${
+                  state.phase === 'main' && state.activePlayer === oppId ? 'active-turn' : ''
+                } ${activeAttacker ? 'attack-target-player' : ''}`}
+                onClick={activeAttacker ? handleAttackOpponentPlayer : undefined}
+                title={
+                  activeAttacker
+                    ? 'クリックして相手プレイヤーへダイレクトアタック！'
+                    : `${opp.name}（ライフ ${opp.life}）`
                 }
               >
-                選択せずスキップ
-              </button>
-            )}
-          </div>
-        )}
-
-        {prompt !== null && !isMyPrompt && (
-          <div
-            className="prompt-banner"
-            style={{
-              background: 'rgba(56, 189, 248, 0.14)',
-              borderColor: 'rgba(56, 189, 248, 0.45)',
-            }}
-          >
-            <span>
-              ⏳ {opp.name} が
-              {prompt.type === 'blocker'
-                ? 'ブロッカーの使用'
-                : prompt.type === 'selectDeck'
-                ? '山札からの選択'
-                : 'カード効果の対象'}
-              を選択しています...
-            </span>
-          </div>
-        )}
-
-        {/* MY BATTLEFIELD & FIELDS */}
-        <div className="arena-side">
-          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            <div style={{ fontSize: 10.5, color: '#7dd3fc', fontWeight: 800, marginBottom: 2 }}>
-              自分のバトル場（ユニット {me.battlefield.length}/{state.rules.maxBattlefieldUnits}）
-            </div>
-            <div className="unit-lane">
-              {me.battlefield.length === 0 ? (
-                <div style={{ color: '#475569', fontSize: 12, margin: 'auto' }}>
-                  自分のバトル場にユニットなし（手札からプレイしよう / 最大{state.rules.maxBattlefieldUnits}体）
+                <div className="hud-top-line">
+                  <div className={`life-badge ${opp.life <= 10 ? 'life-danger' : ''}`}>
+                    <Heart size={15} fill="#f43f5e" color="#fda4af" />
+                    <span className="font-display">{opp.life}</span>
+                  </div>
+                  <div className="hud-identity">
+                    <div className="hud-name" title={opp.name}>
+                      {opp.name}
+                    </div>
+                    <div className="hud-role-tag opp-tag">OPPONENT</div>
+                  </div>
                 </div>
-              ) : (
-                me.battlefield.map((u) => {
-                  const def = getCardDef(u.cardId);
-                  const effPow = getUnitEffectivePower(state, viewerId, u);
-                  const effKw = getUnitKeywords(state, viewerId, u);
-                  const canAtk = canUnitAttack(state, viewerId, u);
-                  const isSelectTarget =
-                    isMyPrompt &&
-                    prompt?.type === 'selectUnit' &&
-                    prompt.candidateUnitIds.includes(u.instanceId);
-                  const isBlockerOpt =
-                    isMyPrompt &&
-                    prompt?.type === 'blocker' &&
-                    prompt.blockerCandidateIds.includes(u.instanceId);
+                {activeAttacker && (
+                  <div className="hud-direct-attack-cta">
+                    <Swords size={12} /> クリックして直接攻撃！
+                  </div>
+                )}
+              </div>
 
-                  return (
-                    <CardView
-                      key={u.instanceId}
-                      card={def}
-                      unit={u}
-                      effectivePower={effPow}
-                      effectiveKeywords={effKw}
-                      size="compact"
-                      playable={canAtk && !prompt}
-                      selected={activeAttacker?.instanceId === u.instanceId}
-                      targetable={isSelectTarget}
-                      blockerHighlight={isBlockerOpt}
-                      onClick={() => handleClickUnit(viewerId, u.instanceId)}
-                      onZoom={() => openZoomUnit(viewerId, u)}
-                      onMouseEnter={() => {
-                        setHoveredCard(def);
-                        setHoveredUnitRef({ ownerId: viewerId, unitInstanceId: u.instanceId });
-                      }}
-                    />
-                  );
-                })
-              )}
-            </div>
-          </div>
-          <div className="field-lane">
-            <div style={{ fontSize: 10, color: '#94a3b8', fontWeight: 800 }}>
-              バトル場フィールド ({me.fieldZone.length}/{state.rules.maxFieldCards})
-            </div>
-            {me.fieldZone.length === 0 && (
-              <div style={{ fontSize: 10, color: '#475569' }}>なし</div>
-            )}
-            {me.fieldZone.map((f) => {
-              const def = getCardDef(f.cardId);
-              return (
-                <div
-                  key={f.instanceId}
-                  className="field-chip"
-                  style={{ background: COLOR_META[def.color].bgGrad }}
-                  onClick={() => openZoomField(viewerId, def)}
-                  onMouseEnter={() => setHoveredCard(def)}
-                  title={`クリックで詳細を拡大表示：${def.text}`}
-                >
-                  <div>{def.name}</div>
-                  <span className="field-chip-zoom" aria-hidden="true">🔍</span>
+              <div className="table-field-zone">
+                <div className="table-zone-caption">
+                  フィールド ({opp.fieldZone.length}/{state.rules.maxFieldCards})
                 </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* MY HUD & TURN CONTROLS */}
-        <div className={`player-hud ${isMyTurn ? 'active-turn' : ''}`}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="life-badge">
-              <Heart size={16} fill="#f43f5e" color="#fda4af" />
-              {me.life}
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 14 }}>{me.name}（あなた）</div>
-              <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                手札 {me.hand.length}枚 ／ 山札 {myDeckCount}枚 ／ ソウルチャージ:{' '}
-                <strong style={{ color: state.soulChargedThisTurn ? '#64748b' : '#34d399' }}>
-                  {state.soulChargedThisTurn ? '済' : '可 (1ターン1回)'}
-                </strong>
+                {opp.fieldZone.length === 0 ? (
+                  <div className="table-field-empty">フィールドなし</div>
+                ) : (
+                  <div className="table-field-list">
+                    {opp.fieldZone.map((f) => {
+                      const def = getCardDef(f.cardId);
+                      return (
+                        <div
+                          key={f.instanceId}
+                          className="field-chip"
+                          style={{ background: COLOR_META[def.color].bgGrad }}
+                          onClick={() => openZoomField(oppId, def)}
+                          onMouseEnter={() => setHoveredCard(def)}
+                          title={`クリックで詳細を拡大表示：${def.text}`}
+                        >
+                          <div className="field-chip-title">{def.name}</div>
+                          <span className="field-chip-zoom" aria-hidden="true">
+                            🔍
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
+
+            {/* Opponent Center: Unit Battle Zone */}
+            <div className="arena-center-lane">
+              <div className="lane-header-row">
+                <span className="lane-title opp-lane-title">
+                  相手のバトル場（ユニット {opp.battlefield.length}/{state.rules.maxBattlefieldUnits}）
+                </span>
+              </div>
+              <div className="unit-lane">
+                {opp.battlefield.length === 0 ? (
+                  <div className="unit-lane-empty">
+                    相手のバトル場にユニットなし（最大{state.rules.maxBattlefieldUnits}体）
+                  </div>
+                ) : (
+                  opp.battlefield.map((u) => {
+                    const def = getCardDef(u.cardId);
+                    const effPow = getUnitEffectivePower(state, oppId, u);
+                    const effKw = getUnitKeywords(state, oppId, u);
+                    const isSelectTarget =
+                      isMyPrompt &&
+                      prompt?.type === 'selectUnit' &&
+                      prompt.candidateUnitIds.includes(u.instanceId);
+                    const isAttackTarget = Boolean(activeAttacker && u.tapped);
+                    return (
+                      <CardView
+                        key={u.instanceId}
+                        card={def}
+                        unit={u}
+                        effectivePower={effPow}
+                        effectiveKeywords={effKw}
+                        size="compact"
+                        targetable={isSelectTarget || isAttackTarget}
+                        onClick={() => handleClickUnit(oppId, u.instanceId)}
+                        onZoom={() => openZoomUnit(oppId, u)}
+                        onMouseEnter={() => {
+                          setHoveredCard(def);
+                          setHoveredUnitRef({ ownerId: oppId, unitInstanceId: u.instanceId });
+                        }}
+                      />
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Opponent Right Flank: Physical Soul / Graveyard / Deck Piles */}
+            <div className="arena-flank-right">
+              {renderPilesDock({
+                owner: 'opp',
+                ownerLabel: opp.name,
+                deckCount: oppDeckCount,
+                graveyard: opp.graveyard,
+                soulZone: opp.soulZone,
+                soulCounts: oppSoulCounts,
+                totalSoul: oppTotalSoul,
+                colorlessCount: oppColorlessInSoul,
+              })}
+            </div>
           </div>
 
-          <div className="zone-pills">
-            <button
-              className="zone-btn"
-              onClick={() =>
-                setInspectZone({
-                  title: `あなたのソウルゾーン (有効ソウル ${myTotalSoul} / 全${me.soulZone.length}枚)`,
-                  cards: me.soulZone,
-                })
-              }
-            >
-              <Sparkles size={13} color="#38bdf8" />
-              ソウル ({myTotalSoul}) {renderSoulBadges(mySoulCounts)}
-              {myColorlessInSoul > 0 && (
-                <span className="colorless-pip">無色{myColorlessInSoul}(加算なし)</span>
-              )}
-            </button>
-            <button
-              className="zone-btn"
-              onClick={() =>
-                setInspectZone({
-                  title: `あなたの墓地 (${me.graveyard.length}枚)`,
-                  cards: me.graveyard,
-                })
-              }
-            >
-              <Skull size={13} color="#c084fc" />
-              墓地 ({me.graveyard.length})
-            </button>
+          {/* CENTER TABLE DIVIDER: 5-0-5 ENERGY GAUGE + RIGHT-FLANK TURN-END BUTTON */}
+          <div className="arena-divider-row">
+            <div className="divider-gauge-col">
+              <MemoryGauge
+                activeMemory={state.memory}
+                activePlayer={state.activePlayer}
+                viewerId={viewerId}
+                previewCard={memoryPreviewCard}
+                previewEffectiveCost={memoryPreviewEffectiveCost}
+              />
+            </div>
 
-            <button
-              className="btn btn-gold btn-sm"
-              disabled={!isMyTurn || prompt !== null || state.memory < 0}
-              onClick={handleRequestEndTurn}
-              title="手動パス：相手の開始エナジーを2にしてターン終了します"
+            <div className="divider-turn-col">
+              <button
+                type="button"
+                className={`dcg-end-turn-btn ${
+                  canPassTurnNow ? 'is-your-turn' : isMyTurn ? 'is-busy' : 'is-opp-turn'
+                }`}
+                disabled={!canPassTurnNow}
+                onClick={handleRequestEndTurn}
+                title="手動パス：相手の開始エナジーを2にしてターン終了します"
+              >
+                <span className="dcg-end-turn-kicker font-display">
+                  {state.phase === 'gameover'
+                    ? 'GAME OVER'
+                    : state.phase === 'mulligan'
+                    ? 'MULLIGAN'
+                    : canPassTurnNow
+                    ? 'YOUR TURN'
+                    : isMyTurn
+                    ? 'ACTION'
+                    : 'OPPONENT TURN'}
+                </span>
+                <span className="dcg-end-turn-label">ターン終了</span>
+                <span className="dcg-end-turn-sub">パス → 相手エナジー2</span>
+              </button>
+            </div>
+          </div>
+
+          {/* INTERACTIVE BANNERS (Targeting / Attacking / Waiting for Opp Prompt) */}
+          {activeAttacker && (
+            <div className="prompt-banner">
+              <span>
+                <Swords size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                「{getCardDef(activeAttacker.cardId).name}」で攻撃宣言：相手プレイヤー または
+                タップ状態の相手ユニットを選択してください
+              </span>
+              <button className="btn btn-sm" onClick={() => setSelectedAttackerId(null)}>
+                <X size={13} /> キャンセル
+              </button>
+            </div>
+          )}
+
+          {isMyPrompt && prompt?.type === 'selectUnit' && (
+            <div className="prompt-banner">
+              <span>🎯 {prompt.message}</span>
+              {prompt.optional && (
+                <button
+                  className="btn btn-sm"
+                  onClick={() =>
+                    onAction({
+                      type: 'RESPOND_SELECT_UNIT',
+                      playerId: viewerId,
+                      unitId: null,
+                    })
+                  }
+                >
+                  選択せずスキップ
+                </button>
+              )}
+            </div>
+          )}
+
+          {prompt !== null && !isMyPrompt && (
+            <div
+              className="prompt-banner"
+              style={{
+                background: 'rgba(56, 189, 248, 0.14)',
+                borderColor: 'rgba(56, 189, 248, 0.45)',
+              }}
             >
-              ターン終了 (パス → 相手エナジー2)
-            </button>
+              <span>
+                ⏳ {opp.name} が
+                {prompt.type === 'blocker'
+                  ? 'ブロッカーの使用'
+                  : prompt.type === 'selectDeck'
+                  ? '山札からの選択'
+                  : 'カード効果の対象'}
+                を選択しています...
+              </span>
+            </div>
+          )}
+
+          {/* PLAYER HALF OF TABLE */}
+          <div className="arena-half my-half">
+            {/* Player Left Flank: Compact HUD + Soul Charge Status + Field Zone */}
+            <div className="arena-flank-left">
+              <div className={`table-player-hud my-hud ${isMyTurn ? 'active-turn' : ''}`}>
+                <div className="hud-top-line">
+                  <div className={`life-badge ${me.life <= 10 ? 'life-danger' : ''}`}>
+                    <Heart size={15} fill="#f43f5e" color="#fda4af" />
+                    <span className="font-display">{me.life}</span>
+                  </div>
+                  <div className="hud-identity">
+                    <div className="hud-name" title={`${me.name}（あなた）`}>
+                      {me.name}
+                    </div>
+                    <div className="hud-role-tag my-tag">YOU</div>
+                  </div>
+                </div>
+                <div
+                  className={`hud-sc-pill ${
+                    state.soulChargedThisTurn ? 'is-used' : 'is-ready'
+                  }`}
+                  title={
+                    state.soulChargedThisTurn
+                      ? 'このターンのソウルチャージは使用済みです'
+                      : 'ソウルチャージ可能（1ターン1回：手札1枚をソウルに置いて1ドロー）'
+                  }
+                >
+                  <Sparkles size={11} />
+                  <span>
+                    ソウルチャージ：{state.soulChargedThisTurn ? '済' : '可 (1回/T)'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="table-field-zone">
+                <div className="table-zone-caption">
+                  フィールド ({me.fieldZone.length}/{state.rules.maxFieldCards})
+                </div>
+                {me.fieldZone.length === 0 ? (
+                  <div className="table-field-empty">フィールドなし</div>
+                ) : (
+                  <div className="table-field-list">
+                    {me.fieldZone.map((f) => {
+                      const def = getCardDef(f.cardId);
+                      return (
+                        <div
+                          key={f.instanceId}
+                          className="field-chip"
+                          style={{ background: COLOR_META[def.color].bgGrad }}
+                          onClick={() => openZoomField(viewerId, def)}
+                          onMouseEnter={() => setHoveredCard(def)}
+                          title={`クリックで詳細を拡大表示：${def.text}`}
+                        >
+                          <div className="field-chip-title">{def.name}</div>
+                          <span className="field-chip-zoom" aria-hidden="true">
+                            🔍
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Player Center: Unit Battle Zone */}
+            <div className="arena-center-lane">
+              <div className="lane-header-row">
+                <span className="lane-title my-lane-title">
+                  自分のバトル場（ユニット {me.battlefield.length}/{state.rules.maxBattlefieldUnits}）
+                </span>
+              </div>
+              <div className="unit-lane">
+                {me.battlefield.length === 0 ? (
+                  <div className="unit-lane-empty">
+                    自分のバトル場にユニットなし（手札からプレイしよう / 最大{state.rules.maxBattlefieldUnits}体）
+                  </div>
+                ) : (
+                  me.battlefield.map((u) => {
+                    const def = getCardDef(u.cardId);
+                    const effPow = getUnitEffectivePower(state, viewerId, u);
+                    const effKw = getUnitKeywords(state, viewerId, u);
+                    const canAtk = canUnitAttack(state, viewerId, u);
+                    const isSelectTarget =
+                      isMyPrompt &&
+                      prompt?.type === 'selectUnit' &&
+                      prompt.candidateUnitIds.includes(u.instanceId);
+                    const isBlockerOpt =
+                      isMyPrompt &&
+                      prompt?.type === 'blocker' &&
+                      prompt.blockerCandidateIds.includes(u.instanceId);
+
+                    return (
+                      <CardView
+                        key={u.instanceId}
+                        card={def}
+                        unit={u}
+                        effectivePower={effPow}
+                        effectiveKeywords={effKw}
+                        size="compact"
+                        playable={canAtk && !prompt}
+                        selected={activeAttacker?.instanceId === u.instanceId}
+                        targetable={isSelectTarget}
+                        blockerHighlight={isBlockerOpt}
+                        onClick={() => handleClickUnit(viewerId, u.instanceId)}
+                        onZoom={() => openZoomUnit(viewerId, u)}
+                        onMouseEnter={() => {
+                          setHoveredCard(def);
+                          setHoveredUnitRef({ ownerId: viewerId, unitInstanceId: u.instanceId });
+                        }}
+                      />
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Player Right Flank: Physical Soul / Graveyard / Deck Piles */}
+            <div className="arena-flank-right">
+              {renderPilesDock({
+                owner: 'me',
+                ownerLabel: 'あなた',
+                deckCount: myDeckCount,
+                graveyard: me.graveyard,
+                soulZone: me.soulZone,
+                soulCounts: mySoulCounts,
+                totalSoul: myTotalSoul,
+                colorlessCount: myColorlessInSoul,
+              })}
+            </div>
           </div>
         </div>
 
-        {/* MY HAND TRAY */}
-        <div className="hand-tray">
+        {/* BOTTOM EDGE: UPGRADED PLAYER HAND TRAY */}
+        <div className="hand-tray" data-zone="my-hand" data-count={me.hand.length}>
           <div className="hand-tray-header">
-            <div className="hand-tray-title">
-              あなたの手札 ({me.hand.length}枚)
+            <div className="hand-tray-title-group">
+              <div className="hand-tray-title">
+                あなたの手札 ({me.hand.length}枚)
+              </div>
+              {isMyTurn && !prompt && playableHandCount > 0 && (
+                <span className="hand-playable-pill">
+                  プレイ可能 {playableHandCount}枚
+                </span>
+              )}
             </div>
             <span className="hand-tray-zoom-hint">
               🔍 長押しで拡大
@@ -1275,38 +1618,59 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             )
           )}
 
-          <div className="hand-cards">
+          <div className={`hand-cards ${me.hand.length >= 6 ? 'is-overlapping' : ''}`}>
             {me.hand.length === 0 ? (
               <div style={{ color: '#64748b', fontSize: 12, padding: 14 }}>手札がありません</div>
             ) : (
-              me.hand.map((cardInst) => {
+              me.hand.map((cardInst, idx) => {
                 const def = getCardDef(cardInst.cardId);
                 const effCost = getEffectivePlayCost(state, viewerId, def);
                 const playCheck = canPlayCard(state, viewerId, cardInst.instanceId);
                 const ofCheck = canPlayCardViaOverflow(state, viewerId, cardInst.instanceId);
                 const isSelected = selectedHandId === cardInst.instanceId;
+                const mid = (me.hand.length - 1) / 2;
+                const tiltDeg =
+                  me.hand.length <= 2
+                    ? 0
+                    : Math.max(-4.5, Math.min(4.5, (idx - mid) * 1.1));
+                const arcOffsetY =
+                  me.hand.length <= 2 ? 0 : Math.min(7, Math.abs(idx - mid) * 1.3);
                 return (
-                  <CardView
+                  <div
                     key={cardInst.instanceId}
-                    card={def}
-                    effectiveCost={effCost}
-                    overflowReady={ofCheck.ok}
-                    playable={playCheck.ok || ofCheck.ok}
-                    selected={isSelected}
-                    onClick={() => {
-                      if (!isMyTurn || prompt) return;
-                      soundEngine.playSe('select');
-                      setSelectedAttackerId(null);
-                      setSelectedHandId((prev) =>
-                        prev === cardInst.instanceId ? null : cardInst.instanceId
-                      );
-                    }}
-                    onLongPress={() => openZoomCard(def, true)}
-                    onMouseEnter={() => {
-                      setHoveredCard(def);
-                      setHoveredUnitRef(null);
-                    }}
-                  />
+                    className={`hand-card-slot ${isSelected ? 'is-selected' : ''} ${
+                      ofCheck.ok ? 'is-of-ready' : playCheck.ok ? 'is-playable' : ''
+                    }`}
+                    style={
+                      {
+                        marginLeft: idx === 0 ? 0 : myHandOverlapPx,
+                        '--hand-tilt': `${tiltDeg}deg`,
+                        '--hand-arc-y': `${arcOffsetY}px`,
+                        zIndex: isSelected ? 35 : idx + 1,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <CardView
+                      card={def}
+                      effectiveCost={effCost}
+                      overflowReady={ofCheck.ok}
+                      playable={playCheck.ok || ofCheck.ok}
+                      selected={isSelected}
+                      onClick={() => {
+                        if (!isMyTurn || prompt) return;
+                        soundEngine.playSe('select');
+                        setSelectedAttackerId(null);
+                        setSelectedHandId((prev) =>
+                          prev === cardInst.instanceId ? null : cardInst.instanceId
+                        );
+                      }}
+                      onLongPress={() => openZoomCard(def, true)}
+                      onMouseEnter={() => {
+                        setHoveredCard(def);
+                        setHoveredUnitRef(null);
+                      }}
+                    />
+                  </div>
                 );
               })
             )}
