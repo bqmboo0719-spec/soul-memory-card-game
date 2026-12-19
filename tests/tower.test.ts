@@ -2,7 +2,13 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { chooseCpuAction } from '../shared/ai';
-import { ALL_CARDS, CPU_OPPONENTS, PREBUILT_DECKS } from '../shared/cards';
+import {
+  ALL_CARDS,
+  CARD_MAP,
+  CPU_OPPONENTS,
+  PREBUILT_DECKS,
+  TOWER_OPPONENTS,
+} from '../shared/cards';
 import {
   analyzeDeckOwnership,
   DECK_CODE_PREFIX,
@@ -14,6 +20,8 @@ import { CpuLobby } from '../src/components/CpuLobby';
 import { DeckBuilder } from '../src/components/DeckBuilder';
 import { SpiralTowerView } from '../src/components/SpiralTowerView';
 import {
+  addMissingStarterDecks,
+  buildStarterOwnedCards,
   createDefaultProfile,
   getOwnedCount,
   loadProfile,
@@ -24,6 +32,7 @@ import {
 import {
   drawSpiralTowerOpponents,
   getSpiralTowerReward,
+  getTowerOpponentById,
   resolveSpiralTowerMatch,
   retireSpiralTowerRun,
   SPIRAL_TOWER_ENTRY_FEE,
@@ -44,8 +53,62 @@ function countTotalOwnedCopies(owned: Record<string, number>): number {
   return Object.values(owned).reduce((sum, n) => sum + n, 0);
 }
 
-describe('6-Class NPC Roster Overhaul (Arcadia Removed)', () => {
-  it('contains exactly 6 class NPCs with Arcadia completely removed and all 6 decks passing validateDeck()', () => {
+describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Roster', () => {
+  it('provides 6 beginner starter decks (one per class) with 0 UR and <=1 SR, covered by buildStarterOwnedCards() without wiping custom decks', () => {
+    expect(PREBUILT_DECKS.length).toBe(6);
+    expect(PREBUILT_DECKS.map((p) => p.colors[0])).toEqual([
+      'red',
+      'blue',
+      'green',
+      'pink',
+      'white',
+      'black',
+    ]);
+
+    const starterOwned = buildStarterOwnedCards();
+    // No UR cards should be given away for free in starter ownership
+    for (const card of ALL_CARDS) {
+      if (card.rarity === 'UR') {
+        expect(starterOwned[card.id] ?? 0, `Starter must not grant UR ${card.id}`).toBe(0);
+      }
+    }
+
+    for (const preset of PREBUILT_DECKS) {
+      const check = validateDeck(preset.cards);
+      expect(check.valid, `${preset.name}: ${check.errors.join(', ')}`).toBe(true);
+      expect(preset.cards.length).toBe(40);
+      const urCount = preset.cards.filter((id) => CARD_MAP[id].rarity === 'UR').length;
+      const srCount = preset.cards.filter((id) => CARD_MAP[id].rarity === 'SR').length;
+      expect(urCount).toBe(0);
+      expect(srCount).toBeLessThanOrEqual(1);
+
+      // Starter ownership must cover every copy needed by all 6 starter decks
+      const counts: Record<string, number> = {};
+      for (const id of preset.cards) counts[id] = (counts[id] ?? 0) + 1;
+      for (const [id, needed] of Object.entries(counts)) {
+        expect(starterOwned[id] ?? 0, `Owned copies for ${id}`).toBeGreaterThanOrEqual(needed);
+      }
+    }
+
+    // addMissingStarterDecks preserves custom user decks while adding missing starter presets
+    const customOnlyProfile = {
+      ...createDefaultProfile(),
+      ownedCards: { red_u01: 4 },
+      decks: [{ id: 'custom_1', name: '俺の最強デッキ', cards: [...PREBUILT_DECKS[0].cards] }],
+      activeDeckId: 'custom_1',
+    };
+    const { nextProfile, addedCount } = addMissingStarterDecks(customOnlyProfile);
+    expect(addedCount).toBe(6);
+    expect(nextProfile.decks[0].id).toBe('custom_1');
+    expect(nextProfile.decks[0].name).toBe('俺の最強デッキ');
+    expect(nextProfile.decks.length).toBe(7);
+    // Calling a second time is idempotent
+    const second = addMissingStarterDecks(nextProfile);
+    expect(second.addedCount).toBe(0);
+    expect(second.nextProfile.decks.length).toBe(7);
+  });
+
+  it('contains 6 weaker CPU_OPPONENTS and 6 full-power TOWER_OPPONENTS (Arcadia removed) with all 12 decks valid', () => {
     expect(CPU_OPPONENTS.length).toBe(6);
     expect(CPU_OPPONENTS.map((c) => c.id)).toEqual([
       'cpu_red',
@@ -55,82 +118,111 @@ describe('6-Class NPC Roster Overhaul (Arcadia Removed)', () => {
       'cpu_white',
       'cpu_black',
     ]);
-    expect(CPU_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss')).toBe(false);
-    expect(CPU_OPPONENTS.some((c) => c.name.includes('アルカディア'))).toBe(false);
+    expect(TOWER_OPPONENTS.length).toBe(6);
+    expect(TOWER_OPPONENTS.map((c) => c.id)).toEqual([
+      'tower_red',
+      'tower_blue',
+      'tower_green',
+      'tower_pink',
+      'tower_white',
+      'tower_black',
+    ]);
+    expect([...CPU_OPPONENTS, ...TOWER_OPPONENTS].some((c) => c.id === 'cpu_rainbow_boss')).toBe(
+      false
+    );
+    expect([...CPU_OPPONENTS, ...TOWER_OPPONENTS].some((c) => c.name.includes('アルカディア'))).toBe(
+      false
+    );
 
-    for (const opp of CPU_OPPONENTS) {
-      const check = validateDeck(opp.deck);
-      expect(check.valid, `${opp.name}: ${check.errors.join(', ')}`).toBe(true);
-      expect(opp.deck.length).toBe(40);
+    for (let i = 0; i < 6; i++) {
+      const cpu = CPU_OPPONENTS[i];
+      const tower = TOWER_OPPONENTS[i];
+      expect(validateDeck(cpu.deck).valid, cpu.name).toBe(true);
+      expect(validateDeck(tower.deck).valid, tower.name).toBe(true);
+      expect(cpu.deck.length).toBe(40);
+      expect(tower.deck.length).toBe(40);
+      expect(cpu.rewardCoins).toBeGreaterThanOrEqual(120);
+      expect(cpu.rewardCoins).toBeLessThanOrEqual(200);
+
+      // Tower opponents are strictly higher rarity/power than normal CPU arena opponents
+      const cpuHigh = cpu.deck.filter((id) => ['SR', 'UR'].includes(CARD_MAP[id].rarity)).length;
+      const towerHigh = tower.deck.filter((id) => ['SR', 'UR'].includes(CARD_MAP[id].rarity)).length;
+      const cpuUr = cpu.deck.filter((id) => CARD_MAP[id].rarity === 'UR').length;
+      const towerUr = tower.deck.filter((id) => CARD_MAP[id].rarity === 'UR').length;
+      expect(cpuUr, `${cpu.name} arena deck should not pack UR bombs`).toBe(0);
+      expect(towerUr, `${tower.name} tower deck should include UR finishers`).toBeGreaterThanOrEqual(2);
+      expect(towerHigh).toBeGreaterThan(cpuHigh);
     }
   });
 
-  it('includes signature rebalanced cards in each tuned 6-color NPC deck', () => {
-    const byId = Object.fromEntries(CPU_OPPONENTS.map((c) => [c.id, c.deck]));
+  it('preserves signature full-power rebalanced cards in each TOWER_OPPONENTS deck', () => {
+    const byId = Object.fromEntries(TOWER_OPPONENTS.map((c) => [c.id, c.deck]));
 
     // Red: buffed vanilla ladder, haste, removal, draw, burn synergy
     for (const id of ['red_u02', 'red_u03', 'red_u04', 'red_u05', 'red_u06', 'red_u11', 'red_u09', 'red_u13', 'red_u10', 'red_s02', 'red_f02']) {
-      expect(byId['cpu_red']).toContain(id);
+      expect(byId['tower_red']).toContain(id);
     }
 
     // Blue: post-nerf Blue draw/energy/bounce/tap + OF 星詠みの大賢者
     for (const id of ['blue_u02', 'blue_u10', 'blue_s01', 'blue_s05', 'blue_u12']) {
-      expect(byId['cpu_blue']).toContain(id);
+      expect(byId['tower_blue']).toContain(id);
     }
 
     // Green: soul-ramp + soul-zone deploys + removal + Yggdra
     for (const id of ['green_u01', 'green_u03', 'green_u04', 'green_s02', 'green_u08', 'green_f01', 'green_u02', 'green_u06', 'green_u09', 'green_s04', 'green_s05', 'green_s03', 'green_u12']) {
-      expect(byId['cpu_green']).toContain(id);
+      expect(byId['tower_green']).toContain(id);
     }
 
     // Pink: Cost-1 dancers + deck recruiters + buff/removal + Carmen
     for (const id of ['pink_u01', 'pink_u03', 'pink_u07', 'pink_u10', 'pink_s02', 'pink_u09', 'pink_s04', 'pink_u12']) {
-      expect(byId['cpu_pink']).toContain(id);
+      expect(byId['tower_pink']).toContain(id);
     }
 
     // White: defense & anti-cheat meta + crisp removal + Seraphim
     for (const id of ['white_u01', 'white_u04', 'white_u05', 'white_u07', 'white_u08', 'white_f03', 'white_s03', 'white_u11', 'white_s05', 'white_u12']) {
-      expect(byId['cpu_white']).toContain(id);
+      expect(byId['tower_white']).toContain(id);
     }
 
     // Black: mill + Blocker Shadow + adjusted Ghoul + ETB revivers + Hades + Inferno Summon
     for (const id of ['black_u01', 'black_u03', 'black_u05', 'black_s02', 'black_f01', 'black_u02', 'black_u04', 'black_u06', 'black_s01', 'black_u11', 'black_u12', 'black_s05']) {
-      expect(byId['cpu_black']).toContain(id);
+      expect(byId['tower_black']).toContain(id);
     }
   });
 
-  it('simulates full CPU-vs-CPU games across the tuned 6 NPC decks without illegal actions', () => {
+  it('simulates full CPU-vs-CPU games across both CPU_OPPONENTS and TOWER_OPPONENTS without illegal actions', () => {
     const pairs: Array<[number, number]> = [
       [0, 1],
       [2, 3],
       [4, 5],
     ];
-    for (const [a, b] of pairs) {
-      let state = createInitialGameState({
-        player0Name: CPU_OPPONENTS[a].name,
-        player1Name: CPU_OPPONENTS[b].name,
-        player0Deck: CPU_OPPONENTS[a].deck,
-        player1Deck: CPU_OPPONENTS[b].deck,
-        firstPlayer: 0,
-      });
-      let steps = 0;
-      while (state.phase !== 'gameover' && steps < 700) {
-        steps++;
-        const actor =
-          state.phase === 'mulligan'
-            ? !state.players[0].mulliganDone
-              ? 0
-              : 1
-            : state.pendingPrompt !== null
-            ? state.pendingPrompt.playerId
-            : state.activePlayer;
-        const action = chooseCpuAction(state, actor);
-        expect(action).not.toBeNull();
-        const res = applyAction(state, action!);
-        expect(res.error, res.error).toBeUndefined();
-        state = res.state;
+    for (const roster of [CPU_OPPONENTS, TOWER_OPPONENTS]) {
+      for (const [a, b] of pairs) {
+        let state = createInitialGameState({
+          player0Name: roster[a].name,
+          player1Name: roster[b].name,
+          player0Deck: roster[a].deck,
+          player1Deck: roster[b].deck,
+          firstPlayer: 0,
+        });
+        let steps = 0;
+        while (state.phase !== 'gameover' && steps < 900) {
+          steps++;
+          const actor =
+            state.phase === 'mulligan'
+              ? !state.players[0].mulliganDone
+                ? 0
+                : 1
+              : state.pendingPrompt !== null
+              ? state.pendingPrompt.playerId
+              : state.activePlayer;
+          const action = chooseCpuAction(state, actor);
+          expect(action).not.toBeNull();
+          const res = applyAction(state, action!);
+          expect(res.error, res.error).toBeUndefined();
+          state = res.state;
+        }
+        expect(state.phase).toBe('gameover');
       }
-      expect(state.phase).toBe('gameover');
     }
   });
 });
@@ -151,15 +243,18 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     expect(getSpiralTowerReward(0)).toMatchObject({ coins: 50, packs: 0 });
   });
 
-  it('draws 5 distinct opponents from the 6 class NPCs without duplicates', () => {
-    const validIds = new Set(CPU_OPPONENTS.map((c) => c.id));
+  it('draws 5 distinct opponents exclusively from TOWER_OPPONENTS without duplicates', () => {
+    const towerIds = new Set(TOWER_OPPONENTS.map((c) => c.id));
+    const cpuIds = new Set(CPU_OPPONENTS.map((c) => c.id));
     const rng = makeSeededRng(42);
     for (let trial = 0; trial < 30; trial++) {
       const drawn = drawSpiralTowerOpponents(rng);
       expect(drawn.length).toBe(5);
       expect(new Set(drawn).size).toBe(5);
       for (const id of drawn) {
-        expect(validIds.has(id)).toBe(true);
+        expect(towerIds.has(id)).toBe(true);
+        expect(cpuIds.has(id)).toBe(false);
+        expect(getTowerOpponentById(id)?.id).toBe(id);
       }
     }
   });
@@ -183,9 +278,11 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     const okRes = startSpiralTowerRun(okProfile, okProfile.activeDeckId, rng);
     expect(okRes.ok).toBe(true);
     if (okRes.ok) {
+      const towerIdSet = new Set(TOWER_OPPONENTS.map((o) => o.id));
       expect(okRes.nextProfile.coins).toBe(200);
       expect(okRes.run.opponentIds.length).toBe(5);
       expect(new Set(okRes.run.opponentIds).size).toBe(5);
+      expect(okRes.run.opponentIds.every((id) => towerIdSet.has(id))).toBe(true);
       expect(okRes.run.wins).toBe(0);
 
       // Cannot start a second run while one is active
@@ -324,6 +421,21 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
       expect(retired?.nextProfile.coins).toBe(reloaded.coins + 220);
       expect(retired?.nextProfile.spiralTowerRun).toBeNull();
 
+      // Legacy persisted run using cpu_* opponentIds is preserved cleanly and resolves via fallback
+      mockLS.setItem(
+        'soul_memory_tcg_profile_v1',
+        JSON.stringify({
+          ...reloaded,
+          spiralTowerRun: {
+            ...reloaded.spiralTowerRun,
+            opponentIds: ['cpu_red', 'cpu_blue', 'cpu_green', 'cpu_pink', 'cpu_white'],
+          },
+        })
+      );
+      const legacyReloaded = loadProfile();
+      expect(legacyReloaded.spiralTowerRun).not.toBeNull();
+      expect(getTowerOpponentById(legacyReloaded.spiralTowerRun!.opponentIds[0])?.id).toBe('cpu_red');
+
       // Legacy/corrupt run referencing removed cpu_rainbow_boss is sanitized to null
       mockLS.setItem(
         'soul_memory_tcg_profile_v1',
@@ -360,6 +472,8 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
       })
     );
     expect(lobbyHtml).toContain('全6クラスのライバル');
+    expect(lobbyHtml).toContain('練習・コイン稼ぎ向け');
+    expect(lobbyHtml).toContain('本気NPC 5連戦・高報酬イベント');
     expect(lobbyHtml).not.toContain('全7体のライバル');
     expect(lobbyHtml).not.toContain('アルカディア');
     expect(lobbyHtml).toContain('螺旋の塔');
@@ -376,6 +490,7 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
       })
     );
     expect(entryHtml).toContain('螺旋の塔');
+    expect(entryHtml).toContain('本気NPC 5連戦・高報酬イベント');
     expect(entryHtml).toContain('300 コインで螺旋の塔に挑む');
     expect(entryHtml).toContain('1,200 コイン');
     expect(entryHtml).toContain('パック 4個');
@@ -565,5 +680,6 @@ describe('Deck Code Export / Import (encodeDeckCode / decodeDeckCode)', () => {
     );
     expect(html).toContain('デッキコード発行（コピー）');
     expect(html).toContain('デッキコードから読み込み');
+    expect(html).toContain('初期6色デッキを追加');
   });
 });

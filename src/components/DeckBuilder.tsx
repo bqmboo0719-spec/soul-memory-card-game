@@ -28,7 +28,12 @@ import {
   Color,
   COLOR_META,
 } from '../../shared/types';
-import { getOwnedCount, PlayerProfile, SavedDeck } from '../store/collection';
+import {
+  addMissingStarterDecks,
+  getOwnedCount,
+  PlayerProfile,
+  SavedDeck,
+} from '../store/collection';
 import { CardView } from './CardView';
 
 interface DeckBuilderProps {
@@ -286,6 +291,25 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     });
   };
 
+  const handleAddStarterDecks = () => {
+    const { nextProfile, addedCount } = addMissingStarterDecks(profile);
+    if (addedCount === 0) {
+      if (nextProfile !== profile) {
+        onUpdateProfile(nextProfile);
+      }
+      setDeckCodeNotice({
+        tone: 'success',
+        message: '初期6色デッキはすでにすべてデッキ一覧に含まれています（カスタムデッキは維持されます）。',
+      });
+      return;
+    }
+    onUpdateProfile(nextProfile);
+    setDeckCodeNotice({
+      tone: 'success',
+      message: `初期6色スターターデッキを${addedCount}個追加しました！（既存のカスタムデッキはそのまま保持されています）`,
+    });
+  };
+
   const createNewDeck = () => {
     const id = `deck_${Date.now()}`;
     const newDeck: SavedDeck = {
@@ -459,6 +483,16 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 デッキ一覧を見る ({deckTotalCount}/40)
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            className="btn"
+            onClick={handleAddStarterDecks}
+            title="未追加の初期6色スターターデッキ（赤・青・緑・桃・白・黒）を追加します。既存のカスタムデッキは消えません。"
+          >
+            <Plus size={15} />
+            初期6色デッキを追加
           </button>
 
           <button

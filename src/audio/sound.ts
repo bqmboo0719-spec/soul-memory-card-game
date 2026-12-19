@@ -1,5 +1,8 @@
 export type SoundEffect =
   | 'select'
+  | 'uiClick'
+  | 'uiTab'
+  | 'uiCancel'
   | 'soulCharge'
   | 'playUnit'
   | 'playSpell'
@@ -16,6 +19,8 @@ export type SoundEffect =
   | 'packHighRarity'
   | 'victory'
   | 'defeat';
+
+export type BgmTrack = 'none' | 'lobby' | 'battle';
 
 export interface AudioSettings {
   bgmMuted: boolean;
@@ -100,6 +105,223 @@ const BGM_LEAD_NOTES: Array<number | null> = [
   69, null, null, 73, 76, null, null, null,
 ];
 
+// =========================================================================
+// Cozy JRPG Town / Inn Waltz BGM (3/4 time, 104 BPM, 16 bars = 96 eighth-note steps)
+// Key: C Major — Baroque descending bass cliche + secondary dominants (D7/F#, E7, A7/C#)
+// =========================================================================
+interface WaltzBar {
+  bass: Array<{ step: number; midi: number; dur: number }>;
+  harp: Array<number | null>; // 6 eighth-note steps per bar
+  flute: Array<{ step: number; midi: number; dur: number }>;
+}
+
+const LOBBY_WALTZ_BPM = 104;
+const LOBBY_STEPS_PER_BAR = 6;
+
+const LOBBY_WALTZ_BARS: WaltzBar[] = [
+  // Bar 1: C
+  {
+    bass: [
+      { step: 0, midi: 48, dur: 4.4 },
+      { step: 4, midi: 55, dur: 1.8 },
+    ],
+    harp: [60, 64, 67, 72, 67, 64],
+    flute: [
+      { step: 0, midi: 79, dur: 3 },
+      { step: 3, midi: 76, dur: 1 },
+      { step: 4, midi: 77, dur: 1 },
+      { step: 5, midi: 79, dur: 1 },
+    ],
+  },
+  // Bar 2: G/B (descending bass C -> B)
+  {
+    bass: [
+      { step: 0, midi: 47, dur: 4.4 },
+      { step: 4, midi: 55, dur: 1.8 },
+    ],
+    harp: [59, 62, 67, 71, 67, 62],
+    flute: [
+      { step: 0, midi: 74, dur: 4 },
+      { step: 4, midi: 79, dur: 2 },
+    ],
+  },
+  // Bar 3: Am (descending bass B -> A)
+  {
+    bass: [
+      { step: 0, midi: 45, dur: 4.4 },
+      { step: 4, midi: 52, dur: 1.8 },
+    ],
+    harp: [57, 60, 64, 69, 64, 60],
+    flute: [
+      { step: 0, midi: 76, dur: 3 },
+      { step: 3, midi: 72, dur: 1 },
+      { step: 4, midi: 74, dur: 1 },
+      { step: 5, midi: 76, dur: 1 },
+    ],
+  },
+  // Bar 4: Em/G (descending bass A -> G)
+  {
+    bass: [
+      { step: 0, midi: 43, dur: 4.4 },
+      { step: 4, midi: 52, dur: 1.8 },
+    ],
+    harp: [55, 59, 64, 67, 64, 59],
+    flute: [
+      { step: 0, midi: 71, dur: 4 },
+      { step: 4, midi: 76, dur: 2 },
+    ],
+  },
+  // Bar 5: F
+  {
+    bass: [
+      { step: 0, midi: 53, dur: 4.4 },
+      { step: 4, midi: 48, dur: 1.8 },
+    ],
+    harp: [60, 65, 69, 72, 69, 65],
+    flute: [
+      { step: 0, midi: 72, dur: 2 },
+      { step: 2, midi: 69, dur: 2 },
+      { step: 4, midi: 77, dur: 2 },
+    ],
+  },
+  // Bar 6: C/E (descending bass F -> E)
+  {
+    bass: [
+      { step: 0, midi: 52, dur: 4.4 },
+      { step: 4, midi: 48, dur: 1.8 },
+    ],
+    harp: [60, 64, 67, 72, 67, 64],
+    flute: [
+      { step: 0, midi: 76, dur: 3 },
+      { step: 3, midi: 74, dur: 1 },
+      { step: 4, midi: 72, dur: 2 },
+    ],
+  },
+  // Bar 7: D7/F# (secondary dominant V/V)
+  {
+    bass: [
+      { step: 0, midi: 54, dur: 4.4 },
+      { step: 4, midi: 50, dur: 1.8 },
+    ],
+    harp: [60, 62, 66, 69, 66, 62],
+    flute: [
+      { step: 0, midi: 74, dur: 2 },
+      { step: 2, midi: 78, dur: 2 },
+      { step: 4, midi: 81, dur: 2 },
+    ],
+  },
+  // Bar 8: G7 (half cadence)
+  {
+    bass: [
+      { step: 0, midi: 55, dur: 4.0 },
+      { step: 4, midi: 43, dur: 1.9 },
+    ],
+    harp: [59, 62, 65, 67, 65, 62],
+    flute: [{ step: 0, midi: 79, dur: 4 }],
+  },
+  // Bar 9: E7 (secondary dominant V/vi)
+  {
+    bass: [
+      { step: 0, midi: 52, dur: 4.2 },
+      { step: 4, midi: 56, dur: 1.8 },
+    ],
+    harp: [59, 62, 64, 68, 64, 62],
+    flute: [
+      { step: 0, midi: 80, dur: 3 },
+      { step: 3, midi: 76, dur: 1 },
+      { step: 4, midi: 78, dur: 1 },
+      { step: 5, midi: 80, dur: 1 },
+    ],
+  },
+  // Bar 10: Am -> Am/G (descending passing bass A -> G)
+  {
+    bass: [
+      { step: 0, midi: 57, dur: 4.0 },
+      { step: 4, midi: 55, dur: 1.9 },
+    ],
+    harp: [60, 64, 69, 72, 69, 64],
+    flute: [
+      { step: 0, midi: 81, dur: 3 },
+      { step: 3, midi: 79, dur: 1 },
+      { step: 4, midi: 76, dur: 2 },
+    ],
+  },
+  // Bar 11: F
+  {
+    bass: [
+      { step: 0, midi: 53, dur: 4.4 },
+      { step: 4, midi: 57, dur: 1.8 },
+    ],
+    harp: [60, 65, 69, 72, 69, 65],
+    flute: [
+      { step: 0, midi: 77, dur: 3 },
+      { step: 3, midi: 76, dur: 1 },
+      { step: 4, midi: 74, dur: 1 },
+      { step: 5, midi: 72, dur: 1 },
+    ],
+  },
+  // Bar 12: C/E
+  {
+    bass: [
+      { step: 0, midi: 52, dur: 4.4 },
+      { step: 4, midi: 48, dur: 1.8 },
+    ],
+    harp: [60, 64, 67, 72, 67, 64],
+    flute: [
+      { step: 0, midi: 76, dur: 4 },
+      { step: 4, midi: 72, dur: 2 },
+    ],
+  },
+  // Bar 13: A7/C# (secondary dominant V/ii)
+  {
+    bass: [
+      { step: 0, midi: 49, dur: 4.4 },
+      { step: 4, midi: 45, dur: 1.8 },
+    ],
+    harp: [57, 61, 64, 67, 64, 61],
+    flute: [
+      { step: 0, midi: 73, dur: 2 },
+      { step: 2, midi: 76, dur: 2 },
+      { step: 4, midi: 79, dur: 2 },
+    ],
+  },
+  // Bar 14: Dm7
+  {
+    bass: [
+      { step: 0, midi: 50, dur: 4.4 },
+      { step: 4, midi: 57, dur: 1.8 },
+    ],
+    harp: [60, 62, 65, 69, 65, 62],
+    flute: [
+      { step: 0, midi: 77, dur: 3 },
+      { step: 3, midi: 76, dur: 1 },
+      { step: 4, midi: 74, dur: 2 },
+    ],
+  },
+  // Bar 15: G7
+  {
+    bass: [
+      { step: 0, midi: 43, dur: 4.0 },
+      { step: 4, midi: 55, dur: 1.9 },
+    ],
+    harp: [59, 62, 65, 67, 65, 62],
+    flute: [
+      { step: 0, midi: 79, dur: 2 },
+      { step: 2, midi: 77, dur: 2 },
+      { step: 4, midi: 74, dur: 1 },
+      { step: 5, midi: 71, dur: 1 },
+    ],
+  },
+  // Bar 16: C (peaceful cadence home)
+  {
+    bass: [{ step: 0, midi: 48, dur: 5.4 }],
+    harp: [60, 64, 67, 72, 76, null],
+    flute: [{ step: 0, midi: 72, dur: 5.2 }],
+  },
+];
+
+const LOBBY_TOTAL_STEPS = LOBBY_WALTZ_BARS.length * LOBBY_STEPS_PER_BAR;
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private bgmGain: GainNode | null = null;
@@ -107,14 +329,27 @@ class SoundEngine {
   private settings: AudioSettings = loadAudioSettings();
   private listeners = new Set<(settings: AudioSettings) => void>();
 
-  private bgmWanted = false;
+  private lobbyBgmWanted = false;
+  private battleBgmWanted = false;
+  private activeTrack: BgmTrack = 'none';
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
   private bgmStep = 0;
   private nextStepTime = 0;
   private unlockBound = false;
+  private lastSeTimestampMs = 0;
 
   constructor() {
     this.bindUserGestureUnlock();
+  }
+
+  private getDesiredTrack(): BgmTrack {
+    if (this.battleBgmWanted) return 'battle';
+    if (this.lobbyBgmWanted) return 'lobby';
+    return 'none';
+  }
+
+  getCurrentBgmTrack(): BgmTrack {
+    return this.getDesiredTrack();
   }
 
   private bindUserGestureUnlock(): void {
@@ -124,19 +359,21 @@ class SoundEngine {
       const ctx = this.ensureContext();
       if (!ctx) return;
       if (ctx.state === 'suspended') {
-        ctx.resume().then(() => {
-          if (this.bgmWanted && !this.settings.bgmMuted && this.bgmTimer === null) {
-            this.startBgmScheduler();
-          }
-        }).catch(() => {
-          // ignore autoplay rejections
-        });
-      } else if (this.bgmWanted && !this.settings.bgmMuted && this.bgmTimer === null) {
-        this.startBgmScheduler();
+        ctx
+          .resume()
+          .then(() => {
+            this.syncBgmState();
+          })
+          .catch(() => {
+            // ignore autoplay rejections
+          });
+      } else {
+        this.syncBgmState();
       }
     };
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
+    window.addEventListener('click', unlock, { passive: true });
   }
 
   private ensureContext(): AudioContext | null {
@@ -198,9 +435,9 @@ class SoundEngine {
     }
     if (this.settings.bgmMuted) {
       this.stopBgmScheduler();
-    } else if (this.bgmWanted) {
-      this.ensureContext();
-      this.startBgmScheduler();
+      this.activeTrack = 'none';
+    } else {
+      this.syncBgmState();
     }
     this.emitSettings();
     return this.getSettings();
@@ -217,41 +454,81 @@ class SoundEngine {
       );
     }
     if (!this.settings.seMuted) {
-      this.playSe('select');
+      this.playSe('uiClick');
     }
     this.emitSettings();
     return this.getSettings();
   }
 
+  startLobbyBgm(): void {
+    this.lobbyBgmWanted = true;
+    this.syncBgmState();
+  }
+
+  stopLobbyBgm(): void {
+    this.lobbyBgmWanted = false;
+    this.syncBgmState();
+  }
+
   startBattleBgm(): void {
-    this.bgmWanted = true;
-    if (this.settings.bgmMuted) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    if (ctx.state === 'running' && this.bgmTimer === null) {
-      this.startBgmScheduler();
-    }
+    this.battleBgmWanted = true;
+    this.syncBgmState();
   }
 
   stopBattleBgm(): void {
-    this.bgmWanted = false;
-    this.stopBgmScheduler();
+    this.battleBgmWanted = false;
+    this.syncBgmState();
   }
 
-  private startBgmScheduler(): void {
+  private syncBgmState(): void {
+    const desired = this.getDesiredTrack();
+    if (this.settings.bgmMuted || desired === 'none') {
+      this.stopBgmScheduler();
+      this.activeTrack = 'none';
+      return;
+    }
+
+    if (this.activeTrack !== desired) {
+      this.stopBgmScheduler();
+      this.activeTrack = desired;
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'running' && this.bgmTimer === null) {
+      this.startBgmScheduler(desired);
+    }
+  }
+
+  private startBgmScheduler(track: 'lobby' | 'battle'): void {
     if (this.bgmTimer !== null || !this.ctx || !this.bgmGain) return;
     this.bgmStep = 0;
-    this.nextStepTime = this.ctx.currentTime + 0.08;
-    const stepDuration = 60 / 124 / 2; // 8th-note steps at 124 BPM (~0.242s)
+    this.nextStepTime = this.ctx.currentTime + 0.1;
+    const stepDuration =
+      track === 'lobby'
+        ? 60 / LOBBY_WALTZ_BPM / 2 // 8th-note steps in 3/4 at 104 BPM (~0.288s)
+        : 60 / 124 / 2; // 8th-note steps at 124 BPM (~0.242s)
+    const totalSteps = track === 'lobby' ? LOBBY_TOTAL_STEPS : BGM_BASS_NOTES.length;
 
     const scheduleAhead = () => {
-      if (!this.ctx || !this.bgmGain || this.settings.bgmMuted || !this.bgmWanted) return;
+      if (
+        !this.ctx ||
+        !this.bgmGain ||
+        this.settings.bgmMuted ||
+        this.getDesiredTrack() !== track
+      ) {
+        return;
+      }
       if (this.ctx.state !== 'running') return;
 
-      while (this.nextStepTime < this.ctx.currentTime + 0.22) {
-        this.scheduleBgmStep(this.bgmStep, this.nextStepTime, stepDuration);
+      while (this.nextStepTime < this.ctx.currentTime + 0.24) {
+        if (track === 'lobby') {
+          this.scheduleLobbyWaltzStep(this.bgmStep, this.nextStepTime, stepDuration);
+        } else {
+          this.scheduleBattleBgmStep(this.bgmStep, this.nextStepTime, stepDuration);
+        }
         this.nextStepTime += stepDuration;
-        this.bgmStep = (this.bgmStep + 1) % BGM_BASS_NOTES.length;
+        this.bgmStep = (this.bgmStep + 1) % totalSteps;
       }
     };
 
@@ -266,7 +543,138 @@ class SoundEngine {
     }
   }
 
-  private scheduleBgmStep(step: number, time: number, dur: number): void {
+  private scheduleLobbyWaltzStep(step: number, time: number, dur: number): void {
+    if (!this.ctx || !this.bgmGain) return;
+    const barIdx = Math.floor(step / LOBBY_STEPS_PER_BAR);
+    const barStep = step % LOBBY_STEPS_PER_BAR;
+    const bar = LOBBY_WALTZ_BARS[barIdx];
+    if (!bar) return;
+
+    // 1. Warm Bass (sine + soft low-passed triangle)
+    for (const b of bar.bass) {
+      if (b.step === barStep) {
+        const freq = midiToFreq(b.midi);
+        const noteDur = dur * b.dur;
+        this.playTone({
+          dest: this.bgmGain,
+          type: 'sine',
+          freq,
+          startTime: time,
+          duration: noteDur,
+          peakGain: barStep === 0 ? 0.22 : 0.14,
+          attack: 0.02,
+        });
+        this.playTone({
+          dest: this.bgmGain,
+          type: 'triangle',
+          freq,
+          startTime: time,
+          duration: noteDur * 0.9,
+          peakGain: barStep === 0 ? 0.11 : 0.07,
+          attack: 0.018,
+          filterFreq: 420,
+        });
+      }
+    }
+
+    // 2. Harp / Pizzicato Waltz Arpeggio (gentle plucked triangle + delicate sine overtone)
+    const harpMidi = bar.harp[barStep];
+    if (harpMidi !== null && harpMidi !== undefined) {
+      const freq = midiToFreq(harpMidi);
+      const isDownbeat = barStep === 0;
+      const isBeat = barStep % 2 === 0;
+      const harpPeak = isDownbeat ? 0.085 : isBeat ? 0.068 : 0.052;
+      this.playTone({
+        dest: this.bgmGain,
+        type: 'triangle',
+        freq,
+        startTime: time,
+        duration: dur * 1.35,
+        peakGain: harpPeak,
+        attack: 0.006,
+        filterFreq: 2100,
+      });
+      this.playTone({
+        dest: this.bgmGain,
+        type: 'sine',
+        freq: freq * 2,
+        startTime: time,
+        duration: dur * 0.65,
+        peakGain: harpPeak * 0.22,
+        attack: 0.005,
+      });
+    }
+
+    // 3. Soft Flute-like Lead (warm sine + soft triangle + lowpass + gentle vibrato on sustained notes)
+    for (const f of bar.flute) {
+      if (f.step === barStep) {
+        this.playFluteNote(this.bgmGain, midiToFreq(f.midi), time, dur * f.dur * 0.96, f.dur >= 3);
+      }
+    }
+  }
+
+  private playFluteNote(
+    dest: AudioNode,
+    freq: number,
+    startTime: number,
+    duration: number,
+    withVibrato: boolean
+  ): void {
+    if (!this.ctx) return;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1900, startTime);
+
+    const env = this.ctx.createGain();
+    const atk = Math.min(0.048, duration * 0.25);
+    const sustainEnd = Math.max(startTime + atk + 0.02, startTime + duration * 0.72);
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(0.16, startTime + atk);
+    env.gain.linearRampToValueAtTime(0.135, sustainEnd);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    const sineOsc = this.ctx.createOscillator();
+    sineOsc.type = 'sine';
+    sineOsc.frequency.setValueAtTime(freq, startTime);
+
+    const triOsc = this.ctx.createOscillator();
+    triOsc.type = 'triangle';
+    triOsc.frequency.setValueAtTime(freq, startTime);
+
+    const triMix = this.ctx.createGain();
+    triMix.gain.value = 0.32;
+
+    let lfo: OscillatorNode | null = null;
+    if (withVibrato) {
+      lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(5.2, startTime);
+      lfoGain.gain.setValueAtTime(0.0, startTime);
+      lfoGain.gain.linearRampToValueAtTime(freq * 0.0045, startTime + Math.min(0.24, duration * 0.4));
+      lfo.connect(lfoGain);
+      lfoGain.connect(sineOsc.frequency);
+      lfoGain.connect(triOsc.frequency);
+    }
+
+    sineOsc.connect(filter);
+    triOsc.connect(triMix);
+    triMix.connect(filter);
+    filter.connect(env);
+    env.connect(dest);
+
+    const stopAt = startTime + duration + 0.04;
+    sineOsc.start(startTime);
+    triOsc.start(startTime);
+    sineOsc.stop(stopAt);
+    triOsc.stop(stopAt);
+    if (lfo) {
+      lfo.start(startTime);
+      lfo.stop(stopAt);
+    }
+  }
+
+  private scheduleBattleBgmStep(step: number, time: number, dur: number): void {
     if (!this.ctx || !this.bgmGain) return;
 
     const bassMidi = BGM_BASS_NOTES[step];
@@ -395,8 +803,22 @@ class SoundEngine {
     src.start(time);
   }
 
+  playUiClickIfQuiet(
+    se: 'uiClick' | 'uiTab' | 'uiCancel',
+    quietWindowMs = 60
+  ): boolean {
+    if (this.settings.seMuted) return false;
+    const nowMs = Date.now();
+    if (nowMs - this.lastSeTimestampMs < quietWindowMs) {
+      return false;
+    }
+    this.playSe(se);
+    return true;
+  }
+
   playSe(se: SoundEffect): void {
     if (this.settings.seMuted) return;
+    this.lastSeTimestampMs = Date.now();
     const ctx = this.ensureContext();
     if (!ctx || !this.seGain) return;
 
@@ -406,6 +828,30 @@ class SoundEngine {
     switch (se) {
       case 'select': {
         this.playTone({ dest, type: 'triangle', freq: 660, endFreq: 880, startTime: now, duration: 0.07, peakGain: 0.25, attack: 0.005 });
+        break;
+      }
+      case 'uiClick': {
+        // Crisp, clean crystal/marimba 2-note upward tap (E6 -> B6)
+        this.playTone({ dest, type: 'sine', freq: 1318.51, startTime: now, duration: 0.055, peakGain: 0.17, attack: 0.002 });
+        this.playTone({ dest, type: 'triangle', freq: 1318.51, startTime: now, duration: 0.04, peakGain: 0.045, attack: 0.002, filterFreq: 3200 });
+        this.playTone({ dest, type: 'sine', freq: 1975.53, startTime: now + 0.026, duration: 0.09, peakGain: 0.15, attack: 0.002 });
+        this.playTone({ dest, type: 'triangle', freq: 1975.53, startTime: now + 0.026, duration: 0.06, peakGain: 0.035, attack: 0.002, filterFreq: 3600 });
+        break;
+      }
+      case 'uiTab': {
+        // Airy crystal marimba fifth hop (C6 -> G6) for tab/filter switching
+        this.playTone({ dest, type: 'sine', freq: 1046.5, startTime: now, duration: 0.06, peakGain: 0.15, attack: 0.002 });
+        this.playTone({ dest, type: 'triangle', freq: 1046.5, startTime: now, duration: 0.045, peakGain: 0.04, attack: 0.002, filterFreq: 2800 });
+        this.playTone({ dest, type: 'sine', freq: 1567.98, startTime: now + 0.032, duration: 0.105, peakGain: 0.14, attack: 0.002 });
+        this.playTone({ dest, type: 'triangle', freq: 1567.98, startTime: now + 0.032, duration: 0.07, peakGain: 0.035, attack: 0.002, filterFreq: 3200 });
+        break;
+      }
+      case 'uiCancel': {
+        // Soft descending marimba drop (A5 -> E5) for close/back/cancel/remove
+        this.playTone({ dest, type: 'sine', freq: 880.0, startTime: now, duration: 0.055, peakGain: 0.14, attack: 0.002 });
+        this.playTone({ dest, type: 'triangle', freq: 880.0, startTime: now, duration: 0.04, peakGain: 0.04, attack: 0.002, filterFreq: 2400 });
+        this.playTone({ dest, type: 'sine', freq: 659.25, startTime: now + 0.028, duration: 0.095, peakGain: 0.13, attack: 0.002 });
+        this.playTone({ dest, type: 'triangle', freq: 659.25, startTime: now + 0.028, duration: 0.07, peakGain: 0.035, attack: 0.002, filterFreq: 2000 });
         break;
       }
       case 'soulCharge': {

@@ -8,6 +8,7 @@ import {
   CPU_OPPONENTS,
   parseLogTextWithCards,
   PREBUILT_DECKS,
+  TOWER_OPPONENTS,
 } from '../shared/cards';
 import {
   applyAction,
@@ -25,7 +26,7 @@ import {
   sanitizeStateForPlayer,
   validateDeck,
 } from '../shared/engine';
-import { BASE_COLORS, GameState } from '../shared/types';
+import { BASE_COLORS, DEFAULT_RULES, GameState, STARTING_LIFE } from '../shared/types';
 import { soundEngine } from '../src/audio/sound';
 import {
   BattleBoard,
@@ -81,7 +82,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       expect(preset.name).not.toContain('メモリー');
       expect(preset.description).not.toContain('メモリー');
     }
-    for (const cpu of CPU_OPPONENTS) {
+    for (const cpu of [...CPU_OPPONENTS, ...TOWER_OPPONENTS]) {
       expect(cpu.name).not.toContain('メモリー');
       expect(cpu.title).not.toContain('メモリー');
       expect(cpu.description).not.toContain('メモリー');
@@ -384,7 +385,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['white_u12']).toMatchObject({
       name: '聖光の裁定天使セラフィム',
       cost: 5,
-      power: 12,
+      power: 10,
       soulReq: { white: 4 },
     });
 
@@ -399,14 +400,14 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['green_u06']).toMatchObject({
       name: '緑林の獣使い',
       cost: 3,
-      power: 5,
+      power: 7,
       soulReq: { green: 2 },
       text: '登場時：自分のソウルからコスト2以下の緑ユニット1体をバトル場に出す。',
     });
     expect(CARD_MAP['green_u09']).toMatchObject({
       name: '森羅の門番',
       cost: 4,
-      power: 8,
+      power: 10,
       soulReq: { green: 3 },
       effects: [
         {
@@ -423,7 +424,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['green_u11']).toMatchObject({
       name: '万象の大召喚師エルドラ',
       cost: 5,
-      power: 11,
+      power: 13,
       soulReq: { green: 4 },
       text: '登場時：自分のソウルからコスト4以下のユニット1体をバトル場に出す。',
     });
@@ -437,7 +438,17 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       name: '自然の召喚陣',
       cost: 2,
       soulReq: { green: 2 },
-      text: '自分のソウルからコスト3以下の緑ユニット1体をバトル場に出す。',
+      effects: [
+        {
+          type: 'cheatPlayFromSoul',
+          maxCost: 3,
+          colorFilter: 'green',
+          cardTypeFilter: 'unit',
+          triggerOnEnter: false,
+        },
+        { type: 'soulChargeFromDeck', amount: 1 },
+      ],
+      text: '自分のソウルからコスト3以下の緑ユニット1体をバトル場に出し、その後、山札の上から1枚を自分のソウルに置く。',
     });
     expect(CARD_MAP['green_s05']).toMatchObject({
       name: '大樹の捕縛',
@@ -518,20 +529,102 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     ).toBe(true);
   });
 
-  it('validates all prebuilt decks and all 6 class CPU opponent decks as legal 40-card decks (Arcadia removed)', () => {
-    expect(CPU_OPPONENTS.length).toBe(6);
-    expect(CPU_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss')).toBe(false);
+  it('validates all 6 beginner starter decks, 6 arena CPU decks, and 6 full-power Spiral Tower decks as legal 40-card decks', () => {
+    expect(PREBUILT_DECKS.length).toBe(6);
+    expect(PREBUILT_DECKS.map((p) => p.colors[0])).toEqual([
+      'red',
+      'blue',
+      'green',
+      'pink',
+      'white',
+      'black',
+    ]);
     for (const preset of PREBUILT_DECKS) {
       expect(validateDeck(preset.cards).valid, preset.name).toBe(true);
+      expect(preset.cards.length).toBe(40);
+      const urCount = preset.cards.filter((id) => CARD_MAP[id].rarity === 'UR').length;
+      const srCount = preset.cards.filter((id) => CARD_MAP[id].rarity === 'SR').length;
+      expect(urCount, `${preset.name} must have 0 UR cards`).toBe(0);
+      expect(srCount, `${preset.name} must have at most 1 SR card`).toBeLessThanOrEqual(1);
     }
-    for (const cpu of CPU_OPPONENTS) {
+
+    expect(CPU_OPPONENTS.length).toBe(6);
+    expect(TOWER_OPPONENTS.length).toBe(6);
+    expect(CPU_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss')).toBe(false);
+    expect(TOWER_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss')).toBe(false);
+
+    for (let i = 0; i < 6; i++) {
+      const cpu = CPU_OPPONENTS[i];
+      const tower = TOWER_OPPONENTS[i];
       expect(validateDeck(cpu.deck).valid, cpu.name).toBe(true);
+      expect(validateDeck(tower.deck).valid, tower.name).toBe(true);
+      expect(cpu.id).not.toBe(tower.id);
+      expect(cpu.accentColor).toBe(tower.accentColor);
+      expect(cpu.rewardCoins).toBeGreaterThanOrEqual(120);
+      expect(cpu.rewardCoins).toBeLessThanOrEqual(200);
+
+      // Tower opponents must have strictly stronger rarity composition than normal arena CPU opponents
+      const cpuHighRarity = cpu.deck.filter((id) => ['SR', 'UR'].includes(CARD_MAP[id].rarity)).length;
+      const towerHighRarity = tower.deck.filter((id) => ['SR', 'UR'].includes(CARD_MAP[id].rarity)).length;
+      const cpuUr = cpu.deck.filter((id) => CARD_MAP[id].rarity === 'UR').length;
+      const towerUr = tower.deck.filter((id) => CARD_MAP[id].rarity === 'UR').length;
+      expect(towerUr, `${tower.name} should have more UR than ${cpu.name}`).toBeGreaterThan(cpuUr);
+      expect(
+        towerHighRarity,
+        `${tower.name} should have more SR/UR than ${cpu.name}`
+      ).toBeGreaterThan(cpuHighRarity);
     }
+  });
+
+  it('enforces White power nerfs and Green buffs while preserving owner-specified cards', () => {
+    // Owner-preserved White cards
+    expect(CARD_MAP['white_u01']).toMatchObject({ cost: 1, power: 3, keywords: ['ブロッカー'] });
+    expect(CARD_MAP['white_u02']).toMatchObject({ cost: 2, power: 5, effects: [{ type: 'healLife', amount: 2 }] });
+    expect(CARD_MAP['white_s01']).toMatchObject({ cost: 0, effects: [{ type: 'healLife', amount: 5 }] });
+
+    // Nerfed White cards
+    expect(CARD_MAP['white_u04'].power).toBe(4);
+    expect(CARD_MAP['white_u05'].power).toBe(3);
+    expect(CARD_MAP['white_u06']).toMatchObject({
+      power: 5,
+      passives: [{ type: 'allyPowerAura', amount: 1, keywordFilter: 'ブロッカー' }],
+      text: 'ブロッカー。パッシブ：自分のブロッカー全てのパワーを+1する。',
+    });
+    expect(CARD_MAP['white_u07'].power).toBe(4);
+    expect(CARD_MAP['white_u08'].power).toBe(4);
+    expect(CARD_MAP['white_u09'].power).toBe(9);
+    expect(CARD_MAP['white_u10'].power).toBe(7);
+    expect(CARD_MAP['white_u11'].power).toBe(7);
+    expect(CARD_MAP['white_u12'].power).toBe(10);
+
+    // Owner-preserved Green cards
+    expect(CARD_MAP['green_u01']).toMatchObject({ cost: 1, power: 1 });
+    expect(CARD_MAP['green_u02']).toMatchObject({ cost: 2, power: 3 });
+    expect(CARD_MAP['green_u12']).toMatchObject({ cost: 10, power: 20, soulReq: { green: 5 } });
+    expect(CARD_MAP['green_s01']).toMatchObject({ cost: 0, soulReq: { green: 3 } });
+    expect(CARD_MAP['green_s05']).toMatchObject({ cost: 2, soulReq: { green: 3 } });
+
+    // Buffed Green cards
+    expect(CARD_MAP['green_u03'].power).toBe(4);
+    expect(CARD_MAP['green_u04'].power).toBe(5);
+    expect(CARD_MAP['green_u05'].power).toBe(6);
+    expect(CARD_MAP['green_u06'].power).toBe(7);
+    expect(CARD_MAP['green_u07'].power).toBe(7);
+    expect(CARD_MAP['green_u08'].power).toBe(6);
+    expect(CARD_MAP['green_u09'].power).toBe(10);
+    expect(CARD_MAP['green_u10'].power).toBe(12);
+    expect(CARD_MAP['green_u11'].power).toBe(13);
+    expect(CARD_MAP['green_f02']).toMatchObject({
+      passives: [{ type: 'allyPowerAura', amount: 3, colorFilter: 'green' }],
+      text: '登場時：山札の上から1枚を自分のソウルに置く。パッシブ：自分の緑ユニット全てのパワーを+3する。',
+    });
   });
 });
 
 describe('Core Rules Engine', () => {
-  it('performs Mulligan, starts Turn 1 at Memory 0 with 30 Life and no Turn-1 draw', () => {
+  it('performs Mulligan, starts Turn 1 at Memory 0 with 40 Life and no Turn-1 draw', () => {
+    expect(STARTING_LIFE).toBe(40);
+    expect(DEFAULT_RULES.startingLife).toBe(40);
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -542,8 +635,8 @@ describe('Core Rules Engine', () => {
     });
 
     expect(state.phase).toBe('mulligan');
-    expect(state.players[0].life).toBe(30);
-    expect(state.players[1].life).toBe(30);
+    expect(state.players[0].life).toBe(40);
+    expect(state.players[1].life).toBe(40);
     expect(state.players[0].hand.length).toBe(5);
 
     const toSwap = state.players[0].hand.slice(0, 3).map((c) => c.instanceId);
@@ -1018,7 +1111,7 @@ describe('Core Rules Engine', () => {
       playerId: 1,
       blockerUnitId: p1Blocker.instanceId,
     }).state;
-    expect(state.players[1].life).toBe(30);
+    expect(state.players[1].life).toBe(40);
     expect(state.players[1].battlefield.length).toBe(0);
     expect(state.players[1].graveyard.length).toBe(1);
     expect(state.players[0].battlefield.length).toBe(1);
@@ -1141,7 +1234,7 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].battlefield.length).toBe(0);
     expect(state.players[1].battlefield.length).toBe(1);
     expect(state.players[1].battlefield[0].cardId).toBe('black_u02');
-    expect(state.players[1].life).toBe(30);
+    expect(state.players[1].life).toBe(40);
   });
 
   it('resolves Pink Cost 2 passive (+1 on summon) and Green Cost 2 Soul-zone deploy (バトル場に出す suppresses ETB!)', () => {
@@ -1189,10 +1282,10 @@ describe('Core Rules Engine', () => {
     const g1Unit = state.players[0].battlefield[2];
     expect(g1Unit.cardId).toBe('green_u03');
     expect(getUnitEffectivePower(state, 0, g2Unit)).toBe(4);
-    expect(getUnitEffectivePower(state, 0, g1Unit)).toBe(3); // base 2 + 1 from pink_u02
+    expect(getUnitEffectivePower(state, 0, g1Unit)).toBe(5); // base 4 + 1 from pink_u02
   });
 
-  it('enforces start-of-turn untap and White UR Trump (Cost 5 / White 4 / Power 12) tapping & freezing all opponent units', () => {
+  it('enforces start-of-turn untap and White UR Trump (Cost 5 / White 4 / Power 10) tapping & freezing all opponent units', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -1236,7 +1329,7 @@ describe('Core Rules Engine', () => {
     // Both P1 units MUST STILL BE TAPPED on P1's turn, and their skipNextUntap flag MUST now be cleared!
     expect(state.activePlayer).toBe(1);
     expect(state.players[0].battlefield[0].cardId).toBe('white_u12');
-    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(12);
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(10);
     expect(state.players[1].battlefield.every((u) => u.tapped)).toBe(true);
     expect(state.players[1].battlefield.every((u) => !u.skipNextUntap)).toBe(true);
     // Tapped units CANNOT attack!
@@ -1306,7 +1399,7 @@ describe('Core Rules Engine', () => {
       attackerInstanceId: pinkTrumpUnit.instanceId,
       target: { kind: 'player' },
     }).state;
-    expect(state.players[1].life).toBe(30 - 8 - 4);
+    expect(state.players[1].life).toBe(40 - 8 - 4);
   });
 
   it('resolves 美しき指揮者セレナ (recruit up to 2) & 薔薇園のプリマドンナ (recruit 1): shuffles deck, SUPPRESSES ETB (バトル場に出す), and STILL triggers White Anti-Cheat Meta', () => {
@@ -1492,19 +1585,19 @@ describe('Core Rules Engine', () => {
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: feastId }).state;
     expect(getEffectDamageBonus(state, 0)).toBe(3);
 
-    // 1. 火炎弾 (red_s02): base 2 + 3 = 5 damage! (Life 30 -> 25)
+    // 1. 火炎弾 (red_s02): base 2 + 3 = 5 damage! (Life 40 -> 35)
     state.memory = 5;
     const fireballId = state.players[0].hand.find((c) => c.cardId === 'red_s02')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: fireballId }).state;
-    expect(state.players[1].life).toBe(25);
+    expect(state.players[1].life).toBe(35);
 
-    // 2. 火花散らす突撃兵 (red_u07): base 2 + 3 = 5 damage! (Life 25 -> 20)
+    // 2. 火花散らす突撃兵 (red_u07): base 2 + 3 = 5 damage! (Life 35 -> 30)
     state.memory = 5;
     const sparkId = state.players[0].hand.find((c) => c.cardId === 'red_u07')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: sparkId }).state;
-    expect(state.players[1].life).toBe(20);
+    expect(state.players[1].life).toBe(30);
 
-    // 3. 疾風の赤槍兵 (red_u06, Cost 1, Red 3, Power 5, 速攻) direct combat attack -> STILL deals exact Power 5 (NOT 8)! (Life 20 -> 15)
+    // 3. 疾風の赤槍兵 (red_u06, Cost 1, Red 3, Power 5, 速攻) direct combat attack -> STILL deals exact Power 5 (NOT 8)! (Life 30 -> 25)
     state.memory = 5;
     const spearId = state.players[0].hand.find((c) => c.cardId === 'red_u06')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: spearId }).state;
@@ -1515,13 +1608,13 @@ describe('Core Rules Engine', () => {
       attackerInstanceId: spearUnit.instanceId,
       target: { kind: 'player' },
     }).state;
-    expect(state.players[1].life).toBe(15);
+    expect(state.players[1].life).toBe(25);
 
-    // 4. メテオストライク (red_s04): base 7 + 3 = 10 damage! (Life 15 -> 5)
+    // 4. メテオストライク (red_s04): base 7 + 3 = 10 damage! (Life 25 -> 15)
     state.memory = 5;
     const meteorId = state.players[0].hand.find((c) => c.cardId === 'red_s04')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: meteorId }).state;
-    expect(state.players[1].life).toBe(5);
+    expect(state.players[1].life).toBe(15);
   });
 
   it('resolves updated 闇の供物 (black_s02) milling exactly 2 cards and drawing 1', () => {
@@ -1563,7 +1656,7 @@ describe('Core Rules Engine', () => {
     addSoulCards(state, 0, ['black_u01', 'black_u01', 'black_u01', 'black_u01', 'black_u01']);
     addSoulCards(state, 1, ['white_u01', 'white_u01']);
 
-    // Put White anti-cheat meta unit (white_u05, base Power 5 + 1 buff = Power 6 so it survives Hades -4 & Necrolord -1 aura!)
+    // Put White anti-cheat meta unit (white_u05, base Power 3 + 3 buff = Power 6 so it survives Hades -4 & Necrolord -1 aura!)
     state.players[1].battlefield.push({
       instanceId: 'p1_meta_unit',
       cardId: 'white_u05',
@@ -1571,7 +1664,7 @@ describe('Core Rules Engine', () => {
       tapped: false,
       skipNextUntap: false,
       summoningSick: false,
-      powerMod: 1,
+      powerMod: 3,
       turnPowerMod: 0,
       grantedKeywords: [],
     });
@@ -1967,7 +2060,7 @@ describe('Core Rules Engine', () => {
     state = applyAction(state, { type: 'RESPOND_SELECT_SOUL', playerId: 0, instanceId: soulGreen3Id }).state;
     expect(state.players[0].battlefield.some((u) => u.cardId === 'green_u07')).toBe(true);
 
-    // 2. Play 緑林の獣使い (green_u06) -> verify Power is 5!
+    // 2. Play 緑林の獣使い (green_u06) -> verify Power is 7!
     state.memory = 5;
     const beastTamerId = state.players[0].hand.find((c) => c.cardId === 'green_u06')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: beastTamerId }).state;
@@ -1975,7 +2068,7 @@ describe('Core Rules Engine', () => {
       state = applyAction(state, { type: 'RESPOND_SELECT_SOUL', playerId: 0, instanceId: null }).state;
     }
     const beastTamerUnit = state.players[0].battlefield.find((u) => u.cardId === 'green_u06')!;
-    expect(getUnitEffectivePower(state, 0, beastTamerUnit)).toBe(5);
+    expect(getUnitEffectivePower(state, 0, beastTamerUnit)).toBe(7);
 
     // 3. Play 大樹の捕縛 (green_s05) at Cost 2 (memory 2 -> 0, turn continues!)
     state.players[1].battlefield.push({
@@ -2115,7 +2208,7 @@ describe('Core Rules Engine', () => {
       },
       {
         instanceId: 'enemy_p6',
-        cardId: 'white_u04', // Power 6
+        cardId: 'blue_u08', // Power 6
         owner: 1,
         tapped: false,
         skipNextUntap: false,
@@ -2537,19 +2630,46 @@ describe('Core Rules Engine', () => {
     expect(overviewHtml).toContain('deck-overview-qty-btn');
   });
 
-  it('guards Web Audio soundEngine safely in Node/Vitest environment (including turn-change SFX)', () => {
+  it('guards Web Audio soundEngine safely in Node/Vitest environment (lobbyBgm, battleBgm priority, UI clicks & mute sync)', () => {
     expect(() => {
       soundEngine.playSe('select');
+      soundEngine.playSe('uiClick');
+      soundEngine.playSe('uiTab');
+      soundEngine.playSe('uiCancel');
       soundEngine.playSe('playOverflow');
       soundEngine.playSe('turnChange');
       soundEngine.playSe('turnChangeMine');
       soundEngine.playSe('turnChangeOpp');
+
+      // Track switching: none -> lobby -> battle (takes priority) -> lobby -> none
+      expect(soundEngine.getCurrentBgmTrack()).toBe('none');
+      soundEngine.startLobbyBgm();
+      expect(soundEngine.getCurrentBgmTrack()).toBe('lobby');
       soundEngine.startBattleBgm();
-      soundEngine.toggleBgmMute();
-      soundEngine.toggleBgmMute();
-      soundEngine.toggleSeMute();
-      soundEngine.toggleSeMute();
+      expect(soundEngine.getCurrentBgmTrack()).toBe('battle');
       soundEngine.stopBattleBgm();
+      expect(soundEngine.getCurrentBgmTrack()).toBe('lobby');
+      soundEngine.stopLobbyBgm();
+      expect(soundEngine.getCurrentBgmTrack()).toBe('none');
+
+      // Delegated UI click suppression when a dedicated SE just fired
+      soundEngine.playSe('packOpen');
+      expect(soundEngine.playUiClickIfQuiet('uiClick', 60)).toBe(false);
+      expect(soundEngine.playUiClickIfQuiet('uiTab', 0)).toBe(true);
+
+      // Mute sync
+      soundEngine.startLobbyBgm();
+      soundEngine.toggleBgmMute();
+      expect(soundEngine.getSettings().bgmMuted).toBe(true);
+      soundEngine.toggleBgmMute();
+      expect(soundEngine.getSettings().bgmMuted).toBe(false);
+      soundEngine.stopLobbyBgm();
+
+      soundEngine.toggleSeMute();
+      expect(soundEngine.getSettings().seMuted).toBe(true);
+      expect(soundEngine.playUiClickIfQuiet('uiClick', 0)).toBe(false);
+      soundEngine.toggleSeMute();
+      expect(soundEngine.getSettings().seMuted).toBe(false);
     }).not.toThrow();
   });
 
@@ -2559,7 +2679,7 @@ describe('Core Rules Engine', () => {
       name: '聖律の審判騎士',
       type: 'unit',
       cost: 2,
-      power: 5,
+      power: 3,
       soulReq: { white: 1 },
       keywords: ['ブロッカー'],
       passives: [{ type: 'antiCheatSummonToDeckBottom' }],
@@ -2609,8 +2729,8 @@ describe('Core Rules Engine', () => {
 
     expect(whiteState.players[0].fieldZone.some((f) => f.cardId === 'white_f03')).toBe(true);
     const knightUnit = whiteState.players[0].battlefield.find((u) => u.cardId === 'white_u05')!;
-    // Base power 5 with NO +1 aura from white_f03
-    expect(getUnitEffectivePower(whiteState, 0, knightUnit)).toBe(5);
+    // Base power 3 with NO +1 aura from white_f03
+    expect(getUnitEffectivePower(whiteState, 0, knightUnit)).toBe(3);
 
     // 3. Verify black_u04 requires Black Soul 2 (blocked at Black 1, playable at Black 2), base Power 1, +1 per graveyard card
     let blackState = createInitialGameState({
@@ -2647,45 +2767,100 @@ describe('Core Rules Engine', () => {
     expect(getUnitEffectivePower(blackState, 0, ghoulUnit)).toBe(4);
   });
 
-  it('completes full simulated CPU vs CPU games cleanly under all new mechanics & tuned 6-class NPC decks', () => {
+  it('resolves buffed green_s04 (自然の召喚陣: soul summon + 1 deck-to-soul keeping soul count), green_f02 (+3 aura), and nerfed white_u06 (P5, Blocker +1 aura)', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['green_s04', 'green_f02', ...makeDeckOf('green_u03', 38)],
+      player1Deck: ['white_u06', 'white_u04', ...makeDeckOf('white_u01', 38)],
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    addSoulCards(state, 0, ['green_u07', 'green_u01']); // 2 Green Soul
+    addSoulCards(state, 1, ['white_u01', 'white_u01']);
+    state.memory = 5;
+
+    const soulCountBefore = state.players[0].soulZone.length;
+    const deckBefore = state.players[0].deck.length;
+    const soulTargetId = state.players[0].soulZone[0].instanceId; // green_u07 (Cost 3 Green)
+
+    // Play green_s04 (自然の召喚陣) -> summons green_u07 from Soul, then adds top 1 deck card to Soul!
+    const summonCircleId = state.players[0].hand.find((c) => c.cardId === 'green_s04')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: summonCircleId }).state;
+    expect(state.pendingPrompt?.type).toBe('selectSoulCard');
+    state = applyAction(state, { type: 'RESPOND_SELECT_SOUL', playerId: 0, instanceId: soulTargetId }).state;
+
+    expect(state.pendingPrompt).toBeNull();
+    expect(state.players[0].battlefield.some((u) => u.cardId === 'green_u07')).toBe(true);
+    expect(state.players[0].soulZone.length).toBe(soulCountBefore); // Net soul count preserved!
+    expect(state.players[0].deck.length).toBe(deckBefore - 1); // Top 1 card moved from deck to soul!
+
+    // Play green_f02 (精霊の聖域) -> adds +1 soul from deck AND grants +3 power aura to green allies
+    state.memory = 5;
+    const sanctuaryId = state.players[0].hand.find((c) => c.cardId === 'green_f02')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: sanctuaryId }).state;
+    const treant = state.players[0].battlefield.find((u) => u.cardId === 'green_u07')!;
+    // green_u07 base P7 + 3 soul (+3) + green_f02 (+3) = 13!
+    expect(state.players[0].soulZone.length).toBe(3);
+    expect(getUnitEffectivePower(state, 0, treant)).toBe(13);
+
+    // End turn -> P1 plays white_u06 (P5, Blocker +1 aura) and white_u04 (P4, Blocker)
+    state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
+    state.memory = 5;
+    const paladinId = state.players[1].hand.find((c) => c.cardId === 'white_u06')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 1, handInstanceId: paladinId }).state;
+    state.memory = 5;
+    const shieldKnightId = state.players[1].hand.find((c) => c.cardId === 'white_u04')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 1, handInstanceId: shieldKnightId }).state;
+
+    const paladin = state.players[1].battlefield.find((u) => u.cardId === 'white_u06')!;
+    const shieldKnight = state.players[1].battlefield.find((u) => u.cardId === 'white_u04')!;
+    expect(getUnitEffectivePower(state, 1, paladin)).toBe(6); // base 5 + 1 Blocker aura
+    expect(getUnitEffectivePower(state, 1, shieldKnight)).toBe(5); // base 4 + 1 Blocker aura
+  });
+
+  it('completes full simulated CPU vs CPU games cleanly on both CPU_OPPONENTS and TOWER_OPPONENTS', () => {
     const matchups: Array<[number, number]> = [
-      [0, 1], // Red (rebalanced) vs Blue (with OF unit!)
-      [2, 3], // Green (Soul-summon) vs Pink (Deck recruit + 瞬姫カルメン)
-      [4, 5], // White (Freeze trump + Anti-cheat meta) vs Black (Hades/Necrolord/インフェルノ・サモン)
-      [0, 4], // Red (vanilla power + burn) vs White (Blocker + removal)
-      [1, 5], // Blue (OF combo) vs Black (Mill + revive)
-      [2, 0], // Green (Soul ramp + Yggdra) vs Red (Aggro/burn)
+      [0, 1], // Red vs Blue
+      [2, 3], // Green vs Pink
+      [4, 5], // White vs Black
+      [0, 4], // Red vs White
+      [1, 5], // Blue vs Black
+      [2, 0], // Green vs Red
     ];
 
-    for (const [idxA, idxB] of matchups) {
-      let state = createInitialGameState({
-        player0Name: CPU_OPPONENTS[idxA].name,
-        player1Name: CPU_OPPONENTS[idxB].name,
-        player0Deck: CPU_OPPONENTS[idxA].deck,
-        player1Deck: CPU_OPPONENTS[idxB].deck,
-        firstPlayer: 0,
-      });
+    for (const roster of [CPU_OPPONENTS, TOWER_OPPONENTS]) {
+      for (const [idxA, idxB] of matchups) {
+        let state = createInitialGameState({
+          player0Name: roster[idxA].name,
+          player1Name: roster[idxB].name,
+          player0Deck: roster[idxA].deck,
+          player1Deck: roster[idxB].deck,
+          firstPlayer: 0,
+        });
 
-      let steps = 0;
-      while (state.phase !== 'gameover' && steps < 700) {
-        steps++;
-        let actor: 0 | 1;
-        if (state.phase === 'mulligan') {
-          actor = !state.players[0].mulliganDone ? 0 : 1;
-        } else if (state.pendingPrompt !== null) {
-          actor = state.pendingPrompt.playerId;
-        } else {
-          actor = state.activePlayer;
+        let steps = 0;
+        while (state.phase !== 'gameover' && steps < 900) {
+          steps++;
+          let actor: 0 | 1;
+          if (state.phase === 'mulligan') {
+            actor = !state.players[0].mulliganDone ? 0 : 1;
+          } else if (state.pendingPrompt !== null) {
+            actor = state.pendingPrompt.playerId;
+          } else {
+            actor = state.activePlayer;
+          }
+          const action = chooseCpuAction(state, actor);
+          expect(action, `AI returned null at step ${steps}`).not.toBeNull();
+          const res = applyAction(state, action!);
+          expect(res.error, `AI illegal move at step ${steps}: ${res.error}`).toBeUndefined();
+          state = res.state;
         }
-        const action = chooseCpuAction(state, actor);
-        expect(action, `AI returned null at step ${steps}`).not.toBeNull();
-        const res = applyAction(state, action!);
-        expect(res.error, `AI illegal move at step ${steps}: ${res.error}`).toBeUndefined();
-        state = res.state;
-      }
 
-      expect(state.phase).toBe('gameover');
-      expect(state.winner === 0 || state.winner === 1).toBe(true);
+        expect(state.phase).toBe('gameover');
+        expect(state.winner === 0 || state.winner === 1).toBe(true);
+      }
     }
   });
 });

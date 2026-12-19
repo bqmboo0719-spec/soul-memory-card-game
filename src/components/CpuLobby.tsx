@@ -39,12 +39,29 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
         }}
       >
         <div>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 11,
+              fontWeight: 800,
+              color: '#6ee7b7',
+              background: 'rgba(16, 185, 129, 0.16)',
+              border: '1px solid rgba(52, 211, 153, 0.45)',
+              borderRadius: 999,
+              padding: '2px 10px',
+              marginBottom: 6,
+            }}
+          >
+            練習・コイン稼ぎ向け // 初期6色デッキでも勝利可能！
+          </div>
           <h2 style={{ margin: 0, fontSize: 21 }}>
             <Bot size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
             CPU バトルアリーナ（全6クラスのライバル）
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            赤・青・緑・桃・白・黒の6クラス代表に挑戦！ 勝利するとコインを獲得できます。
+            赤・青・緑・桃・白・黒の6クラス代表（優しめ構築）に挑戦！ コインを稼いでパックを開封し、デッキを強化して螺旋の塔へ挑もう。
           </p>
         </div>
 
@@ -97,11 +114,11 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
                 marginBottom: 4,
               }}
             >
-              <Crown size={13} /> NEW 5-MATCH GAUNTLET EVENT
+              <Crown size={13} /> 本気NPC 5連戦・高報酬イベント // HIGH-STAKES GAUNTLET
             </div>
             <h3 style={{ margin: '0 0 4px', fontSize: 18, display: 'flex', alignItems: 'center', gap: 7 }}>
               <Flame size={18} color="#fbbf24" />
-              螺旋の塔（5連戦NPCガントレット）
+              螺旋の塔（本気NPC 5連戦・高報酬イベント）
               {activeTowerRun && (
                 <span className="tower-active-mini-badge">
                   挑戦中 第{activeTowerRun.wins + 1}層
@@ -109,8 +126,8 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
               )}
             </h3>
             <p style={{ margin: 0, fontSize: 12.5, color: '#e2e8f0', lineHeight: 1.5 }}>
-              参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong> で6クラスからランダム5体と連戦！
-              3勝で黒字転換（400コイン＋1パック）、<strong>5連勝完全制覇で1,200コイン＋ランダムパック4個</strong>を獲得！
+              通常アリーナより遥かに強力な<strong>本気構築（UR・SR満載）の6クラスNPC</strong>からランダム5体と連戦！
+              参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong>、3勝で黒字転換（400コイン＋1パック）、<strong>5連勝完全制覇で1,200コイン＋ランダムパック4個</strong>を獲得！
             </p>
           </div>
           <button className="btn btn-gold" onClick={onOpenSpiralTower}>

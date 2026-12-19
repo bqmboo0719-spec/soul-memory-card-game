@@ -1,4 +1,4 @@
-import { CPU_OPPONENTS, CpuOpponent } from '../../shared/cards';
+import { CPU_OPPONENTS, CpuOpponent, TOWER_OPPONENTS } from '../../shared/cards';
 import { validateDeck } from '../../shared/engine';
 import {
   grantRandomRewardPacks,
@@ -99,16 +99,23 @@ export function getSpiralTowerReward(wins: number): SpiralTowerRewardTier {
   return SPIRAL_TOWER_REWARDS[clamped];
 }
 
+export function getTowerOpponentById(opponentId: string): CpuOpponent | undefined {
+  return (
+    TOWER_OPPONENTS.find((opp) => opp.id === opponentId) ??
+    CPU_OPPONENTS.find((opp) => opp.id === opponentId)
+  );
+}
+
 export function getCpuOpponentById(opponentId: string): CpuOpponent | undefined {
-  return CPU_OPPONENTS.find((opp) => opp.id === opponentId);
+  return getTowerOpponentById(opponentId);
 }
 
 /**
- * Randomly draws 5 distinct opponents (shuffled without duplicates)
- * from the 6 class NPC decks in CPU_OPPONENTS.
+ * Randomly draws 5 distinct full-power opponents (shuffled without duplicates)
+ * exclusively from the 6 competitive class NPC decks in TOWER_OPPONENTS.
  */
 export function drawSpiralTowerOpponents(rng: () => number = Math.random): string[] {
-  const ids = CPU_OPPONENTS.map((opp) => opp.id);
+  const ids = TOWER_OPPONENTS.map((opp) => opp.id);
   for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1)) % (i + 1);
     const tmp = ids[i];

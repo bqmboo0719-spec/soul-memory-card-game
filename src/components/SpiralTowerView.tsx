@@ -20,8 +20,8 @@ import { COLOR_META } from '../../shared/types';
 import { soundEngine } from '../audio/sound';
 import { PlayerProfile } from '../store/collection';
 import {
-  getCpuOpponentById,
   getSpiralTowerReward,
+  getTowerOpponentById,
   retireSpiralTowerRun,
   SPIRAL_TOWER_ENTRY_FEE,
   SPIRAL_TOWER_FLOORS,
@@ -85,7 +85,7 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
     if (!run) return;
     const floor = run.wins + 1;
     const oppId = run.opponentIds[run.wins];
-    const opponent = getCpuOpponentById(oppId);
+    const opponent = getTowerOpponentById(oppId);
     if (!opponent) return;
     soundEngine.playSe('select');
     onDismissOutcome();
@@ -134,7 +134,7 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
 
   const hasEnoughCoins = profile.coins >= SPIRAL_TOWER_ENTRY_FEE;
   const currentFloor = run ? run.wins + 1 : 1;
-  const currentOpponent = run ? getCpuOpponentById(run.opponentIds[run.wins]) : undefined;
+  const currentOpponent = run ? getTowerOpponentById(run.opponentIds[run.wins]) : undefined;
   const currentGuaranteedReward = run ? getSpiralTowerReward(run.wins) : null;
   const nextWinReward = run ? getSpiralTowerReward(run.wins + 1) : null;
 
@@ -148,15 +148,15 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
       <div className="glass-panel tower-hero-header">
         <div>
           <div className="tower-kicker font-display">
-            <Crown size={14} /> 5-MATCH NPC GAUNTLET EVENT // SPIRAL TOWER
+            <Crown size={14} /> HIGH-STAKES EVENT // 本気NPC 5連戦・高報酬イベント
           </div>
           <h2 style={{ margin: '4px 0 6px', fontSize: 24, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Flame size={22} color="#fbbf24" />
-            螺旋の塔（全5層・5連戦ガントレット）
+            螺旋の塔（全5層・本気NPC 5連戦ガントレット）
           </h2>
           <p style={{ margin: 0, fontSize: 13, color: '#cbd5e1', lineHeight: 1.55 }}>
-            参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong> で挑むハイリスク・ハイリターンの5連戦！
-            6クラスのライバルからランダムに選ばれる5体を撃破し、頂上制覇の豪華報酬を掴み取れ！
+            参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong> で挑むハイリスク・ハイリターンの高報酬イベント！
+            通常CPUアリーナより強力な<strong>本気構築（UR・SR満載）の6クラスNPC</strong>からランダムに選ばれる5体を撃破し、頂上制覇の豪華報酬を掴み取れ！
           </p>
         </div>
 
@@ -214,7 +214,7 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
             <div className="tower-floor-list">
               {[4, 3, 2, 1, 0].map((floorIdx) => {
                 const floorNum = floorIdx + 1;
-                const opp = getCpuOpponentById(run.opponentIds[floorIdx]);
+                const opp = getTowerOpponentById(run.opponentIds[floorIdx]);
                 const oppMeta = opp ? COLOR_META[opp.accentColor] : COLOR_META.red;
                 const winReward = getSpiralTowerReward(floorNum);
                 const status: 'cleared' | 'current' | 'locked' =
@@ -413,7 +413,7 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
               </li>
               <li>
                 <strong>形式：</strong>
-                1F → 2F → 3F → 4F → 5F頂上の<strong>5連戦</strong>。6クラスのNPCからランダムに5体（重複なし）が選出されます。
+                1F → 2F → 3F → 4F → 5F頂上の<strong>本気NPC 5連戦</strong>。通常CPUアリーナより強力なフルパワー6クラスNPCからランダムに5体（重複なし）が選出されます。まずは通常アリーナ＆パック開封でデッキを強化して挑もう！
               </li>
               <li>
                 <strong>敗退ルール：</strong>

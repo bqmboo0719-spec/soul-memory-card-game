@@ -64,6 +64,48 @@ export const App: React.FC = () => {
   const [cpuError, setCpuError] = useState<string | null>(null);
   const cpuTimerRef = useRef<number | null>(null);
 
+  // Cozy RPG Town / Inn Waltz BGM outside battles; automatically yields to Battle BGM during matches
+  useEffect(() => {
+    if (cpuMatch) {
+      soundEngine.stopLobbyBgm();
+    } else {
+      soundEngine.startLobbyBgm();
+    }
+  }, [cpuMatch !== null]);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.stopLobbyBgm();
+    };
+  }, []);
+
+  // Delegated UI click / tab / cancel feedback across all screens (skips when dedicated SE already fired)
+  const handleUiClickDelegation = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target || typeof target.closest !== 'function') return;
+    const control = target.closest('button, [role="button"], .brand-logo') as
+      | (HTMLElement & { disabled?: boolean })
+      | null;
+    if (!control) return;
+    if (control.hasAttribute('data-no-ui-se')) return;
+    if (control.disabled || control.getAttribute('aria-disabled') === 'true') return;
+
+    const isTab =
+      control.classList.contains('nav-tab') ||
+      control.classList.contains('brand-logo') ||
+      control.getAttribute('role') === 'tab';
+
+    const label = (control.textContent ?? '').trim();
+    const ariaLabel = (control.getAttribute('aria-label') ?? '').trim();
+    const combined = `${label} ${ariaLabel}`;
+    const isCancel =
+      control.classList.contains('btn-danger') ||
+      control.classList.contains('tower-retire-btn') ||
+      /閉じる|キャンセル|戻る|削除|リタイア|退室|減らす|^−$|^-$/.test(combined);
+
+    soundEngine.playUiClickIfQuiet(isTab ? 'uiTab' : isCancel ? 'uiCancel' : 'uiClick');
+  };
+
   const updateProfile = (next: PlayerProfile) => {
     setProfile(next);
     saveProfile(next);
@@ -170,7 +212,7 @@ export const App: React.FC = () => {
   const stats = getCollectionStats(profile);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" onClick={handleUiClickDelegation}>
       {/* TOP NAVIGATION */}
       <header className="top-nav">
         <div
@@ -261,13 +303,18 @@ export const App: React.FC = () => {
           <button
             className={`audio-toggle-btn ${audioSettings.bgmMuted ? 'muted' : 'active'}`}
             onClick={() => soundEngine.toggleBgmMute()}
-            title={audioSettings.bgmMuted ? 'バトルBGMをONにする' : 'バトルBGMをミュートする'}
+            title={
+              audioSettings.bgmMuted
+                ? 'BGM（ロビー・バトル）をONにする'
+                : 'BGM（ロビー・バトル）をミュートする'
+            }
           >
             <Music size={13} />
             BGM {audioSettings.bgmMuted ? 'OFF' : 'ON'}
           </button>
           <button
             className={`audio-toggle-btn ${audioSettings.seMuted ? 'muted' : 'active'}`}
+            data-no-ui-se="true"
             onClick={() => soundEngine.toggleSeMute()}
             title={audioSettings.seMuted ? '効果音(SE)をONにする' : '効果音(SE)をミュートする'}
           >
@@ -296,7 +343,7 @@ export const App: React.FC = () => {
           rewardCoins={cpuMatch.towerFloor ? undefined : cpuMatch.opponent.rewardCoins}
           eventBadge={
             cpuMatch.towerFloor
-              ? `🏰 螺旋の塔 第${cpuMatch.towerFloor}層 / 全${SPIRAL_TOWER_FLOORS}層`
+              ? `🏰 螺旋の塔 第${cpuMatch.towerFloor}層 / 全${SPIRAL_TOWER_FLOORS}層（本気NPC）`
               : undefined
           }
           resultBanner={
@@ -368,13 +415,13 @@ export const App: React.FC = () => {
                   </p>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button className="btn btn-primary" onClick={() => setPage('cpu')}>
-                      <Swords size={16} /> CPUバトルを始める
+                      <Swords size={16} /> CPUアリーナ（練習・コイン稼ぎ）
                     </button>
                     <button className="btn btn-gold" onClick={() => setPage('tower')}>
                       <Crown size={16} />{' '}
                       {profile.spiralTowerRun
                         ? `螺旋の塔を再開 (${profile.spiralTowerRun.wins + 1}F)`
-                        : '螺旋の塔（5連戦）に挑む'}
+                        : '螺旋の塔（本気NPC 5連戦）'}
                     </button>
                     <button className="btn btn-emerald" onClick={() => setPage('pvp')}>
                       <Globe size={16} /> オンライン1vs1対戦
@@ -504,7 +551,7 @@ export const App: React.FC = () => {
                 <h2 style={{ marginTop: 0 }}>📘 SOUL ENERGY 公式ルールガイド</h2>
                 <h3>1. 勝利条件 ＆ デッキ構築</h3>
                 <ul>
-                  <li>初期ライフは両者 <strong>30</strong>。相手のライフを0以下にすると勝利！</li>
+                  <li>初期ライフは両者 <strong>40</strong>。相手のライフを0以下にすると勝利！</li>
                   <li>山札からカードを引けなくなった（デッキ切れ）プレイヤーは敗北。</li>
                   <li>デッキは<strong>40枚</strong>。全120種（6クラス×20種）を自由に混色でき、同名カードは最大<strong>4枚</strong>まで。</li>
                 </ul>

@@ -225,8 +225,10 @@ export interface RulesConfig {
   maxCopiesPerCard: number;
 }
 
+export const STARTING_LIFE = 40;
+
 export const DEFAULT_RULES: RulesConfig = {
-  startingLife: 30,
+  startingLife: STARTING_LIFE,
   victoryMode: 'life',
   maxBattlefieldUnits: 7,
   maxFieldCards: 3,

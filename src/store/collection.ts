@@ -1,4 +1,10 @@
-import { ALL_CARDS, CARD_MAP, CPU_OPPONENTS, PREBUILT_DECKS } from '../../shared/cards';
+import {
+  ALL_CARDS,
+  CARD_MAP,
+  CPU_OPPONENTS,
+  PREBUILT_DECKS,
+  TOWER_OPPONENTS,
+} from '../../shared/cards';
 import { CardDef } from '../../shared/types';
 
 export interface SavedDeck {
@@ -12,7 +18,7 @@ export interface SpiralTowerRun {
   deckId: string;
   deckName: string;
   deckCards: string[];
-  opponentIds: string[]; // 5 distinct opponent IDs from CPU_OPPONENTS
+  opponentIds: string[]; // 5 distinct opponent IDs from TOWER_OPPONENTS (fallback: CPU_OPPONENTS)
   wins: number; // 0..4 while run is active
   startedAt: number;
 }
@@ -89,7 +95,7 @@ export const PACK_PRICE = 100;
 
 export function buildStarterOwnedCards(): Record<string, number> {
   const owned: Record<string, number> = {};
-  // Ensure every card used in the 4 prebuilt decks is owned in sufficient quantity
+  // Ensure every card used in the 6 class beginner starter decks is owned in sufficient quantity
   for (const preset of PREBUILT_DECKS) {
     const counts: Record<string, number> = {};
     for (const id of preset.cards) {
@@ -129,6 +135,43 @@ export function createDefaultProfile(): PlayerProfile {
   };
 }
 
+export function addMissingStarterDecks(
+  profile: PlayerProfile
+): { nextProfile: PlayerProfile; addedCount: number } {
+  const existingIds = new Set(profile.decks.map((d) => d.id));
+  const missingDecks: SavedDeck[] = PREBUILT_DECKS.filter((p) => !existingIds.has(p.id)).map(
+    (p) => ({
+      id: p.id,
+      name: p.name,
+      cards: [...p.cards],
+    })
+  );
+
+  const starterOwned = buildStarterOwnedCards();
+  const mergedOwned: Record<string, number> = { ...profile.ownedCards };
+  let ownedChanged = false;
+  for (const [id, count] of Object.entries(starterOwned)) {
+    const prev = mergedOwned[id] ?? 0;
+    if (count > prev) {
+      mergedOwned[id] = count;
+      ownedChanged = true;
+    }
+  }
+
+  if (missingDecks.length === 0 && !ownedChanged) {
+    return { nextProfile: profile, addedCount: 0 };
+  }
+
+  return {
+    nextProfile: {
+      ...profile,
+      ownedCards: mergedOwned,
+      decks: [...profile.decks, ...missingDecks],
+    },
+    addedCount: missingDecks.length,
+  };
+}
+
 export function loadProfile(): PlayerProfile {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -163,7 +206,11 @@ export function loadProfile(): PlayerProfile {
       : finalDecks[0].id;
 
     // Guard persisted Spiral Tower run against corrupted data or removed opponents/cards
-    const validOpponentIds = new Set(CPU_OPPONENTS.map((c) => c.id));
+    // Accepts TOWER_OPPONENTS IDs (and legacy CPU_OPPONENTS IDs for seamless backward compatibility)
+    const validOpponentIds = new Set([
+      ...TOWER_OPPONENTS.map((c) => c.id),
+      ...CPU_OPPONENTS.map((c) => c.id),
+    ]);
     let sanitizedTowerRun: SpiralTowerRun | null = null;
     if (parsed.spiralTowerRun && typeof parsed.spiralTowerRun === 'object') {
       const r = parsed.spiralTowerRun as Partial<SpiralTowerRun>;
