@@ -284,18 +284,31 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
   // 3c. Attack BEFORE ending turn with a memory-spending card if we have ready attackers!
   // First check if we have 0-cost buffs or memory gainers we should play before attacking
   const readyAttackersNow = me.battlefield.filter((u) => canUnitAttack(state, cpuId, u));
+  const isTurnOnlyAllyBuffSpell = (def: ReturnType<typeof getCardDef>): boolean =>
+    def.type === 'spell' &&
+    def.effects.length === 1 &&
+    ((def.effects[0].type === 'buffUnit' &&
+      def.effects[0].target === 'ally' &&
+      def.effects[0].duration === 'turn') ||
+      (def.effects[0].type === 'buffAllUnits' &&
+        def.effects[0].target === 'ally' &&
+        def.effects[0].amount > 0 &&
+        def.effects[0].duration === 'turn'));
+
+  const isTurnOnlyAllAllyBuffSpell = (def: ReturnType<typeof getCardDef>): boolean =>
+    def.type === 'spell' &&
+    def.effects.length === 1 &&
+    def.effects[0].type === 'buffAllUnits' &&
+    def.effects[0].target === 'ally' &&
+    def.effects[0].amount > 0 &&
+    def.effects[0].duration === 'turn';
+
   const playableCards = me.hand
     .filter((c) => {
       if (!canPlayCard(state, cpuId, c.instanceId).ok) return false;
       const def = getCardDef(c.cardId);
-      // Avoid wasting turn-only single-unit buff spells when we have no ready attacker
-      if (
-        def.type === 'spell' &&
-        def.effects.length === 1 &&
-        def.effects[0].type === 'buffUnit' &&
-        def.effects[0].duration === 'turn' &&
-        readyAttackersNow.length === 0
-      ) {
+      // Avoid wasting turn-only ally buff spells (single or all-friendly) when we have no ready attacker
+      if (isTurnOnlyAllyBuffSpell(def) && readyAttackersNow.length === 0) {
         return false;
       }
       return true;
@@ -313,10 +326,14 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
   });
 
   if (nonTurnEndingCards.length > 0) {
-    // Sort by: memory gainers first, then cost-0 plays, then fields/units
+    // Sort by: memory gainers first, then cost-0 plays, then fields/units;
+    // play turn-only all-friendly buffs AFTER units/fields/haste-granters so newly played attackers also get buffed!
     nonTurnEndingCards.sort((a, b) => {
       const score = (def: ReturnType<typeof getCardDef>) => {
         const effCost = getEffectivePlayCost(state, cpuId, def);
+        if (isTurnOnlyAllAllyBuffSpell(def)) {
+          return 5 + Math.min(readyAttackersNow.length, 6) * 2;
+        }
         let s = 0;
         if (def.effects.some((e) => e.type === 'winGame')) s += 1000;
         if (def.effects.some((e) => e.type === 'memoryGain')) s += 50;

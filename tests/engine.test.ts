@@ -231,6 +231,15 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       ],
       text: '登場時：自分の山札から、コスト1の桃ユニットを1体バトル場に出す。',
     });
+    expect(CARD_MAP['pink_s01']).toMatchObject({
+      name: 'ハーモニー・ステップ',
+      color: 'pink',
+      type: 'spell',
+      cost: 0,
+      soulReq: { pink: 3 },
+      effects: [{ type: 'buffAllUnits', amount: 1, target: 'ally', duration: 'turn' }],
+      text: 'このターン中、自分のユニット全体のパワーを+1する。',
+    });
 
     // 6-16. Red updates
     expect(CARD_MAP['red_u02']).toMatchObject({
@@ -1005,6 +1014,98 @@ describe('Core Rules Engine', () => {
     state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
     expect(state.players[0].battlefield[0].turnPowerMod).toBe(0);
     expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(5);
+  });
+
+  it('requires Pink Soul 3 for pink_s01 (ハーモニー・ステップ), applies temporary +1 to all friendly units this turn, and reverts cleanly at end of turn', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['pink_u05', 'pink_u05', 'pink_s01', ...makeDeckOf('pink_u05', 37)],
+      player1Deck: ['red_u01', ...makeDeckOf('red_u01', 39)],
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    // Start with only 2 Pink Soul — NOT enough for pink_s01 (requires Pink 3)
+    addSoulCards(state, 0, ['pink_u01', 'pink_u01']);
+    state.memory = 5;
+
+    // Summon two friendly units: 2x pink_u05 (Power 3, no power-buff ETB, no 速攻)
+    const unit1HandId = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: unit1HandId }).state;
+    const unit2HandId = state.players[0].hand[0].instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: unit2HandId }).state;
+
+    // Put an enemy unit on P1's battlefield to verify enemy units are unaffected
+    state.players[1].battlefield.push({
+      instanceId: 'enemy_u1',
+      cardId: 'red_u01',
+      owner: 1,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 0,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+
+    const basePow0 = getUnitEffectivePower(state, 0, state.players[0].battlefield[0]);
+    const basePow1 = getUnitEffectivePower(state, 0, state.players[0].battlefield[1]);
+    const enemyBasePow = getUnitEffectivePower(state, 1, state.players[1].battlefield[0]);
+    expect(basePow0).toBe(3);
+    expect(basePow1).toBe(3);
+
+    const spellHandId = state.players[0].hand.find((c) => c.cardId === 'pink_s01')!.instanceId;
+
+    // Blocked at Pink Soul 2
+    expect(getEffectiveSoulReq(CARD_MAP['pink_s01'])).toEqual({ pink: 3 });
+    expect(canPlayCard(state, 0, spellHandId).ok).toBe(false);
+
+    // Allowed once Pink Soul reaches 3
+    addSoulCards(state, 0, ['pink_u01']);
+    expect(canPlayCard(state, 0, spellHandId).ok).toBe(true);
+
+    // AI avoids wasting pink_s01 when no friendly units can attack this turn
+    state.soulChargedThisTurn = true;
+    const aiStateNoAttackers = JSON.parse(JSON.stringify(state)) as GameState;
+    aiStateNoAttackers.players[0].hand = [
+      aiStateNoAttackers.players[0].hand.find((c) => c.cardId === 'pink_s01')!,
+    ];
+    aiStateNoAttackers.players[0].battlefield.forEach((u) => {
+      u.summoningSick = true;
+      u.tapped = false;
+    });
+    expect(chooseCpuAction(aiStateNoAttackers, 0)?.type).toBe('END_TURN');
+
+    // AI plays pink_s01 before attacking when friendly units can attack this turn
+    const aiStateReadyAttackers = JSON.parse(JSON.stringify(aiStateNoAttackers)) as GameState;
+    aiStateReadyAttackers.players[0].battlefield.forEach((u) => {
+      u.summoningSick = false;
+    });
+    expect(chooseCpuAction(aiStateReadyAttackers, 0)).toEqual({
+      type: 'PLAY_CARD',
+      playerId: 0,
+      handInstanceId: spellHandId,
+    });
+
+    // Play pink_s01 (Cost 0) -> memory unchanged, all friendly units get +1 turnPowerMod this turn
+    const memBefore = state.memory;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: spellHandId }).state;
+    expect(state.memory).toBe(memBefore);
+    expect(state.players[0].battlefield[0].powerMod).toBe(0);
+    expect(state.players[0].battlefield[1].powerMod).toBe(0);
+    expect(state.players[0].battlefield[0].turnPowerMod).toBe(1);
+    expect(state.players[0].battlefield[1].turnPowerMod).toBe(1);
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(basePow0 + 1);
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[1])).toBe(basePow1 + 1);
+    expect(getUnitEffectivePower(state, 1, state.players[1].battlefield[0])).toBe(enemyBasePow);
+
+    // End turn -> temporary +1 buff expires and all friendly units revert cleanly!
+    state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
+    expect(state.players[0].battlefield[0].turnPowerMod).toBe(0);
+    expect(state.players[0].battlefield[1].turnPowerMod).toBe(0);
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[0])).toBe(basePow0);
+    expect(getUnitEffectivePower(state, 0, state.players[0].battlefield[1])).toBe(basePow1);
   });
 
   it('enforces 5-0-5 Energy Gauge: auto turn end, Blue +2 energy keeps turn, manual pass sets opponent energy to 2, and uses エナジー in all logs', () => {
