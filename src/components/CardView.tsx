@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { getEffectiveSoulReq } from '../../shared/engine';
 import {
   BASE_COLORS,
@@ -7,6 +7,109 @@ import {
   Keyword,
   UnitInstance,
 } from '../../shared/types';
+
+export const LONG_PRESS_DELAY_MS = 380;
+export const LONG_PRESS_MOVE_THRESHOLD_PX = 10;
+
+export interface LongPressPointerEventLike {
+  pointerId: number;
+  pointerType: string;
+  button: number;
+  clientX: number;
+  clientY: number;
+}
+
+export interface LongPressControllerOptions {
+  delayMs?: number;
+  moveThresholdPx?: number;
+  onLongPress: () => void;
+  setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
+}
+
+export function createLongPressController(options: LongPressControllerOptions) {
+  const delayMs = options.delayMs ?? LONG_PRESS_DELAY_MS;
+  const moveThresholdPx = options.moveThresholdPx ?? LONG_PRESS_MOVE_THRESHOLD_PX;
+  const setTimerFn = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimerFn = options.clearTimer ?? ((id) => clearTimeout(id));
+
+  let activePointer: { pointerId: number; startX: number; startY: number } | null = null;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  let resetSuppressTimerId: ReturnType<typeof setTimeout> | null = null;
+  let suppressNextClick = false;
+
+  const clearPendingTimer = () => {
+    if (timerId !== null) {
+      clearTimerFn(timerId);
+      timerId = null;
+    }
+    activePointer = null;
+  };
+
+  const clearResetSuppressTimer = () => {
+    if (resetSuppressTimerId !== null) {
+      clearTimerFn(resetSuppressTimerId);
+      resetSuppressTimerId = null;
+    }
+  };
+
+  return {
+    onPointerDown(e: LongPressPointerEventLike) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      clearPendingTimer();
+      clearResetSuppressTimer();
+      suppressNextClick = false;
+      activePointer = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+      };
+      timerId = setTimerFn(() => {
+        timerId = null;
+        activePointer = null;
+        suppressNextClick = true;
+        options.onLongPress();
+      }, delayMs);
+    },
+
+    onPointerMove(e: Pick<LongPressPointerEventLike, 'pointerId' | 'clientX' | 'clientY'>) {
+      if (!activePointer || activePointer.pointerId !== e.pointerId) return;
+      const dx = e.clientX - activePointer.startX;
+      const dy = e.clientY - activePointer.startY;
+      if (dx * dx + dy * dy >= moveThresholdPx * moveThresholdPx) {
+        clearPendingTimer();
+      }
+    },
+
+    onPointerEnd(e?: Pick<LongPressPointerEventLike, 'pointerId'>) {
+      if (activePointer && (!e || activePointer.pointerId === e.pointerId)) {
+        clearPendingTimer();
+      }
+      if (suppressNextClick) {
+        clearResetSuppressTimer();
+        resetSuppressTimerId = setTimerFn(() => {
+          resetSuppressTimerId = null;
+          suppressNextClick = false;
+        }, 400);
+      }
+    },
+
+    consumeSuppressedClick(): boolean {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        clearResetSuppressTimer();
+        return true;
+      }
+      return false;
+    },
+
+    dispose() {
+      clearPendingTimer();
+      clearResetSuppressTimer();
+      suppressNextClick = false;
+    },
+  };
+}
 
 interface CardViewProps {
   card: CardDef;
@@ -24,6 +127,7 @@ interface CardViewProps {
   ownedBadge?: string;
   onClick?: () => void;
   onZoom?: () => void;
+  onLongPress?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 }
@@ -50,10 +154,47 @@ export const CardView: React.FC<CardViewProps> = ({
   ownedBadge,
   onClick,
   onZoom,
+  onLongPress,
   onMouseEnter,
   onMouseLeave,
 }) => {
   const svgUid = useId().replace(/:/g, '');
+  const onLongPressRef = useRef(onLongPress);
+  onLongPressRef.current = onLongPress;
+  const globalCleanupRef = useRef<(() => void) | null>(null);
+  const longPressControllerRef = useRef<ReturnType<typeof createLongPressController> | null>(null);
+
+  if (!longPressControllerRef.current) {
+    longPressControllerRef.current = createLongPressController({
+      onLongPress: () => {
+        onLongPressRef.current?.();
+        if (typeof window !== 'undefined') {
+          globalCleanupRef.current?.();
+          const handleGlobalPointerEnd = () => {
+            longPressControllerRef.current?.onPointerEnd();
+            window.removeEventListener('pointerup', handleGlobalPointerEnd);
+            window.removeEventListener('pointercancel', handleGlobalPointerEnd);
+            globalCleanupRef.current = null;
+          };
+          globalCleanupRef.current = () => {
+            window.removeEventListener('pointerup', handleGlobalPointerEnd);
+            window.removeEventListener('pointercancel', handleGlobalPointerEnd);
+          };
+          window.addEventListener('pointerup', handleGlobalPointerEnd);
+          window.addEventListener('pointercancel', handleGlobalPointerEnd);
+        }
+      },
+    });
+  }
+
+  useEffect(() => {
+    return () => {
+      globalCleanupRef.current?.();
+      globalCleanupRef.current = null;
+      longPressControllerRef.current?.dispose();
+    };
+  }, []);
+
   const meta = COLOR_META[card.color];
   const keywords = effectiveKeywords ?? card.keywords;
   const isBlocker = keywords.includes('ブロッカー');
@@ -80,7 +221,8 @@ export const CardView: React.FC<CardViewProps> = ({
     isOverflow ? 'is-overflow' : '',
     overflowReady ? 'overflow-ready' : '',
     keywordOverlayCount > 1 ? 'has-multi-keyword-overlay' : '',
-    onClick ? 'clickable' : '',
+    onClick || onLongPress ? 'clickable' : '',
+    onLongPress ? 'long-pressable' : '',
     playable ? 'playable' : '',
     selected ? 'selected' : '',
     targetable ? 'targetable' : '',
@@ -111,7 +253,67 @@ export const CardView: React.FC<CardViewProps> = ({
         background: meta.bgGrad,
         opacity: dimmed ? 0.52 : 1,
       }}
-      onClick={onClick}
+      onClick={(e) => {
+        if (onLongPress && longPressControllerRef.current?.consumeSuppressedClick()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        onClick?.();
+      }}
+      onPointerDown={
+        onLongPress
+          ? (e) => {
+              if ((e.target as HTMLElement | null)?.closest('.card-zoom-btn')) return;
+              longPressControllerRef.current?.onPointerDown({
+                pointerId: e.pointerId,
+                pointerType: e.pointerType,
+                button: e.button,
+                clientX: e.clientX,
+                clientY: e.clientY,
+              });
+            }
+          : undefined
+      }
+      onPointerMove={
+        onLongPress
+          ? (e) => {
+              longPressControllerRef.current?.onPointerMove({
+                pointerId: e.pointerId,
+                clientX: e.clientX,
+                clientY: e.clientY,
+              });
+            }
+          : undefined
+      }
+      onPointerUp={
+        onLongPress
+          ? (e) => {
+              longPressControllerRef.current?.onPointerEnd({ pointerId: e.pointerId });
+            }
+          : undefined
+      }
+      onPointerCancel={
+        onLongPress
+          ? (e) => {
+              longPressControllerRef.current?.onPointerEnd({ pointerId: e.pointerId });
+            }
+          : undefined
+      }
+      onPointerLeave={
+        onLongPress
+          ? (e) => {
+              longPressControllerRef.current?.onPointerEnd({ pointerId: e.pointerId });
+            }
+          : undefined
+      }
+      onContextMenu={
+        onLongPress
+          ? (e) => {
+              e.preventDefault();
+            }
+          : undefined
+      }
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >

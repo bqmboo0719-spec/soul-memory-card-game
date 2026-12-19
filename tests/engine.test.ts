@@ -33,7 +33,12 @@ import {
   evaluateAntiCheatMetaWarning,
   evaluateTurnPassWarning,
 } from '../src/components/BattleBoard';
-import { CardView } from '../src/components/CardView';
+import {
+  CardView,
+  createLongPressController,
+  LONG_PRESS_DELAY_MS,
+  LONG_PRESS_MOVE_THRESHOLD_PX,
+} from '../src/components/CardView';
 import { DeckBuilder } from '../src/components/DeckBuilder';
 import { loadProfile } from '../src/store/collection';
 
@@ -643,7 +648,9 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['green_u05'].power).toBe(6);
     expect(CARD_MAP['green_u06'].power).toBe(7);
     expect(CARD_MAP['green_u07']).toMatchObject({
-      power: 7,
+      cost: 3,
+      power: 5,
+      soulReq: { green: 3 },
       keywords: ['ブロッカー'],
       text: 'ブロッカー。パッシブ：自分のソウル1枚につき、このユニットのパワーを+1する。',
     });
@@ -674,10 +681,10 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['black_u07'].power).toBe(8);
     expect(CARD_MAP['black_u09'].power).toBe(10);
 
-    // Blue board power & field tuning (half-step dial-back: 8 cards)
-    expect(CARD_MAP['blue_u05'].power).toBe(4);
+    // Blue board power & field tuning
+    expect(CARD_MAP['blue_u05'].power).toBe(3);
     expect(CARD_MAP['blue_u06'].power).toBe(6);
-    expect(CARD_MAP['blue_u07'].power).toBe(6);
+    expect(CARD_MAP['blue_u07'].power).toBe(4);
     expect(CARD_MAP['blue_u08'].power).toBe(7);
     expect(CARD_MAP['blue_u09'].power).toBe(9);
     expect(CARD_MAP['blue_u11'].power).toBe(8);
@@ -708,6 +715,100 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['black_u02']).toMatchObject({ cost: 2, power: 4, keywords: ['ブロッカー'] });
     expect(CARD_MAP['black_u04']).toMatchObject({ cost: 2, power: 1, soulReq: { black: 2 } });
     expect(CARD_MAP['black_u12']).toMatchObject({ cost: 5, power: 10, soulReq: { black: 5 } });
+  });
+
+  it('enforces Blue (3 cards) and Pink (6 cards) balance adjustments', () => {
+    // Blue (3 cards)
+    expect(CARD_MAP['blue_s02']).toMatchObject({
+      name: '知恵の閃き',
+      type: 'spell',
+      cost: 1,
+      soulReq: { blue: 2 },
+      effects: [{ type: 'draw', amount: 2 }],
+      text: '2ドローする。',
+    });
+    expect(CARD_MAP['blue_u07']).toMatchObject({
+      name: '魔力炉の設計士',
+      type: 'unit',
+      cost: 3,
+      power: 4,
+      soulReq: { blue: 2 },
+      effects: [
+        { type: 'memoryGain', amount: 2 },
+        { type: 'draw', amount: 1 },
+      ],
+      text: '登場時：エナジーを+2し、1ドローする。',
+    });
+    expect(CARD_MAP['blue_u05']).toMatchObject({
+      name: '蒼流の召喚士',
+      type: 'unit',
+      cost: 2,
+      power: 3,
+      soulReq: { blue: 1 },
+      effects: [{ type: 'bounceUnit', target: 'enemy', maxCost: 2, optional: true }],
+      text: '登場時：コスト2以下の相手ユニット1体を手札に戻す。',
+    });
+
+    // Pink (6 cards)
+    expect(CARD_MAP['pink_s02']).toMatchObject({
+      name: 'スポットライト',
+      type: 'spell',
+      cost: 1,
+      soulReq: { pink: 1 },
+      effects: [
+        { type: 'buffUnit', amount: 2, target: 'ally', duration: 'permanent' },
+        { type: 'draw', amount: 1 },
+      ],
+      text: '自分のユニット1体のパワーを+2し、1ドローする。',
+    });
+    expect(CARD_MAP['pink_u03']).toMatchObject({
+      name: 'リボン振りのチアリーダー',
+      type: 'unit',
+      cost: 1,
+      power: 1,
+      soulReq: { pink: 1 },
+      passives: [{ type: 'allyPowerAura', amount: 1, excludeSelf: true }],
+      text: 'パッシブ：このユニット以外の自分のユニット全てのパワーを+1する。',
+    });
+    expect(CARD_MAP['pink_u04']).toMatchObject({
+      name: '華麗なる伴奏者',
+      type: 'unit',
+      cost: 2,
+      power: 3,
+      soulReq: { pink: 2 },
+      effects: [{ type: 'buffAllUnits', amount: 1, target: 'ally', duration: 'permanent' }],
+      text: '登場時：自分のユニット全体のパワーを+1する。',
+    });
+    expect(CARD_MAP['pink_u09']).toMatchObject({
+      name: '紅蓮華の剣舞姫',
+      type: 'unit',
+      cost: 3,
+      power: 5,
+      soulReq: { pink: 3 },
+      effects: [{ type: 'destroyUnitWithPowerAtMostMaxAlly', target: 'enemy', optional: true }],
+      text: '登場時：自分のバトル場の最大パワー以下の相手ユニット1体を破壊する。',
+    });
+    expect(CARD_MAP['pink_f01']).toMatchObject({
+      name: '桜吹雪のステージ',
+      type: 'field',
+      cost: 2,
+      soulReq: { pink: 2 },
+      effects: [],
+      passives: [{ type: 'onSummonBuff', amount: 2 }],
+      text: 'パッシブ：自分がバトル場に出すユニットのパワーを+2する。',
+    });
+    expect(CARD_MAP['pink_f03']).toMatchObject({
+      name: '王立グランドシアター',
+      type: 'field',
+      cost: 4,
+      soulReq: { pink: 4 },
+      effects: [],
+      passives: [
+        { type: 'allyPowerAura', amount: 2 },
+        { type: 'onSummonBuff', amount: 1 },
+      ],
+      text: 'パッシブ：自分のユニット全てのパワーを+2し、自分がバトル場に出すユニットのパワーをさらに+1する。',
+    });
   });
 });
 
@@ -2083,7 +2184,7 @@ describe('Core Rules Engine', () => {
       skipShuffle: true,
     });
     state = finishBothMulligans(state);
-    addSoulCards(state, 0, ['white_u01', 'white_u01', 'pink_u01', 'pink_u01', 'green_u01', 'green_u01']);
+    addSoulCards(state, 0, ['white_u01', 'white_u01', 'pink_u01', 'pink_u01', 'pink_u01', 'green_u01', 'green_u01']);
     state.memory = 5;
 
     // Give P1 3 units: 1 tapped Power 7, 1 untapped Power 6, 1 untapped Power 10 (total soul = 6 -> soul*2 = 12)
@@ -2134,7 +2235,7 @@ describe('Core Rules Engine', () => {
     expect(state.players[1].battlefield.some((u) => u.instanceId === 'e_tapped')).toBe(false);
     expect(state.players[1].deck[state.players[1].deck.length - 1].instanceId).toBe('e_tapped');
 
-    // 2. Pink removal pink_u09 (Power 6): destroys enemy unit with power <= max ally power (6 -> hits e_p6, not e_p10)
+    // 2. Pink removal pink_u09 (Power 5, Soul Pink 3): destroys enemy unit with power <= max ally power (5 -> hits e_p6 Power 4, not e_p10 Power 12)
     state.memory = 5;
     const pinkU09 = state.players[0].hand[0].instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: pinkU09 }).state;
@@ -2983,9 +3084,9 @@ describe('Core Rules Engine', () => {
     const sanctuaryId = state.players[0].hand.find((c) => c.cardId === 'green_f02')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: sanctuaryId }).state;
     const treant = state.players[0].battlefield.find((u) => u.cardId === 'green_u07')!;
-    // green_u07 base P7 + 3 soul (+3) + green_f02 (+3) = 13!
+    // green_u07 base P5 + 3 soul (+3) + green_f02 (+3) = 11!
     expect(state.players[0].soulZone.length).toBe(3);
-    expect(getUnitEffectivePower(state, 0, treant)).toBe(13);
+    expect(getUnitEffectivePower(state, 0, treant)).toBe(11);
 
     // End turn -> P1 plays white_u06 (P5, Blocker +1 aura) and white_u04 (P4, Blocker)
     state = applyAction(state, { type: 'END_TURN', playerId: 0 }).state;
@@ -3035,8 +3136,8 @@ describe('Core Rules Engine', () => {
       color: 'green',
       type: 'unit',
       cost: 3,
-      power: 7,
-      soulReq: { green: 2 },
+      power: 5,
+      soulReq: { green: 3 },
       keywords: ['ブロッカー'],
       passives: [{ type: 'soulPowerBonus', perCard: 1, target: 'self' }],
       text: 'ブロッカー。パッシブ：自分のソウル1枚につき、このユニットのパワーを+1する。',
@@ -3066,13 +3167,15 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].soulZone.length).toBe(2); // 1 + 1 on enter!
     expect(state.players[0].deck.length).toBe(deckBeforeF01 - 1);
 
-    // Still only 2 Green Soul -> green_f03 still blocked
+    // Still only 2 Green Soul -> green_f03 and green_u07 (both Green 3) still blocked
     expect(canPlayCard(state, 0, f03Id).ok).toBe(false);
+    const u07Id = state.players[0].hand.find((c) => c.cardId === 'green_u07')!.instanceId;
+    expect(canPlayCard(state, 0, u07Id).ok).toBe(false);
 
     // 3. Summon green_u07 (ソウル・トレント) and a non-green unit (red_u01)
     addSoulCards(state, 0, ['red_u01', 'green_u01']); // Now 3 Green + 1 Red = 4 Total Valid Soul!
     state.memory = 5;
-    const u07Id = state.players[0].hand.find((c) => c.cardId === 'green_u07')!.instanceId;
+    expect(canPlayCard(state, 0, u07Id).ok).toBe(true);
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: u07Id }).state;
     state.memory = 5;
     const redUnitId = state.players[0].hand.find((c) => c.cardId === 'red_u01')!.instanceId;
@@ -3087,7 +3190,7 @@ describe('Core Rules Engine', () => {
     const greenBefore = state.players[0].battlefield.find((u) => u.cardId === 'green_u03')!;
     const redBefore = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
     expect(getUnitKeywords(state, 0, treantBefore)).toContain('ブロッカー');
-    expect(getUnitEffectivePower(state, 0, treantBefore)).toBe(7 + 5); // base 7 + 5 soul
+    expect(getUnitEffectivePower(state, 0, treantBefore)).toBe(5 + 5); // base 5 + 5 soul
     expect(getUnitEffectivePower(state, 0, greenBefore)).toBe(4); // base 4
     expect(getUnitEffectivePower(state, 0, redBefore)).toBe(5); // base 5
 
@@ -3114,8 +3217,8 @@ describe('Core Rules Engine', () => {
     const treantAfter = state.players[0].battlefield.find((u) => u.cardId === 'green_u07')!;
     const greenAfter = state.players[0].battlefield.find((u) => u.cardId === 'green_u03')!;
     const redAfter = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
-    // green_u07: base 7 + self soulPowerBonus (+7) + green_f03 soulPowerBonus (+7) = 21!
-    expect(getUnitEffectivePower(state, 0, treantAfter)).toBe(21);
+    // green_u07: base 5 + self soulPowerBonus (+7) + green_f03 soulPowerBonus (+7) = 19!
+    expect(getUnitEffectivePower(state, 0, treantAfter)).toBe(19);
     // green_u03: base 4 + green_f03 soulPowerBonus (+7) = 11!
     expect(getUnitEffectivePower(state, 0, greenAfter)).toBe(11);
     // red_u01 (non-green ally): unaffected by green_f03 -> stays 5!
@@ -3149,7 +3252,7 @@ describe('Core Rules Engine', () => {
       playerId: 0,
       blockerUnitId: treantAfter.instanceId,
     }).state;
-    // Treant (P21) destroys Red P12 attacker and P0 takes 0 damage!
+    // Treant (P19) destroys Red P12 attacker and P0 takes 0 damage!
     expect(state.players[0].life).toBe(40);
     expect(state.players[1].battlefield.length).toBe(0);
     expect(state.players[0].battlefield.some((u) => u.instanceId === treantAfter.instanceId)).toBe(true);
@@ -3171,7 +3274,7 @@ describe('Core Rules Engine', () => {
         0,
         state.players[0].battlefield.find((u) => u.cardId === 'green_u07')!
       )
-    ).toBe(7 + 9 + 9);
+    ).toBe(5 + 9 + 9);
   });
 
   it('resolves buffed Red red_f03 (覇者の戦場): Red 4, ETB KO <=8 (or clean enter if none), +4 all allies, passive 速攻 to Red allies with Haste overlay', () => {
@@ -3370,7 +3473,7 @@ describe('Core Rules Engine', () => {
     expect(state.players[0].hand.length).toBe(handBeforeF01); // -1 played + 1 drawn on enter
     expect(state.players[0].deck.length).toBe(deckBeforeF01 - 1);
 
-    // 2. Play blue_u05 (Power 4) and red_u01 (Power 5) before blue_f03
+    // 2. Play blue_u05 (Power 3) and red_u01 (Power 5) before blue_f03
     const blueUnitId = state.players[0].hand.find((c) => c.cardId === 'blue_u05')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: blueUnitId }).state;
     const redUnitId = state.players[0].hand.find((c) => c.cardId === 'red_u01')!.instanceId;
@@ -3378,7 +3481,7 @@ describe('Core Rules Engine', () => {
 
     const blueUnitBefore = state.players[0].battlefield.find((u) => u.cardId === 'blue_u05')!;
     const redUnitBefore = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
-    expect(getUnitEffectivePower(state, 0, blueUnitBefore)).toBe(4);
+    expect(getUnitEffectivePower(state, 0, blueUnitBefore)).toBe(3);
     expect(getUnitEffectivePower(state, 0, redUnitBefore)).toBe(5);
 
     // 3. Play blue_f03 (星辰の天文台) -> draws 1 on enter and buffs allied Blue units by +2 (not Red)
@@ -3393,7 +3496,7 @@ describe('Core Rules Engine', () => {
 
     const blueUnitAfter = state.players[0].battlefield.find((u) => u.cardId === 'blue_u05')!;
     const redUnitAfter = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
-    expect(getUnitEffectivePower(state, 0, blueUnitAfter)).toBe(6); // 4 + 2 aura
+    expect(getUnitEffectivePower(state, 0, blueUnitAfter)).toBe(5); // 3 + 2 aura
     expect(getUnitEffectivePower(state, 0, redUnitAfter)).toBe(5); // non-Blue unaffected
 
     // 4. End P0 turn & P1 turn -> at start of P0's next turn, blue_f01 passive draws +1 extra (total +2 draw)
@@ -3402,6 +3505,175 @@ describe('Core Rules Engine', () => {
     state = applyAction(state, { type: 'END_TURN', playerId: 1 }).state;
     expect(state.activePlayer).toBe(0);
     expect(state.players[0].hand.length).toBe(handBeforePass + 2); // 1 normal draw + 1 blue_f01 passive
+  });
+
+  it('verifies adjusted Blue & Pink runtime behavior (blue_s02 soul 2, pink_s02 +2 buff & draw, pink_f03 soul 4 with no onEnter and +2 aura/+1 onSummon)', () => {
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['blue_s02', 'pink_u03', 'pink_s02', 'pink_f03', 'pink_u04', ...makeDeckOf('pink_u03', 35)],
+      player1Deck: makeDeckOf('red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = finishBothMulligans(state);
+    state.memory = 10;
+
+    // 1. blue_s02 requires 2 Blue Soul (blocked at 1, allowed at 2)
+    addSoulCards(state, 0, ['blue_u01']);
+    const blueS02Id = state.players[0].hand.find((c) => c.cardId === 'blue_s02')!.instanceId;
+    expect(canPlayCard(state, 0, blueS02Id).ok).toBe(false);
+    addSoulCards(state, 0, ['blue_u01']);
+    expect(canPlayCard(state, 0, blueS02Id).ok).toBe(true);
+
+    // 2. Play pink_u03 (base Power 1, Soul Pink 1) and buff it with pink_s02 (+2 permanent + 1 draw)
+    addSoulCards(state, 0, ['pink_u01']);
+    const pinkU03Id = state.players[0].hand.find((c) => c.cardId === 'pink_u03')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: pinkU03Id }).state;
+    const cheerleader = state.players[0].battlefield.find((u) => u.cardId === 'pink_u03')!;
+    expect(getUnitEffectivePower(state, 0, cheerleader)).toBe(1);
+
+    const deckBeforeS02 = state.players[0].deck.length;
+    const pinkS02Id = state.players[0].hand.find((c) => c.cardId === 'pink_s02')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: pinkS02Id }).state;
+    expect(state.pendingPrompt?.type).toBe('selectUnit');
+    state = applyAction(state, { type: 'RESPOND_SELECT_UNIT', playerId: 0, unitId: cheerleader.instanceId }).state;
+    expect(state.players[0].deck.length).toBe(deckBeforeS02 - 1);
+    const cheerleaderBuffed = state.players[0].battlefield.find((u) => u.instanceId === cheerleader.instanceId)!;
+    expect(cheerleaderBuffed.powerMod).toBe(2);
+    expect(getUnitEffectivePower(state, 0, cheerleaderBuffed)).toBe(3); // 1 base + 2 permanent
+
+    // 3. pink_f03 requires 4 Pink Soul (blocked at 3, allowed at 4); no onEnter buff; +2 aura to existing, +1 onSummon to newly summoned
+    addSoulCards(state, 0, ['pink_u01', 'pink_u01']); // total 3 Pink soul
+    const pinkF03Id = state.players[0].hand.find((c) => c.cardId === 'pink_f03')!.instanceId;
+    expect(canPlayCard(state, 0, pinkF03Id).ok).toBe(false);
+    addSoulCards(state, 0, ['pink_u01']); // total 4 Pink soul
+    expect(canPlayCard(state, 0, pinkF03Id).ok).toBe(true);
+
+    state.memory = 10;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: pinkF03Id }).state;
+    const cheerleaderAfterF03 = state.players[0].battlefield.find((u) => u.instanceId === cheerleader.instanceId)!;
+    // No onEnter +2 buff -> powerMod remains 2; +2 passive aura -> effective power = 1 + 2 (mod) + 2 (aura) = 5
+    expect(cheerleaderAfterF03.powerMod).toBe(2);
+    expect(getUnitEffectivePower(state, 0, cheerleaderAfterF03)).toBe(5);
+
+    // Summon pink_u04 (base Power 3, onEnter +1 to all allies):
+    // receives +1 from pink_f03 onSummonBuff, +1 from its own onEnter buffAllUnits -> powerMod = 2
+    // plus +2 aura from pink_f03 and +1 aura from pink_u03 -> effective power = 3 + 2 + 2 + 1 = 8
+    const pinkU04Id = state.players[0].hand.find((c) => c.cardId === 'pink_u04')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: pinkU04Id }).state;
+    const accompanist = state.players[0].battlefield.find((u) => u.cardId === 'pink_u04')!;
+    expect(accompanist.powerMod).toBe(2); // +1 onSummonBuff (pink_f03) + 1 buffAllUnits (pink_u04)
+    expect(getUnitEffectivePower(state, 0, accompanist)).toBe(8);
+  });
+
+  it('supports long-press hand card zoom (~380ms) with click suppression, 10px move cancel, and BattleBoard hints', () => {
+    expect(LONG_PRESS_DELAY_MS).toBeGreaterThanOrEqual(350);
+    expect(LONG_PRESS_DELAY_MS).toBeLessThanOrEqual(400);
+    expect(LONG_PRESS_MOVE_THRESHOLD_PX).toBe(10);
+
+    // Deterministic timer harness
+    let nextId = 1;
+    const timers = new Map<number, { fn: () => void; ms: number }>();
+    const setTimer = (fn: () => void, ms: number) => {
+      const id = nextId++;
+      timers.set(id, { fn, ms });
+      return id as unknown as ReturnType<typeof setTimeout>;
+    };
+    const clearTimer = (id: ReturnType<typeof setTimeout>) => {
+      timers.delete(id as unknown as number);
+    };
+    const flushDelay = (targetMs: number) => {
+      for (const [id, entry] of [...timers.entries()]) {
+        if (entry.ms === targetMs) {
+          timers.delete(id);
+          entry.fn();
+        }
+      }
+    };
+
+    let longPressCount = 0;
+    const ctrl = createLongPressController({
+      onLongPress: () => {
+        longPressCount += 1;
+      },
+      setTimer,
+      clearTimer,
+    });
+
+    // 1. Short tap/click: release before timer fires -> no long press, click NOT suppressed
+    ctrl.onPointerDown({ pointerId: 1, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 });
+    expect(timers.size).toBe(1);
+    ctrl.onPointerEnd({ pointerId: 1 });
+    expect(timers.size).toBe(0);
+    expect(longPressCount).toBe(0);
+    expect(ctrl.consumeSuppressedClick()).toBe(false);
+
+    // 2. Long press (with <10px touch jitter): fires onLongPress & suppresses the trailing click
+    ctrl.onPointerDown({ pointerId: 2, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 });
+    ctrl.onPointerMove({ pointerId: 2, clientX: 106, clientY: 106 }); // ~8.5px < 10px
+    expect(timers.size).toBe(1);
+    flushDelay(LONG_PRESS_DELAY_MS);
+    expect(longPressCount).toBe(1);
+    ctrl.onPointerEnd({ pointerId: 2 });
+    expect(ctrl.consumeSuppressedClick()).toBe(true); // Trailing click suppressed!
+    expect(ctrl.consumeSuppressedClick()).toBe(false); // One-shot suppression consumed!
+
+    // 3. Long press followed by NO click on card (pointerup on modal) -> next fresh short press still works!
+    ctrl.onPointerDown({ pointerId: 3, pointerType: 'mouse', button: 0, clientX: 50, clientY: 50 });
+    flushDelay(LONG_PRESS_DELAY_MS);
+    expect(longPressCount).toBe(2);
+    // Fresh click sequence starts cleanly
+    ctrl.onPointerDown({ pointerId: 4, pointerType: 'mouse', button: 0, clientX: 50, clientY: 50 });
+    ctrl.onPointerEnd({ pointerId: 4 });
+    expect(ctrl.consumeSuppressedClick()).toBe(false);
+
+    // 4. Pointer move >= 10px cancels timer
+    ctrl.onPointerDown({ pointerId: 5, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 });
+    ctrl.onPointerMove({ pointerId: 5, clientX: 108, clientY: 106 }); // exact 10px (64 + 36 = 100)
+    expect(timers.size).toBe(0);
+    flushDelay(LONG_PRESS_DELAY_MS);
+    expect(longPressCount).toBe(2);
+
+    // 5. Non-primary mouse button (right click) ignored
+    ctrl.onPointerDown({ pointerId: 6, pointerType: 'mouse', button: 2, clientX: 100, clientY: 100 });
+    expect(timers.size).toBe(0);
+    ctrl.dispose();
+
+    // 6. SSR verification: BattleBoard renders long-press hints & long-pressable hand cards in both Mulligan and Main phases
+    const mulliganState = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: makeDeckOf('red_u01'),
+      player1Deck: makeDeckOf('blue_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    const mulliganHtml = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state: mulliganState,
+        viewerId: 0,
+        mode: 'cpu',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+    expect(mulliganHtml).toContain('長押しで拡大');
+    expect(mulliganHtml).toContain('long-pressable');
+
+    const mainState = finishBothMulligans(mulliganState);
+    const mainHtml = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state: mainState,
+        viewerId: 0,
+        mode: 'cpu',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+    expect(mainHtml).toContain('長押しで拡大');
+    expect(mainHtml).toContain('hand-tray-zoom-hint');
+    expect(mainHtml).toContain('long-pressable');
   });
 
   it('completes full simulated CPU vs CPU games cleanly on both CPU_OPPONENTS and TOWER_OPPONENTS', () => {

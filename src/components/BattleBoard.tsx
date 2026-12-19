@@ -255,6 +255,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const cutInTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const turnDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const turnHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ignoreNextZoomBackdropClickRef = useRef(false);
 
   // Battle BGM lifecycle
   useEffect(() => {
@@ -601,6 +602,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     soundEngine.playSe('select');
     setHoveredCard(def);
     setHoveredUnitRef({ ownerId, unitInstanceId: unit.instanceId });
+    ignoreNextZoomBackdropClickRef.current = false;
     setZoomedCard({
       kind: 'unit',
       ownerId,
@@ -613,6 +615,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     soundEngine.playSe('select');
     setHoveredCard(def);
     setHoveredUnitRef(null);
+    ignoreNextZoomBackdropClickRef.current = false;
     setZoomedCard({
       kind: 'field',
       ownerId,
@@ -620,10 +623,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     });
   };
 
-  const openZoomCard = (def: CardDef) => {
+  const openZoomCard = (def: CardDef, fromLongPress = false) => {
     soundEngine.playSe('select');
     setHoveredCard(def);
     setHoveredUnitRef(null);
+    ignoreNextZoomBackdropClickRef.current = fromLongPress;
     setZoomedCard({
       kind: 'card',
       card: def,
@@ -1191,6 +1195,9 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             <div className="hand-tray-title">
               あなたの手札 ({me.hand.length}枚)
             </div>
+            <span className="hand-tray-zoom-hint">
+              🔍 長押しで拡大
+            </span>
           </div>
 
           {isMyTurn && !prompt && (
@@ -1262,7 +1269,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             ) : (
               <div className="hand-action-bar is-idle">
                 <span className="hand-tray-hint">
-                  カードをクリックしてプレイまたはソウルチャージ
+                  カードをクリックしてプレイまたはソウルチャージ（長押しで拡大）
                 </span>
               </div>
             )
@@ -1294,6 +1301,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                         prev === cardInst.instanceId ? null : cardInst.instanceId
                       );
                     }}
+                    onLongPress={() => openZoomCard(def, true)}
                     onMouseEnter={() => {
                       setHoveredCard(def);
                       setHoveredUnitRef(null);
@@ -1626,7 +1634,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             ) : (
               <>
                 <p style={{ margin: '0 0 14px', fontSize: 13, color: '#94a3b8' }}>
-                  山札に戻して引き直したいカードを好きな枚数（0〜5枚）クリックで選択してください。
+                  山札に戻して引き直したいカードを好きな枚数（0〜5枚）クリックで選択してください（長押しで拡大）。
                   <br />
                   先攻：<strong>{state.players[state.firstPlayer].name}</strong>（1ターン目ドローなし・エナジー0開始）
                 </p>
@@ -1648,6 +1656,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                           card={def}
                           selected={isMarked}
                           onClick={() => toggleMulliganCard(c.instanceId)}
+                          onLongPress={() => openZoomCard(def, true)}
+                          onMouseEnter={() => {
+                            setHoveredCard(def);
+                            setHoveredUnitRef(null);
+                          }}
                         />
                         <div
                           style={{
@@ -1797,6 +1810,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     card={def}
                     playable
                     onZoom={() => openZoomCard(def)}
+                    onLongPress={() => openZoomCard(def, true)}
                     onClick={() =>
                       onAction({
                         type: 'RESPOND_SELECT_HAND',
@@ -2412,7 +2426,18 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           return (
             <div
               className="modal-backdrop zoom-modal-backdrop"
-              onClick={() => setZoomedCard(null)}
+              onPointerDown={(e) => {
+                if (e.target === e.currentTarget) {
+                  ignoreNextZoomBackdropClickRef.current = false;
+                }
+              }}
+              onClick={() => {
+                if (ignoreNextZoomBackdropClickRef.current) {
+                  ignoreNextZoomBackdropClickRef.current = false;
+                  return;
+                }
+                setZoomedCard(null);
+              }}
             >
               <div
                 className="modal-card zoom-modal-card"
