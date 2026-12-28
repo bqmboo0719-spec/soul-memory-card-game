@@ -92,7 +92,9 @@ export const PACK_INFO_MAP: Record<PackType, PackInfo> = Object.fromEntries(
 
 export const STORAGE_KEY = 'soul_energy_tcg_profile_v1';
 export const LEGACY_STORAGE_KEY = 'soul_memory_tcg_profile_v1';
-export const PACK_PRICE = 100;
+export const PACK_PRICE = 150;
+export const MULTI_PACK_COUNT = 10;
+export const MULTI_PACK_PRICE = PACK_PRICE * MULTI_PACK_COUNT;
 
 export function buildStarterOwnedCards(): Record<string, number> {
   const owned: Record<string, number> = {};
@@ -123,7 +125,7 @@ export function createDefaultProfile(): PlayerProfile {
   }));
   return {
     playerName: 'プレイヤー',
-    coins: 300, // Start with 300 coins so player can open 3 packs or enter Spiral Tower right away!
+    coins: 300, // Start with 300 coins so player can open 2 packs or enter Spiral Tower right away!
     wins: 0,
     losses: 0,
     ownedCards: buildStarterOwnedCards(),

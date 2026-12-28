@@ -19,7 +19,7 @@ import { CpuOpponent } from '../../shared/cards';
 import { validateDeck } from '../../shared/engine';
 import { COLOR_META } from '../../shared/types';
 import { soundEngine } from '../audio/sound';
-import { PlayerProfile } from '../store/collection';
+import { PACK_PRICE, PlayerProfile } from '../store/collection';
 import {
   getSpiralTowerReward,
   getTowerOpponentById,
@@ -473,14 +473,14 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
               <span>報酬テーブル（0勝〜5連勝）</span>
             </div>
             <p style={{ margin: '0 0 12px', fontSize: 12, color: '#94a3b8' }}>
-              3勝以上で黒字転換！ ランダムパックは全ブースタープールから抽選されます（1パック=5枚・R以上1枚確定）。
+              3勝以上で黒字転換！ ランダムパックは全ブースタープールから抽選されます（1パック={PACK_PRICE}コイン相当・5枚入り・R以上1枚確定）。
             </p>
 
             <div className="tower-reward-rows">
               {SPIRAL_TOWER_REWARDS.map((tier) => {
                 const isProfit = tier.wins >= 3;
                 const isGrand = tier.wins === 5;
-                const totalValue = tier.coins + tier.packs * 100;
+                const totalValue = tier.coins + tier.packs * PACK_PRICE;
                 const net = totalValue - SPIRAL_TOWER_ENTRY_FEE;
 
                 return (

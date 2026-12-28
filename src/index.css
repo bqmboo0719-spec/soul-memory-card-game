@@ -4607,12 +4607,20 @@ button.table-pile:hover .pile-count-badge {
 
 .pack-batch-groups {
   width: 100%;
+  max-height: min(62vh, 680px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding: 2px 6px 6px 2px;
+  box-sizing: border-box;
 }
 
 .pack-batch-group {
+  flex-shrink: 0;
   border: 1.5px solid rgba(148, 163, 184, 0.35);
   border-radius: 14px;
   overflow: hidden;
@@ -4954,6 +4962,17 @@ button.table-pile:hover .pile-count-badge {
   .pack-reveal-prompt {
     font-size: 12px;
     padding: 7px 12px;
+  }
+
+  .pack-batch-groups {
+    max-height: 58dvh;
+    gap: 10px;
+    padding: 2px 2px 4px;
+  }
+
+  .pack-batch-cards-row {
+    gap: 8px;
+    padding: 10px 8px;
   }
 }
 

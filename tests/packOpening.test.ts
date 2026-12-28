@@ -17,6 +17,9 @@ import { ShopView } from '../src/components/ShopView';
 import { SpiralTowerView } from '../src/components/SpiralTowerView';
 import {
   createDefaultProfile,
+  MULTI_PACK_COUNT,
+  MULTI_PACK_PRICE,
+  openCardPack,
   openCardPacks,
   PACK_INFO_MAP,
   PACK_PRICE,
@@ -108,20 +111,43 @@ describe('Pack Opening Logic, Multi-Pack Store & Upgrade Mechanics', () => {
     expect(upgradeCount).toBeLessThan(160);
   });
 
-  it('supports multi-pack purchase via openCardPacks with exact coin deduction and collection persistence', () => {
-    const baseProfile = { ...createDefaultProfile(), coins: 650 };
+  it('enforces 1-pack (150 coins) and 10-pack (1500 coins) pricing with exact deduction and collection persistence', () => {
+    expect(PACK_PRICE).toBe(150);
+    expect(MULTI_PACK_COUNT).toBe(10);
+    expect(MULTI_PACK_PRICE).toBe(1500);
+
+    // 1-pack purchase: fails cleanly below 150 coins, succeeds at 150 coins and adds 5 cards
+    const tooPoorForSingle = { ...createDefaultProfile(), coins: 149 };
+    expect(openCardPack(tooPoorForSingle, 'standard', makeSeededRng(1))).toBeNull();
+    expect(openCardPacks(tooPoorForSingle, 'standard', 1, makeSeededRng(1))).toBeNull();
+
+    const exactSingle = { ...createDefaultProfile(), coins: 150 };
+    const totalBeforeSingle = Object.values(exactSingle.ownedCards).reduce((a, b) => a + b, 0);
+    const singleRes = openCardPack(exactSingle, 'standard', makeSeededRng(7));
+    expect(singleRes).not.toBeNull();
+    expect(singleRes!.nextProfile.coins).toBe(0);
+    expect(singleRes!.pulled.length).toBe(5);
+    expect(['R', 'SR', 'UR']).toContain(singleRes!.pulled[4].card.rarity);
+    const totalAfterSingle = Object.values(singleRes!.nextProfile.ownedCards).reduce(
+      (a, b) => a + b,
+      0
+    );
+    expect(totalAfterSingle).toBe(totalBeforeSingle + 5);
+
+    // 10-pack purchase: fails cleanly below 1500 coins, succeeds at >= 1500 coins and adds 50 cards
+    const tooPoorForTen = { ...createDefaultProfile(), coins: 1499 };
+    expect(openCardPacks(tooPoorForTen, 'red_blue', MULTI_PACK_COUNT, makeSeededRng(2))).toBeNull();
+
+    const baseProfile = { ...createDefaultProfile(), coins: 1650 };
     const totalBefore = Object.values(baseProfile.ownedCards).reduce((a, b) => a + b, 0);
 
-    // Insufficient coins for 7 packs
-    expect(openCardPacks(baseProfile, 'standard', 7, makeSeededRng(1))).toBeNull();
-
-    // Buy 5 packs (500 coins, 25 cards)
-    const res = openCardPacks(baseProfile, 'red_blue', 5, makeSeededRng(99));
+    const res = openCardPacks(baseProfile, 'red_blue', MULTI_PACK_COUNT, makeSeededRng(99));
     expect(res).not.toBeNull();
-    expect(res!.nextProfile.coins).toBe(650 - PACK_PRICE * 5);
-    expect(res!.packs.length).toBe(5);
+    expect(res!.nextProfile.coins).toBe(1650 - MULTI_PACK_PRICE);
+    expect(res!.nextProfile.coins).toBe(150);
+    expect(res!.packs.length).toBe(10);
     const totalAfter = Object.values(res!.nextProfile.ownedCards).reduce((a, b) => a + b, 0);
-    expect(totalAfter).toBe(totalBefore + 25);
+    expect(totalAfter).toBe(totalBefore + 50);
 
     for (const pack of res!.packs) {
       expect(pack.packType).toBe('red_blue');
@@ -186,18 +212,18 @@ describe('PackOpeningModal SSR Rendering Across All Stages', () => {
     expect(noUpgradeHtml).not.toContain('data-will-upgrade="true"');
   });
 
-  it('renders Stage 3 (complete) for both single-pack (with buy-again) and multi-pack queue', () => {
+  it('renders Stage 3 (complete) and Stage 4 (batchSummary) for single-pack, 4-pack, and 10-pack queues', () => {
     const singleHtml = renderToStaticMarkup(
       React.createElement(PackOpeningModal, {
         packs: [makeOpeningPack('green_pink')],
         onClose: () => {},
         onBuyAgain: () => {},
-        buyAgainLabel: 'もう一度引く (100コイン)',
+        buyAgainLabel: 'もう一度引く (150コイン)',
         initialStage: 'complete',
       })
     );
     expect(singleHtml).toContain('data-pack-stage="complete"');
-    expect(singleHtml).toContain('もう一度引く (100コイン)');
+    expect(singleHtml).toContain('もう一度引く (150コイン)');
     expect(singleHtml).toContain('閉じる');
     expect(singleHtml).toContain('★ NEW! 3枚');
 
@@ -230,6 +256,52 @@ describe('PackOpeningModal SSR Rendering Across All Stages', () => {
     expect(batchHtml).toContain('data-pack-stage="batchSummary"');
     expect(batchHtml).toContain('全4パック 開封結果まとめ（計 20枚）');
     expect(batchHtml).toContain('PACK 4 / 4');
+
+    // 10-pack shop queue & 50-card batchSummary verification
+    const tenPacks = Array.from({ length: MULTI_PACK_COUNT }, () => makeOpeningPack('standard'));
+    const tenSealedHtml = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: tenPacks,
+        onClose: () => {},
+        contextLabel: 'パックショップ',
+        initialStage: 'sealed',
+        initialPackIndex: 0,
+      })
+    );
+    expect(tenSealedHtml).toContain('PACK 1 / 10');
+    expect(tenSealedHtml).toContain('スキップ（一気に結果を見る）');
+
+    const tenCompleteHtml = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: tenPacks,
+        onClose: () => {},
+        contextLabel: 'パックショップ',
+        initialStage: 'complete',
+        initialPackIndex: 0,
+      })
+    );
+    expect(tenCompleteHtml).toContain('PACK 1 / 10');
+    expect(tenCompleteHtml).toContain('次のパックを開封 (残り9パック)');
+    expect(tenCompleteHtml).toContain('残りをまとめて結果表示');
+
+    const tenBatchHtml = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: tenPacks,
+        onClose: () => {},
+        onBuyAgain: () => {},
+        buyAgainLabel: `もう一度${MULTI_PACK_COUNT}パック引く (${MULTI_PACK_PRICE}コイン)`,
+        contextLabel: 'パックショップ',
+        initialStage: 'batchSummary',
+      })
+    );
+    expect(tenBatchHtml).toContain('data-pack-stage="batchSummary"');
+    expect(tenBatchHtml).toContain('全10パック 開封結果まとめ（計 50枚）');
+    expect(tenBatchHtml).toContain('PACK 1 / 10');
+    expect(tenBatchHtml).toContain('PACK 10 / 10');
+    expect(tenBatchHtml).toContain('もう一度10パック引く (1500コイン)');
+    expect(tenBatchHtml.match(/pack-batch-card-item/g)?.length).toBe(50);
+    expect(tenBatchHtml).not.toContain('SOUL MEMORY');
+    expect(tenBatchHtml).not.toContain('メモリー');
   });
 });
 
@@ -268,20 +340,38 @@ describe('Pack Opening Web Audio SFX Node/SSR Safety', () => {
 });
 
 describe('ShopView & SpiralTowerView Integration SSR Checks', () => {
-  it('renders ShopView cleanly with 1-pack and 5-pack purchase options', () => {
-    const profile = { ...createDefaultProfile(), coins: 600 };
+  it('renders ShopView cleanly with 1-pack (150 coins) and 10-pack (1500 coins) purchase options and no stale 5-pack UI', () => {
+    const richProfile = { ...createDefaultProfile(), coins: 1500 };
     const html = renderToStaticMarkup(
       React.createElement(ShopView, {
-        profile,
+        profile: richProfile,
         onUpdateProfile: () => {},
       })
     );
     expect(html).toContain('カードパックショップ');
-    expect(html).toContain('1パック開封 (100コイン)');
-    expect(html).toContain('5パックまとめ買い (500コイン)');
+    expect(html).toContain('1パック <strong>150コイン</strong>');
+    expect(html).toContain('10パック <strong>1500コイン</strong>');
+    expect(html).toContain('1パック開封 (150コイン)');
+    expect(html).toContain('10パック開封 (1500コイン)');
     expect(html).toContain('ソウルエナジー基本パック');
+    expect(html).not.toContain('5パック');
+    expect(html).not.toMatch(/(?<!\d)100コイン/);
+    expect(html).not.toMatch(/(?<!\d)450コイン/);
+    expect(html).not.toMatch(/(?<!\d)500コイン/);
     expect(html).not.toContain('SOUL MEMORY');
     expect(html).not.toContain('メモリー');
+
+    // Verify disabled state boundaries: 1499 coins enables 1-pack but disables 10-pack
+    const midProfile = { ...createDefaultProfile(), coins: 1499 };
+    const midHtml = renderToStaticMarkup(
+      React.createElement(ShopView, {
+        profile: midProfile,
+        onUpdateProfile: () => {},
+      })
+    );
+    expect(midHtml).toMatch(/class="btn btn-gold"[^>]*>[^<]*<svg[\s\S]*?1パック開封 \(150コイン\)/);
+    expect(midHtml).not.toMatch(/class="btn btn-gold" disabled=""/);
+    expect(midHtml).toMatch(/class="btn btn-primary" disabled=""/);
   });
 
   it('renders SpiralTowerView reward pack opening showcase cleanly on 5-win clear', () => {

@@ -543,6 +543,8 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     expect(entryHtml).toContain('300 コインで螺旋の塔に挑む');
     expect(entryHtml).toContain('1,200 コイン');
     expect(entryHtml).toContain('パック 4個');
+    expect(entryHtml).toContain('1パック=150コイン相当');
+    expect(entryHtml).toContain('+1,500相当');
 
     // 3. SpiralTowerView Active Climb Screen SSR
     const started = startSpiralTowerRun(baseProfile, baseProfile.activeDeckId, rng);

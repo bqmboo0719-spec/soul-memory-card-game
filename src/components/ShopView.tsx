@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Coins, Layers, PackageOpen, Sparkles } from 'lucide-react';
 import {
   getCollectionStats,
+  MULTI_PACK_COUNT,
+  MULTI_PACK_PRICE,
   openCardPacks,
   PACK_CATALOG,
   PACK_INFO_MAP,
@@ -22,8 +24,6 @@ interface ShopOpeningSession {
   count: number;
   packs: OpeningPackItem[];
 }
-
-const MULTI_PACK_COUNT = 5;
 
 export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) => {
   const [openingSession, setOpeningSession] = useState<ShopOpeningSession | null>(null);
@@ -72,7 +72,9 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
             カードパックショップ
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            1パック <strong>{PACK_PRICE}コイン</strong>（5枚入り・5枚目は R 以上確定！）。CPUバトルや螺旋の塔でコインを稼いで全{stats.totalCards}種をコンプリートしよう！
+            1パック <strong>{PACK_PRICE}コイン</strong> ／ {MULTI_PACK_COUNT}パック{' '}
+            <strong>{MULTI_PACK_PRICE}コイン</strong>
+            （1パック5枚入り・5枚目は R 以上確定！）。CPUバトルや螺旋の塔でコインを稼いで全{stats.totalCards}種をコンプリートしよう！
           </p>
         </div>
 
@@ -147,11 +149,10 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={profile.coins < PACK_PRICE * MULTI_PACK_COUNT}
+                disabled={profile.coins < MULTI_PACK_PRICE}
                 onClick={() => handleBuyPacks(pack.id, MULTI_PACK_COUNT)}
               >
-                <Layers size={15} /> {MULTI_PACK_COUNT}パックまとめ買い (
-                {PACK_PRICE * MULTI_PACK_COUNT}コイン)
+                <Layers size={15} /> {MULTI_PACK_COUNT}パック開封 ({MULTI_PACK_PRICE}コイン)
               </button>
             </div>
           </div>
