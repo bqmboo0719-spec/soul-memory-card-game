@@ -44,8 +44,12 @@ import {
   GameState,
   PlayerId,
   PlayerState,
+  PvpMatchMode,
+  PvpPlayerRatingInfo,
+  PvpRatingResult,
   UnitInstance,
 } from '../../shared/types';
+import { getRankTier, PVP_MODE_META, RANK_TIER_MAP } from '../../shared/rating';
 import { BattleBgmVariant, soundEngine } from '../audio/sound';
 import { CardBack } from './CardBack';
 import { CardView } from './CardView';
@@ -62,6 +66,9 @@ interface BattleBoardProps {
   exitLabel?: string;
   rematchRequestedByOpp?: boolean;
   rematchSentByMe?: boolean;
+  pvpMatchMode?: PvpMatchMode;
+  pvpPlayersInfo?: [PvpPlayerRatingInfo, PvpPlayerRatingInfo] | null;
+  pvpRatingResult?: PvpRatingResult | null;
   errorToast?: string | null;
   connectionBanner?: {
     text: string;
@@ -224,6 +231,9 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   exitLabel,
   rematchRequestedByOpp,
   rematchSentByMe,
+  pvpMatchMode,
+  pvpPlayersInfo,
+  pvpRatingResult,
   errorToast,
   connectionBanner,
   onAction,
@@ -1042,6 +1052,25 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             >
               TURN {state.turnNumber}
             </span>
+            {mode === 'pvp' && pvpMatchMode && (
+              <span className={`pvp-hud-mode-badge mode-${pvpMatchMode}`}>
+                <span>{PVP_MODE_META[pvpMatchMode].icon}</span>
+                <span>{PVP_MODE_META[pvpMatchMode].label}</span>
+              </span>
+            )}
+            {mode === 'pvp' && pvpMatchMode === 'ranked' && pvpPlayersInfo && (
+              <span className="pvp-hud-rating-vs" title="レートマッチ対戦レート">
+                <span style={{ color: getRankTier(pvpPlayersInfo[viewerId].rating).color }}>
+                  {getRankTier(pvpPlayersInfo[viewerId].rating).emblem}{' '}
+                  <strong className="font-display">{pvpPlayersInfo[viewerId].rating}</strong>
+                </span>
+                <span style={{ color: '#64748b', fontSize: 10, fontWeight: 900 }}>VS</span>
+                <span style={{ color: getRankTier(pvpPlayersInfo[oppId].rating).color }}>
+                  {getRankTier(pvpPlayersInfo[oppId].rating).emblem}{' '}
+                  <strong className="font-display">{pvpPlayersInfo[oppId].rating}</strong>
+                </span>
+              </span>
+            )}
             {eventBadge && (
               <span
                 style={{
@@ -1203,7 +1232,21 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     <div className="hud-name" title={opp.name}>
                       {opp.name}
                     </div>
-                    <div className="hud-role-tag opp-tag">OPPONENT</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                      <div className="hud-role-tag opp-tag">OPPONENT</div>
+                      {mode === 'pvp' && pvpMatchMode === 'ranked' && pvpPlayersInfo && (
+                        <span
+                          className="hud-rank-mini"
+                          style={{
+                            color: getRankTier(pvpPlayersInfo[oppId].rating).color,
+                            borderColor: getRankTier(pvpPlayersInfo[oppId].rating).borderColor,
+                          }}
+                        >
+                          {getRankTier(pvpPlayersInfo[oppId].rating).emblem}{' '}
+                          {pvpPlayersInfo[oppId].rating}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 {activeAttacker && (
@@ -1414,7 +1457,21 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     <div className="hud-name" title={`${me.name}（あなた）`}>
                       {me.name}
                     </div>
-                    <div className="hud-role-tag my-tag">YOU</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                      <div className="hud-role-tag my-tag">YOU</div>
+                      {mode === 'pvp' && pvpMatchMode === 'ranked' && pvpPlayersInfo && (
+                        <span
+                          className="hud-rank-mini"
+                          style={{
+                            color: getRankTier(pvpPlayersInfo[viewerId].rating).color,
+                            borderColor: getRankTier(pvpPlayersInfo[viewerId].rating).borderColor,
+                          }}
+                        >
+                          {getRankTier(pvpPlayersInfo[viewerId].rating).emblem}{' '}
+                          {pvpPlayersInfo[viewerId].rating}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div
@@ -3090,6 +3147,87 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             <p style={{ fontSize: 14, color: '#cbd5e1', margin: '0 0 14px' }}>
               {state.winReason}
             </p>
+            {mode === 'pvp' && (pvpRatingResult || pvpMatchMode) && (() => {
+              const resolvedMode = pvpRatingResult?.matchMode ?? pvpMatchMode ?? 'casual';
+              const modeInfo = PVP_MODE_META[resolvedMode];
+              const beforeTier = pvpRatingResult ? RANK_TIER_MAP[pvpRatingResult.tierBefore] : null;
+              const afterTier = pvpRatingResult ? RANK_TIER_MAP[pvpRatingResult.tierAfter] : null;
+              const delta = pvpRatingResult?.ratingDelta ?? 0;
+              const deltaLabel = delta > 0 ? `+${delta}` : delta < 0 ? `${delta}` : '±0';
+              return (
+                <div className="pvp-result-summary">
+                  <div className={`pvp-hud-mode-badge mode-${resolvedMode}`} style={{ marginBottom: 10 }}>
+                    <span>{modeInfo.icon}</span>
+                    <span>{modeInfo.label}</span>
+                  </div>
+
+                  {pvpRatingResult && resolvedMode === 'ranked' && afterTier && beforeTier ? (
+                    <div className="pvp-result-rating-card">
+                      {pvpRatingResult.promoted && (
+                        <div className="pvp-rankup-banner">
+                          <span>🎉 ランクアップ！</span>
+                          <span>
+                            {beforeTier.emblem} {beforeTier.name} → {afterTier.emblem}{' '}
+                            {afterTier.name}
+                          </span>
+                        </div>
+                      )}
+                      <div className="pvp-result-tier-row">
+                        <span
+                          className="pvp-tier-pill"
+                          style={{
+                            background: afterTier.badgeBg,
+                            borderColor: afterTier.borderColor,
+                            color: afterTier.color,
+                          }}
+                        >
+                          {afterTier.emblem} {afterTier.name}
+                        </span>
+                        {pvpRatingResult.won && pvpRatingResult.winStreak >= 2 && (
+                          <span className="pvp-streak-chip">
+                            🔥 {pvpRatingResult.winStreak}連勝！
+                          </span>
+                        )}
+                      </div>
+                      <div className="pvp-result-rating-numbers font-display">
+                        <span className="pvp-rating-before">{pvpRatingResult.ratingBefore}</span>
+                        <span className="pvp-rating-arrow">→</span>
+                        <span className="pvp-rating-after">{pvpRatingResult.ratingAfter}</span>
+                        <span
+                          className={`pvp-rating-delta ${
+                            delta > 0 ? 'delta-up' : delta < 0 ? 'delta-down' : 'delta-flat'
+                          }`}
+                        >
+                          ({deltaLabel})
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="pvp-unranked-note">レート変動なし</div>
+                  )}
+
+                  {pvpRatingResult && pvpRatingResult.coinReward > 0 && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '7px 16px',
+                        borderRadius: 999,
+                        background: 'rgba(251, 191, 36, 0.2)',
+                        border: '1px solid #facc15',
+                        color: '#fef08a',
+                        fontWeight: 900,
+                        marginTop: 10,
+                        fontSize: 13.5,
+                      }}
+                    >
+                      <Coins size={16} /> +{pvpRatingResult.coinReward} コイン獲得！
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             {resultBanner && (
               <div
                 style={{

@@ -383,41 +383,116 @@ export interface ClientGameState extends Omit<GameState, 'players'> {
   players: [SanitizedPlayerState, SanitizedPlayerState];
 }
 
+export type PvpMatchMode = 'ranked' | 'casual' | 'room';
+export type PvpQueueMode = 'ranked' | 'casual';
+export type RankTierId = 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'master';
+
+export interface PvpPlayerRatingInfo {
+  playerId: string;
+  name: string;
+  rating: number;
+  tier: RankTierId;
+}
+
+export interface PvpRatingResult {
+  matchId: string;
+  matchMode: PvpMatchMode;
+  won: boolean;
+  opponentName: string;
+  ratingBefore: number;
+  ratingAfter: number;
+  ratingDelta: number;
+  tierBefore: RankTierId;
+  tierAfter: RankTierId;
+  promoted: boolean;
+  coinReward: number;
+  winStreak: number;
+  reason?: string;
+}
+
+export interface LeaderboardEntry {
+  playerId: string;
+  name: string;
+  rating: number;
+  tier: RankTierId;
+  wins: number;
+  losses: number;
+  winStreak: number;
+}
+
+export interface QueueCounts {
+  rankedWaiting: number;
+  casualWaiting: number;
+}
+
 // WebSocket PvP protocol
 export type ClientToServerMessage =
-  | { type: 'CREATE_ROOM'; playerName: string; deck: string[] }
-  | { type: 'JOIN_ROOM'; roomCode: string; playerName: string; deck: string[] }
-  | { type: 'QUICK_MATCH'; playerName: string; deck: string[] }
+  | { type: 'CREATE_ROOM'; playerName: string; deck: string[]; playerId?: string; rating?: number }
+  | {
+      type: 'JOIN_ROOM';
+      roomCode: string;
+      playerName: string;
+      deck: string[];
+      playerId?: string;
+      rating?: number;
+    }
+  | {
+      type: 'QUICK_MATCH';
+      playerName: string;
+      deck: string[];
+      mode?: PvpQueueMode;
+      playerId?: string;
+      rating?: number;
+    }
   | { type: 'RECONNECT'; sessionId: string; roomCode?: string }
   | { type: 'CANCEL_QUEUE' }
   | { type: 'LEAVE_ROOM' }
+  | { type: 'GET_LEADERBOARD' }
   | { type: 'ACTION'; action: GameAction }
   | { type: 'REMATCH'; deck: string[] };
 
 export type ServerToClientMessage =
   | { type: 'ROOM_CREATED'; roomCode: string; playerId: PlayerId; sessionId: string }
-  | { type: 'QUEUE_JOINED' }
-  | { type: 'QUEUE_LEFT' }
+  | { type: 'QUEUE_JOINED'; mode?: PvpQueueMode; queueCounts?: QueueCounts }
+  | { type: 'QUEUE_LEFT'; queueCounts?: QueueCounts }
   | {
       type: 'MATCH_STARTED';
       roomCode: string;
+      matchId: string;
+      matchMode: PvpMatchMode;
       playerId: PlayerId;
       opponentName: string;
+      playersInfo: [PvpPlayerRatingInfo, PvpPlayerRatingInfo];
       state: ClientGameState;
       sessionId: string;
     }
   | {
       type: 'RECONNECTED';
       roomCode: string;
+      matchId: string;
+      matchMode: PvpMatchMode;
       playerId: PlayerId;
       opponentName: string;
+      playersInfo: [PvpPlayerRatingInfo, PvpPlayerRatingInfo];
       state: ClientGameState;
       sessionId: string;
+      ratingResult?: PvpRatingResult;
     }
-  | { type: 'STATE_UPDATE'; state: ClientGameState }
+  | {
+      type: 'STATE_UPDATE';
+      state: ClientGameState;
+      matchMode?: PvpMatchMode;
+      ratingResult?: PvpRatingResult;
+    }
   | { type: 'OPPONENT_RECONNECTING'; graceSeconds: number }
   | { type: 'OPPONENT_RECONNECTED' }
-  | { type: 'OPPONENT_DISCONNECTED' }
+  | {
+      type: 'OPPONENT_DISCONNECTED';
+      matchMode?: PvpMatchMode;
+      ratingResult?: PvpRatingResult;
+      state?: ClientGameState;
+    }
+  | { type: 'LEADERBOARD'; entries: LeaderboardEntry[]; queueCounts: QueueCounts }
   | { type: 'REMATCH_REQUESTED'; byPlayerId: PlayerId }
   | { type: 'ERROR'; message: string };
 

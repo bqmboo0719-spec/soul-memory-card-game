@@ -524,12 +524,16 @@ export const App: React.FC = () => {
             <PvPLobby
               profile={profile}
               onUpdateProfile={updateProfile}
-              onRecordResult={(won) =>
-                updateProfile({
-                  ...profile,
-                  wins: profile.wins + (won ? 1 : 0),
-                  losses: profile.losses + (won ? 0 : 1),
-                  coins: profile.coins + (won ? 150 : 40),
+              onRecordResult={(won, coinReward) =>
+                setProfile((prev) => {
+                  const next: PlayerProfile = {
+                    ...prev,
+                    wins: prev.wins + (won ? 1 : 0),
+                    losses: prev.losses + (won ? 0 : 1),
+                    coins: prev.coins + (coinReward ?? (won ? 150 : 40)),
+                  };
+                  saveProfile(next);
+                  return next;
                 })
               }
             />
