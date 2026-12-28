@@ -17,6 +17,12 @@ export type SoundEffect =
   | 'turnChangeOpp'
   | 'packOpen'
   | 'packHighRarity'
+  | 'packTear'
+  | 'packFlipC'
+  | 'packFlipR'
+  | 'packFlipSR'
+  | 'packFlipUR'
+  | 'packUpgrade'
   | 'victory'
   | 'defeat';
 
@@ -1967,6 +1973,249 @@ class SoundEngine {
         });
         break;
       }
+      case 'packTear': {
+        // Energetic foil slash / energy tear + sparkling crystalline burst
+        this.playNoiseBurst(dest, now, 0.16, 0.28, 4200);
+        this.playHiHat(dest, now + 0.03, 0.22, true);
+        this.playTone({
+          dest,
+          type: 'sawtooth',
+          freq: 280,
+          endFreq: 1480,
+          startTime: now,
+          duration: 0.18,
+          peakGain: 0.16,
+          attack: 0.008,
+          filterFreq: 2800,
+        });
+        this.playTone({
+          dest,
+          type: 'sine',
+          freq: 520,
+          endFreq: 2080,
+          startTime: now + 0.02,
+          duration: 0.2,
+          peakGain: 0.18,
+          attack: 0.006,
+        });
+        // Foil burst impact + sparkling shimmer notes (E6 -> B6 -> E7)
+        this.playKick(dest, now + 0.12, 0.32);
+        [1318.51, 1975.53, 2637.02].forEach((f, idx) => {
+          this.playTone({
+            dest,
+            type: idx === 2 ? 'sine' : 'triangle',
+            freq: f,
+            startTime: now + 0.11 + idx * 0.035,
+            duration: 0.22,
+            peakGain: idx === 2 ? 0.16 : 0.18,
+            attack: 0.003,
+          });
+        });
+        break;
+      }
+      case 'packFlipC': {
+        // Crisp, snappy Common card flip + clean soft chime
+        this.playNoiseBurst(dest, now, 0.045, 0.14, 3400);
+        this.playTone({
+          dest,
+          type: 'triangle',
+          freq: 880.0,
+          startTime: now + 0.015,
+          duration: 0.09,
+          peakGain: 0.16,
+          attack: 0.003,
+          filterFreq: 2800,
+        });
+        this.playTone({
+          dest,
+          type: 'sine',
+          freq: 1046.5,
+          startTime: now + 0.045,
+          duration: 0.12,
+          peakGain: 0.15,
+          attack: 0.003,
+        });
+        break;
+      }
+      case 'packFlipR': {
+        // Bright crystalline two-note Rare chime (D6 -> A6 + soft D7 sparkle)
+        this.playNoiseBurst(dest, now, 0.04, 0.12, 4200);
+        this.playTone({
+          dest,
+          type: 'sine',
+          freq: 1174.66,
+          startTime: now + 0.01,
+          duration: 0.16,
+          peakGain: 0.2,
+          attack: 0.003,
+        });
+        this.playTone({
+          dest,
+          type: 'triangle',
+          freq: 1174.66,
+          startTime: now + 0.01,
+          duration: 0.12,
+          peakGain: 0.08,
+          attack: 0.003,
+          filterFreq: 3600,
+        });
+        this.playTone({
+          dest,
+          type: 'sine',
+          freq: 1760.0,
+          startTime: now + 0.065,
+          duration: 0.26,
+          peakGain: 0.22,
+          attack: 0.003,
+        });
+        this.playTone({
+          dest,
+          type: 'sine',
+          freq: 2349.32,
+          startTime: now + 0.115,
+          duration: 0.22,
+          peakGain: 0.1,
+          attack: 0.004,
+        });
+        break;
+      }
+      case 'packFlipSR': {
+        // Shimmering golden triad fanfare (E major radiant chord + sparkle)
+        this.playKick(dest, now, 0.28);
+        this.playTone({
+          dest,
+          type: 'triangle',
+          freq: 329.63,
+          startTime: now,
+          duration: 0.45,
+          peakGain: 0.18,
+          attack: 0.006,
+          filterFreq: 1600,
+        });
+        const srArp = [659.25, 830.61, 987.77, 1318.51, 1661.22];
+        srArp.forEach((f, idx) => {
+          this.playTone({
+            dest,
+            type: idx < 3 ? 'triangle' : 'sine',
+            freq: f,
+            startTime: now + idx * 0.042,
+            duration: idx >= 3 ? 0.48 : 0.34,
+            peakGain: idx >= 3 ? 0.22 : 0.19,
+            attack: 0.004,
+          });
+        });
+        // Shimmering top bell accent
+        this.playTone({
+          dest,
+          type: 'sine',
+          freq: 2637.02,
+          startTime: now + 0.18,
+          duration: 0.34,
+          peakGain: 0.1,
+          attack: 0.005,
+        });
+        break;
+      }
+      case 'packFlipUR': {
+        // Grand radiant prismatic arpeggio + warm bass swell + triumphant crystal chord!
+        this.playKick(dest, now, 0.44);
+        this.playTone({
+          dest,
+          type: 'triangle',
+          freq: 130.81, // C3 bass swell
+          startTime: now,
+          duration: 0.78,
+          peakGain: 0.24,
+          attack: 0.02,
+          filterFreq: 900,
+        });
+        this.playTone({
+          dest,
+          type: 'triangle',
+          freq: 196.0, // G3 fifth foundation
+          startTime: now + 0.02,
+          duration: 0.72,
+          peakGain: 0.16,
+          attack: 0.02,
+          filterFreq: 1200,
+        });
+        // Prismatic major-9th ascending arpeggio (C5 -> E5 -> G5 -> B5 -> D6 -> G6 -> C7)
+        const urArp = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98, 2093.0];
+        urArp.forEach((f, idx) => {
+          this.playTone({
+            dest,
+            type: idx < 3 ? 'triangle' : 'sine',
+            freq: f,
+            startTime: now + idx * 0.045,
+            duration: 0.45 + idx * 0.04,
+            peakGain: idx >= 5 ? 0.24 : 0.2,
+            attack: 0.004,
+          });
+        });
+        // Radiant sustained brass/crystal chord swell at climax
+        [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f) => {
+          this.playTone({
+            dest,
+            type: 'sine',
+            freq: f,
+            startTime: now + 0.26,
+            duration: 0.65,
+            peakGain: 0.14,
+            attack: 0.02,
+          });
+        });
+        // High crystalline rainbow sparkle tail
+        this.playTone({
+          dest,
+          type: 'sine',
+          freq: 3135.96,
+          startTime: now + 0.34,
+          duration: 0.42,
+          peakGain: 0.09,
+          attack: 0.005,
+        });
+        break;
+      }
+      case 'packUpgrade': {
+        // Rising electric shimmer + dramatic impact chime for 昇格演出!!
+        this.playHiHat(dest, now + 0.03, 0.16, true);
+        this.playTone({
+          dest,
+          type: 'sawtooth',
+          freq: 260,
+          endFreq: 1760,
+          startTime: now,
+          duration: 0.26,
+          peakGain: 0.15,
+          attack: 0.01,
+          filterFreq: 3000,
+        });
+        this.playTone({
+          dest,
+          type: 'sine',
+          freq: 440,
+          endFreq: 2349.32,
+          startTime: now + 0.015,
+          duration: 0.25,
+          peakGain: 0.18,
+          attack: 0.008,
+        });
+        // Dramatic impact burst at peak
+        this.playKick(dest, now + 0.22, 0.42);
+        this.playNoiseBurst(dest, now + 0.22, 0.12, 0.2, 4800);
+        [783.99, 1174.66, 1567.98, 1975.53].forEach((f, idx) => {
+          this.playTone({
+            dest,
+            type: idx < 2 ? 'triangle' : 'sine',
+            freq: f,
+            startTime: now + 0.22 + idx * 0.02,
+            duration: 0.42,
+            peakGain: 0.22,
+            attack: 0.003,
+          });
+        });
+        break;
+      }
       case 'victory': {
         const melody = [
           { f: 523.25, t: 0, d: 0.14 },
@@ -1994,6 +2243,30 @@ class SoundEngine {
         break;
       }
     }
+  }
+
+  playPackTear(): void {
+    this.playSe('packTear');
+  }
+
+  playPackFlipC(): void {
+    this.playSe('packFlipC');
+  }
+
+  playPackFlipR(): void {
+    this.playSe('packFlipR');
+  }
+
+  playPackFlipSR(): void {
+    this.playSe('packFlipSR');
+  }
+
+  playPackFlipUR(): void {
+    this.playSe('packFlipUR');
+  }
+
+  playPackUpgrade(): void {
+    this.playSe('packUpgrade');
   }
 }
 

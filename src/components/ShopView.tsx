@@ -1,52 +1,55 @@
 import React, { useState } from 'react';
-import { Coins, PackageOpen, Sparkles } from 'lucide-react';
-import { soundEngine } from '../audio/sound';
+import { Coins, Layers, PackageOpen, Sparkles } from 'lucide-react';
 import {
   getCollectionStats,
-  openCardPack,
+  openCardPacks,
   PACK_CATALOG,
+  PACK_INFO_MAP,
   PACK_PRICE,
-  PackResultCard,
   PackType,
   PlayerProfile,
 } from '../store/collection';
-import { CardView } from './CardView';
+import { OpeningPackItem, PackOpeningModal } from './PackOpeningModal';
 
 interface ShopViewProps {
   profile: PlayerProfile;
   onUpdateProfile: (next: PlayerProfile) => void;
 }
 
+interface ShopOpeningSession {
+  sessionId: number;
+  packId: PackType;
+  count: number;
+  packs: OpeningPackItem[];
+}
+
+const MULTI_PACK_COUNT = 5;
+
 export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) => {
-  const [pulled, setPulled] = useState<PackResultCard[] | null>(null);
-  const [revealed, setRevealed] = useState<boolean[]>([false, false, false, false, false]);
+  const [openingSession, setOpeningSession] = useState<ShopOpeningSession | null>(null);
 
   const stats = getCollectionStats(profile);
 
-  const handleBuyPack = (packId: PackType) => {
-    const res = openCardPack(profile, packId);
+  const handleBuyPacks = (packId: PackType, count: number) => {
+    const res = openCardPacks(profile, packId, count);
     if (!res) return;
-    soundEngine.playSe('packOpen');
     onUpdateProfile(res.nextProfile);
-    setPulled(res.pulled);
-    setRevealed([false, false, false, false, false]);
-  };
-
-  const revealIndex = (idx: number) => {
-    if (!revealed[idx] && pulled?.[idx]) {
-      const rar = pulled[idx].card.rarity;
-      soundEngine.playSe(rar === 'UR' || rar === 'SR' ? 'packHighRarity' : 'select');
-    }
-    setRevealed((prev) => prev.map((v, i) => (i === idx ? true : v)));
-  };
-
-  const revealAll = () => {
-    if (pulled?.some((p) => p.card.rarity === 'UR' || p.card.rarity === 'SR')) {
-      soundEngine.playSe('packHighRarity');
-    } else {
-      soundEngine.playSe('packOpen');
-    }
-    setRevealed([true, true, true, true, true]);
+    const info = PACK_INFO_MAP[packId];
+    const openingPacks: OpeningPackItem[] = res.packs.map((p) => ({
+      packType: p.packType,
+      packName: p.packName,
+      shortName: p.shortName,
+      subtitle: info.subtitle,
+      gradient: p.gradient,
+      border: p.border,
+      pulled: p.pulled,
+    }));
+    setOpeningSession((prev) => ({
+      sessionId: (prev?.sessionId ?? 0) + 1,
+      packId,
+      count,
+      packs: openingPacks,
+    }));
   };
 
   return (
@@ -69,7 +72,7 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
             カードパックショップ
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            1パック <strong>{PACK_PRICE}コイン</strong>（5枚入り・5枚目は R 以上確定！）。CPUバトルでコインを稼いで全{stats.totalCards}種をコンプリートしよう！
+            1パック <strong>{PACK_PRICE}コイン</strong>（5枚入り・5枚目は R 以上確定！）。CPUバトルや螺旋の塔でコインを稼いで全{stats.totalCards}種をコンプリートしよう！
           </p>
         </div>
 
@@ -82,7 +85,7 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
             </strong>
           </div>
           <span className="coin-pill">
-            <Coins size={15} /> {profile.coins} コイン
+            <Coins size={15} /> {profile.coins.toLocaleString()} コイン
           </span>
         </div>
       </div>
@@ -132,104 +135,44 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
               </p>
             </div>
 
-            <button
-              className="btn btn-gold"
-              disabled={profile.coins < PACK_PRICE}
-              onClick={() => handleBuyPack(pack.id)}
-            >
-              <Coins size={15} /> {PACK_PRICE}コインで開封する
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-gold"
+                disabled={profile.coins < PACK_PRICE}
+                onClick={() => handleBuyPacks(pack.id, 1)}
+              >
+                <Coins size={15} /> 1パック開封 ({PACK_PRICE}コイン)
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={profile.coins < PACK_PRICE * MULTI_PACK_COUNT}
+                onClick={() => handleBuyPacks(pack.id, MULTI_PACK_COUNT)}
+              >
+                <Layers size={15} /> {MULTI_PACK_COUNT}パックまとめ買い (
+                {PACK_PRICE * MULTI_PACK_COUNT}コイン)
+              </button>
+            </div>
           </div>
         ))}
       </div>
 
-      {/* Pack Opening Reveal Stage */}
-      {pulled && (
-        <div
-          className="glass-panel"
-          style={{
-            marginTop: 22,
-            padding: 22,
-            textAlign: 'center',
-            borderColor: 'rgba(251, 191, 36, 0.5)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 16,
-              flexWrap: 'wrap',
-              gap: 10,
-            }}
-          >
-            <h3 style={{ margin: 0 }}>✨ パック開封！ カードをクリックしてめくろう</h3>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn btn-primary btn-sm" onClick={revealAll}>
-                すべてめくる
-              </button>
-              <button className="btn btn-sm" onClick={() => setPulled(null)}>
-                閉じる
-              </button>
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              gap: 14,
-              justifyContent: 'center',
-              flexWrap: 'wrap',
-              padding: '8px 0',
-            }}
-          >
-            {pulled.map((item, idx) => (
-              <div
-                key={`${item.card.id}_${idx}`}
-                className="pack-card-slot"
-                onClick={() => revealIndex(idx)}
-              >
-                {revealed[idx] ? (
-                  <div>
-                    <CardView
-                      card={item.card}
-                      playable={item.card.rarity === 'SR' || item.card.rarity === 'UR'}
-                      ownedBadge={`所持 ${item.newCount}`}
-                    />
-                    <div
-                      style={{
-                        marginTop: 6,
-                        fontSize: 11,
-                        fontWeight: 900,
-                        color: item.isNew ? '#fde047' : '#94a3b8',
-                      }}
-                    >
-                      {item.isNew ? '★ NEW!' : `通算 ${item.newCount}枚目`}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="pack-card-back">
-                    <Sparkles
-                      size={28}
-                      color={
-                        item.card.rarity === 'UR'
-                          ? '#fde047'
-                          : item.card.rarity === 'SR'
-                          ? '#e879f9'
-                          : '#818cf8'
-                      }
-                    />
-                    <span className="font-display" style={{ fontSize: 12 }}>
-                      SOUL ENERGY
-                    </span>
-                    <span style={{ fontSize: 10, color: '#94a3b8' }}>クリックで開封</span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Theatrical Pack Opening Modal */}
+      {openingSession && (
+        <PackOpeningModal
+          key={openingSession.sessionId}
+          packs={openingSession.packs}
+          contextLabel="パックショップ"
+          onClose={() => setOpeningSession(null)}
+          onBuyAgain={() => handleBuyPacks(openingSession.packId, openingSession.count)}
+          buyAgainLabel={
+            openingSession.count === 1
+              ? `もう一度引く (${PACK_PRICE}コイン)`
+              : `もう一度${openingSession.count}パック引く (${PACK_PRICE * openingSession.count}コイン)`
+          }
+          buyAgainDisabled={profile.coins < PACK_PRICE * openingSession.count}
+        />
       )}
     </div>
   );

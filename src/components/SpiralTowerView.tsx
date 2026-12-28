@@ -13,6 +13,7 @@ import {
   Sparkles,
   Swords,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import { CpuOpponent } from '../../shared/cards';
 import { validateDeck } from '../../shared/engine';
@@ -30,6 +31,7 @@ import {
   startSpiralTowerRun,
 } from '../store/spiralTower';
 import { CardView } from './CardView';
+import { OpeningPackItem, PackOpeningModal } from './PackOpeningModal';
 
 interface SpiralTowerViewProps {
   profile: PlayerProfile;
@@ -51,17 +53,21 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
   onOutcomeProduced,
 }) => {
   const [entryError, setEntryError] = useState<string | null>(null);
-  const [revealedMap, setRevealedMap] = useState<Record<string, boolean>>({});
+  const [isPackModalOpen, setIsPackModalOpen] = useState<boolean>(false);
+  const [packModalStartIndex, setPackModalStartIndex] = useState<number>(0);
+  const [packsOpened, setPacksOpened] = useState<boolean>(false);
 
   const activeDeck =
     profile.decks.find((d) => d.id === profile.activeDeckId) ?? profile.decks[0];
   const deckValidation = validateDeck(activeDeck?.cards ?? []);
   const run = profile.spiralTowerRun;
 
-  // Reset pack card reveal state whenever a new terminal outcome arrives
+  // Reset pack opening modal state whenever a new terminal outcome arrives
   useEffect(() => {
     if (recentOutcome && (recentOutcome.status === 'cleared' || recentOutcome.status === 'defeated')) {
-      setRevealedMap({});
+      setIsPackModalOpen(false);
+      setPackModalStartIndex(0);
+      setPacksOpened(false);
       if (recentOutcome.status === 'cleared') {
         soundEngine.playSe('victory');
       }
@@ -109,27 +115,9 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
     }
   };
 
-  const revealPackCard = (packIdx: number, cardIdx: number, rarity: string) => {
-    const key = `${packIdx}_${cardIdx}`;
-    if (!revealedMap[key]) {
-      soundEngine.playSe(rarity === 'UR' || rarity === 'SR' ? 'packHighRarity' : 'select');
-    }
-    setRevealedMap((prev) => ({ ...prev, [key]: true }));
-  };
-
-  const revealAllRewardCards = (outcome: Extract<SpiralTowerOutcome, { status: 'cleared' | 'defeated' }>) => {
-    const nextMap: Record<string, boolean> = {};
-    let hasHigh = false;
-    outcome.rewardPacks.forEach((pack, pIdx) => {
-      pack.pulled.forEach((item, cIdx) => {
-        nextMap[`${pIdx}_${cIdx}`] = true;
-        if (item.card.rarity === 'UR' || item.card.rarity === 'SR') {
-          hasHigh = true;
-        }
-      });
-    });
-    soundEngine.playSe(hasHigh ? 'packHighRarity' : 'packOpen');
-    setRevealedMap(nextMap);
+  const openRewardPackTheater = (startIndex = 0) => {
+    setPackModalStartIndex(startIndex);
+    setIsPackModalOpen(true);
   };
 
   const hasEnoughCoins = profile.coins >= SPIRAL_TOWER_ENTRY_FEE;
@@ -615,88 +603,112 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                 >
                   <div style={{ fontWeight: 800, fontSize: 14, color: '#fef08a' }}>
                     <Sparkles size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                    報酬パック開封！（カードをクリックしてめくろう）
+                    {packsOpened
+                      ? `報酬パック開封結果（全${recentOutcome.rewardPacks.length}パック）`
+                      : `報酬パック（${recentOutcome.rewardPacks.length}個）を受け取りました！`}
                   </div>
                   <button
-                    className="btn btn-primary btn-sm"
-                    onClick={() => revealAllRewardCards(recentOutcome)}
+                    type="button"
+                    className="btn btn-gold btn-sm"
+                    onClick={() => openRewardPackTheater(0)}
                   >
-                    すべてめくる
+                    <Zap size={14} />
+                    {packsOpened
+                      ? 'パック開封演出をもう一度見る'
+                      : `報酬パックを開封する（${recentOutcome.rewardPacks.length}パック）`}
                   </button>
                 </div>
 
-                <div className="tower-pack-groups">
-                  {recentOutcome.rewardPacks.map((pack, pIdx) => (
-                    <div
-                      key={`${pack.packType}_${pIdx}`}
-                      className="tower-pack-group"
-                      style={{ borderColor: pack.border }}
-                    >
-                      <div
-                        className="tower-pack-group-header"
-                        style={{ background: pack.gradient }}
-                      >
-                        <span className="font-display" style={{ fontSize: 11, fontWeight: 900 }}>
-                          PACK {pIdx + 1} / {recentOutcome.rewardPacks.length}
-                        </span>
-                        <span style={{ fontWeight: 800, fontSize: 13 }}>{pack.packName}</span>
-                      </div>
-
-                      <div className="tower-pack-cards-row">
-                        {pack.pulled.map((item, cIdx) => {
-                          const key = `${pIdx}_${cIdx}`;
-                          const isRevealed = Boolean(revealedMap[key]);
-                          return (
-                            <div
-                              key={`${item.card.id}_${key}`}
-                              className="pack-card-slot"
-                              onClick={() => revealPackCard(pIdx, cIdx, item.card.rarity)}
-                            >
-                              {isRevealed ? (
-                                <div>
-                                  <CardView
-                                    card={item.card}
-                                    size="compact"
-                                    playable={item.card.rarity === 'SR' || item.card.rarity === 'UR'}
-                                    ownedBadge={`所持 ${item.newCount}`}
-                                  />
-                                  <div
-                                    style={{
-                                      marginTop: 5,
-                                      fontSize: 11,
-                                      fontWeight: 900,
-                                      textAlign: 'center',
-                                      color: item.isNew ? '#fde047' : '#94a3b8',
-                                    }}
-                                  >
-                                    {item.isNew ? '★ NEW!' : `通算 ${item.newCount}枚目`}
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="pack-card-back compact-back">
-                                  <Sparkles
-                                    size={24}
-                                    color={
-                                      item.card.rarity === 'UR'
-                                        ? '#fde047'
-                                        : item.card.rarity === 'SR'
-                                        ? '#e879f9'
-                                        : '#818cf8'
-                                    }
-                                  />
-                                  <span className="font-display" style={{ fontSize: 10 }}>
-                                    {pack.shortName}
-                                  </span>
-                                  <span style={{ fontSize: 10, color: '#94a3b8' }}>クリック</span>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
+                {!packsOpened ? (
+                  <>
+                    <div className="tower-sealed-packs-grid">
+                      {recentOutcome.rewardPacks.map((pack, pIdx) => (
+                        <button
+                          key={`${pack.packType}_${pIdx}`}
+                          type="button"
+                          className="tower-sealed-pack-card"
+                          style={{
+                            background: pack.gradient,
+                            borderColor: pack.border,
+                          }}
+                          onClick={() => openRewardPackTheater(pIdx)}
+                        >
+                          <span
+                            className="font-display"
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 900,
+                              color: '#fef08a',
+                              letterSpacing: '0.08em',
+                            }}
+                          >
+                            PACK {pIdx + 1} / {recentOutcome.rewardPacks.length}
+                          </span>
+                          <PackageOpen size={28} color="#fde047" />
+                          <span style={{ fontWeight: 900, fontSize: 13 }}>{pack.packName}</span>
+                          <span style={{ fontSize: 10.5, color: '#e2e8f0' }}>
+                            クリックで開封演出へ
+                          </span>
+                        </button>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                    <div style={{ textAlign: 'center' }}>
+                      <button
+                        type="button"
+                        className="btn btn-gold"
+                        style={{ padding: '10px 24px', fontSize: 14, fontWeight: 900 }}
+                        onClick={() => openRewardPackTheater(0)}
+                      >
+                        <Sparkles size={16} /> まとめてパック開封演出を開始する（
+                        {recentOutcome.rewardPacks.length}パック）
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="tower-pack-groups">
+                    {recentOutcome.rewardPacks.map((pack, pIdx) => (
+                      <div
+                        key={`${pack.packType}_${pIdx}`}
+                        className="tower-pack-group"
+                        style={{ borderColor: pack.border }}
+                      >
+                        <div
+                          className="tower-pack-group-header"
+                          style={{ background: pack.gradient }}
+                        >
+                          <span className="font-display" style={{ fontSize: 11, fontWeight: 900 }}>
+                            PACK {pIdx + 1} / {recentOutcome.rewardPacks.length}
+                          </span>
+                          <span style={{ fontWeight: 800, fontSize: 13 }}>{pack.packName}</span>
+                        </div>
+
+                        <div className="tower-pack-cards-row">
+                          {pack.pulled.map((item, cIdx) => (
+                            <div key={`${item.card.id}_${pIdx}_${cIdx}`}>
+                              <CardView
+                                card={item.card}
+                                size="compact"
+                                playable={item.card.rarity === 'SR' || item.card.rarity === 'UR'}
+                                ownedBadge={`所持 ${item.newCount}`}
+                              />
+                              <div
+                                style={{
+                                  marginTop: 5,
+                                  fontSize: 11,
+                                  fontWeight: 900,
+                                  textAlign: 'center',
+                                  color: item.isNew ? '#fde047' : '#94a3b8',
+                                }}
+                              >
+                                {item.isNew ? '★ NEW!' : `通算 ${item.newCount}枚目`}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -708,6 +720,37 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* THEATRICAL PACK OPENING MODAL FOR SPIRAL TOWER REWARD PACKS */}
+      {isTerminalOutcome &&
+        recentOutcome &&
+        isPackModalOpen &&
+        recentOutcome.rewardPacks.length > 0 && (
+          <PackOpeningModal
+            key={`tower_packs_${recentOutcome.rewardPacks.length}_${packModalStartIndex}`}
+            packs={recentOutcome.rewardPacks.map(
+              (pack): OpeningPackItem => ({
+                packType: pack.packType,
+                packName: pack.packName,
+                shortName: pack.shortName,
+                subtitle: '螺旋の塔 報酬パック（5枚封入・5枚目 R 以上確定！）',
+                gradient: pack.gradient,
+                border: pack.border,
+                pulled: pack.pulled,
+              })
+            )}
+            contextLabel={
+              recentOutcome.status === 'cleared'
+                ? '螺旋の塔 完全制覇報酬'
+                : '螺旋の塔 到達報酬'
+            }
+            initialPackIndex={packModalStartIndex}
+            onClose={() => {
+              setIsPackModalOpen(false);
+              setPacksOpened(true);
+            }}
+          />
+        )}
     </div>
   );
 };

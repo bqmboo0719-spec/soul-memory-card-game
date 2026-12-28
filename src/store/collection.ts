@@ -399,6 +399,41 @@ export function openCardPack(
   return { nextProfile, pulled };
 }
 
+export function openCardPacks(
+  profile: PlayerProfile,
+  packType: PackType = 'standard',
+  count = 1,
+  rng: () => number = Math.random
+): { nextProfile: PlayerProfile; packs: RewardPackOpening[] } | null {
+  const safeCount = Math.max(1, Math.floor(count));
+  const totalCost = PACK_PRICE * safeCount;
+  if (profile.coins < totalCost) return null;
+
+  const info = PACK_INFO_MAP[packType];
+  let currentOwned = { ...profile.ownedCards };
+  const packs: RewardPackOpening[] = [];
+
+  for (let i = 0; i < safeCount; i++) {
+    const rolled = rollPackCards(currentOwned, packType, rng);
+    currentOwned = rolled.nextOwned;
+    packs.push({
+      packType,
+      packName: info.name,
+      shortName: info.shortName,
+      gradient: info.gradient,
+      border: info.border,
+      pulled: rolled.pulled,
+    });
+  }
+
+  const nextProfile: PlayerProfile = {
+    ...profile,
+    coins: profile.coins - totalCost,
+    ownedCards: currentOwned,
+  };
+  return { nextProfile, packs };
+}
+
 /**
  * Grants N random packs drawn from REWARD_PACK_POOL directly into ownedCards
  * (5 cards per pack, 5th guaranteed R/SR/UR) and returns detailed pack results for UI reveal.
