@@ -8,7 +8,7 @@ export type CardClass =
   | 'ダンサー'
   | 'プリースト'
   | 'ウィザード'
-  | 'スペシャル';
+  | '無色';
 
 export type CardType = 'unit' | 'spell' | 'field';
 export type Rarity = 'C' | 'R' | 'SR' | 'UR';
@@ -492,11 +492,11 @@ export const COLOR_META: Record<
   rainbow: {
     label: '無色',
     jpColor: '無色',
-    className: 'スペシャル',
+    className: '無色',
     hex: '#f59e0b',
     glow: 'rgba(251, 191, 36, 0.75)',
     bgGrad:
       'linear-gradient(135deg, #ef4444 0%, #f59e0b 20%, #22c55e 40%, #3b82f6 60%, #a855f7 80%, #ec4899 100%)',
-    role: '無色カード（ソウルに加算されない）・6色のソウルを結集させる究極奥義',
+    role: '無色（ソウルに置いても増えない）',
   },
 };

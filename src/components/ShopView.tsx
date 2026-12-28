@@ -69,7 +69,7 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
             カードパックショップ
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            1パック <strong>{PACK_PRICE}コイン</strong>（5枚入り・5枚目は R 以上確定！）。CPUバトルでコインを稼いで全120種をコンプリートしよう！
+            1パック <strong>{PACK_PRICE}コイン</strong>（5枚入り・5枚目は R 以上確定！）。CPUバトルでコインを稼いで全{stats.totalCards}種をコンプリートしよう！
           </p>
         </div>
 

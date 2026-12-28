@@ -272,6 +272,22 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
     }
   }
 
+  // 3b-1. Immediate winGame spell (e.g., ファイナルフラッシュ) — cast before spending energy elsewhere!
+  const instantWinCard = me.hand.find((c) => {
+    const def = getCardDef(c.cardId);
+    return (
+      def.effects.some((e) => e.type === 'winGame') &&
+      canPlayCard(state, cpuId, c.instanceId).ok
+    );
+  });
+  if (instantWinCard) {
+    return {
+      type: 'PLAY_CARD',
+      playerId: cpuId,
+      handInstanceId: instantWinCard.instanceId,
+    };
+  }
+
   // 3b-2. Overflow (OF) immediate free play! (Cost 0, ignores Soul!)
   const overflowPlayable = me.hand
     .filter((c) => canPlayCardViaOverflow(state, cpuId, c.instanceId).ok)
@@ -450,6 +466,7 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
       const score = (def: ReturnType<typeof getCardDef>) => {
         const effCost = getEffectivePlayCost(state, cpuId, def);
         let s = 0;
+        if (def.effects.some((e) => e.type === 'winGame')) s += 1000;
         if (def.id === 'black_s05') s += 90 + me.graveyard.length * 5;
         if (
           def.effects.some((e) => e.type === 'tapEnemyUnit' && e.all && e.freeze) &&

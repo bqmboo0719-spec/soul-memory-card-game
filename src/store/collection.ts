@@ -53,7 +53,7 @@ export const PACK_CATALOG: PackInfo[] = [
     id: 'standard',
     name: 'ソウルエナジー基本パック',
     shortName: '基本パック',
-    subtitle: '全120種（6クラス×20種）から5枚封入！',
+    subtitle: `全${ALL_CARDS.length}種（6クラス＋無色）から5枚封入！`,
     gradient: 'linear-gradient(135deg, #1e1b4b, #312e81 45%, #581c87)',
     border: '#818cf8',
   },

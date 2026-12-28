@@ -58,10 +58,10 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
           </div>
           <h2 style={{ margin: 0, fontSize: 21 }}>
             <Bot size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-            CPU バトルアリーナ（全6クラスのライバル）
+            CPU バトルアリーナ（全{CPU_OPPONENTS.length}体のライバル）
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            赤・青・緑・桃・白・黒の6クラス代表（優しめ構築）に挑戦！ コインを稼いでパックを開封し、デッキを強化して螺旋の塔へ挑もう。
+            赤・青・緑・桃・白・黒の6クラス代表と6色デッキのアルカディアに挑戦！ コインを稼いでパックを開封し、デッキを強化して螺旋の塔へ挑もう。
           </p>
         </div>
 
@@ -148,14 +148,24 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
       >
         {CPU_OPPONENTS.map((opp) => {
           const meta = COLOR_META[opp.accentColor];
+          const isRainbow = opp.accentColor === 'rainbow';
           return (
             <div
               key={opp.id}
               className="glass-panel"
               style={{
                 padding: 18,
-                borderColor: meta.hex,
-                boxShadow: `0 6px 24px rgba(0,0,0,0.4), inset 0 0 28px ${meta.glow.replace('0.55', '0.12')}`,
+                ...(isRainbow
+                  ? {
+                      border: '1.5px solid transparent',
+                      background:
+                        'linear-gradient(rgba(15, 23, 42, 0.92), rgba(15, 23, 42, 0.92)) padding-box, linear-gradient(135deg, rgba(239, 68, 68, 0.65), rgba(245, 158, 11, 0.65), rgba(34, 197, 94, 0.65), rgba(59, 130, 246, 0.65), rgba(168, 85, 247, 0.65), rgba(236, 72, 153, 0.65)) border-box',
+                      boxShadow: '0 6px 24px rgba(0,0,0,0.4)',
+                    }
+                  : {
+                      borderColor: meta.hex,
+                      boxShadow: `0 6px 24px rgba(0,0,0,0.4), inset 0 0 28px ${meta.glow.replace('0.55', '0.12')}`,
+                    }),
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
@@ -177,11 +187,8 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
                       fontWeight: 900,
                       padding: '2px 8px',
                       borderRadius: 6,
-                      background:
-                        opp.difficulty === 'BOSS'
-                          ? 'linear-gradient(90deg, #f59e0b, #ec4899)'
-                          : 'rgba(15,23,42,0.85)',
-                      color: opp.difficulty === 'BOSS' ? '#111827' : meta.hex,
+                      background: 'rgba(15,23,42,0.85)',
+                      color: meta.hex,
                       border: `1px solid ${meta.hex}`,
                     }}
                   >

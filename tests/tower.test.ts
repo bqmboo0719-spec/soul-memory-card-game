@@ -27,6 +27,7 @@ import {
   loadProfile,
   PACK_CATALOG,
   REWARD_PACK_POOL,
+  rollPackCards,
   saveProfile,
 } from '../src/store/collection';
 import {
@@ -108,8 +109,8 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
     expect(second.nextProfile.decks.length).toBe(7);
   });
 
-  it('contains 6 weaker CPU_OPPONENTS and 6 full-power TOWER_OPPONENTS (Arcadia removed) with all 12 decks valid', () => {
-    expect(CPU_OPPONENTS.length).toBe(6);
+  it('contains 7 valid CPU_OPPONENTS (6 class rivals + Arcadia without BOSS fluff) and 6 full-power TOWER_OPPONENTS', () => {
+    expect(CPU_OPPONENTS.length).toBe(7);
     expect(CPU_OPPONENTS.map((c) => c.id)).toEqual([
       'cpu_red',
       'cpu_blue',
@@ -117,6 +118,7 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
       'cpu_pink',
       'cpu_white',
       'cpu_black',
+      'cpu_arcadia',
     ]);
     expect(TOWER_OPPONENTS.length).toBe(6);
     expect(TOWER_OPPONENTS.map((c) => c.id)).toEqual([
@@ -130,9 +132,7 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
     expect([...CPU_OPPONENTS, ...TOWER_OPPONENTS].some((c) => c.id === 'cpu_rainbow_boss')).toBe(
       false
     );
-    expect([...CPU_OPPONENTS, ...TOWER_OPPONENTS].some((c) => c.name.includes('アルカディア'))).toBe(
-      false
-    );
+    expect(TOWER_OPPONENTS.some((c) => c.name.includes('アルカディア'))).toBe(false);
 
     for (let i = 0; i < 6; i++) {
       const cpu = CPU_OPPONENTS[i];
@@ -153,6 +153,40 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
       expect(towerUr, `${tower.name} tower deck should include UR finishers`).toBeGreaterThanOrEqual(2);
       expect(towerHigh).toBeGreaterThan(cpuHigh);
     }
+
+    // Arcadia: clean, simple 6-color 上級 deck (no BOSS / FINAL BOSS / 超越者 fluff)
+    const arcadia = CPU_OPPONENTS[6];
+    expect(arcadia.name).toBe('アルカディア');
+    expect(arcadia.title).toBe('6色デッキ');
+    expect(arcadia.difficulty).toBe('上級');
+    expect(arcadia.accentColor).toBe('rainbow');
+    expect(arcadia.rewardCoins).toBe(240);
+    expect(arcadia.description).toBe('全6色のカードと「ファイナルフラッシュ」を使うデッキ。');
+    expect(`${arcadia.name} ${arcadia.title} ${arcadia.difficulty} ${arcadia.description}`).not.toMatch(
+      /FINAL BOSS|BOSS|超越者/
+    );
+    expect(validateDeck(arcadia.deck).valid, arcadia.name).toBe(true);
+    expect(arcadia.deck.length).toBe(40);
+    expect(arcadia.deck.filter((id) => id === 'rainbow_s01').length).toBeGreaterThanOrEqual(2);
+    // Contains all 6 base colors
+    for (const color of ['red', 'blue', 'green', 'pink', 'white', 'black'] as const) {
+      expect(
+        arcadia.deck.some((id) => CARD_MAP[id].color === color),
+        `Arcadia deck must include ${color}`
+      ).toBe(true);
+    }
+
+    // Standard pack can pull rainbow_s01 (ファイナルフラッシュ)
+    const packRng = makeSeededRng(20261229);
+    let pulledFinalFlash = false;
+    for (let i = 0; i < 600; i++) {
+      const { pulled } = rollPackCards({}, 'standard', packRng);
+      if (pulled.some((p) => p.card.id === 'rainbow_s01')) {
+        pulledFinalFlash = true;
+        break;
+      }
+    }
+    expect(pulledFinalFlash).toBe(true);
   });
 
   it('preserves signature full-power rebalanced cards in each TOWER_OPPONENTS deck', () => {
@@ -190,13 +224,23 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
     }
   });
 
-  it('simulates full CPU-vs-CPU games across both CPU_OPPONENTS and TOWER_OPPONENTS without illegal actions', () => {
-    const pairs: Array<[number, number]> = [
+  it('simulates full CPU-vs-CPU games across CPU_OPPONENTS (including Arcadia) and TOWER_OPPONENTS without illegal actions', () => {
+    const cpuPairs: Array<[number, number]> = [
+      [0, 1],
+      [2, 3],
+      [4, 5],
+      [6, 0],
+      [2, 6],
+    ];
+    const towerPairs: Array<[number, number]> = [
       [0, 1],
       [2, 3],
       [4, 5],
     ];
-    for (const roster of [CPU_OPPONENTS, TOWER_OPPONENTS]) {
+    for (const [roster, pairs] of [
+      [CPU_OPPONENTS, cpuPairs],
+      [TOWER_OPPONENTS, towerPairs],
+    ] as const) {
       for (const [a, b] of pairs) {
         let state = createInitialGameState({
           player0Name: roster[a].name,
@@ -463,7 +507,7 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     const rng = makeSeededRng(555);
     const baseProfile = { ...createDefaultProfile(), coins: 500 };
 
-    // 1. Updated CpuLobby SSR: 6 class rivals, no Arcadia, Spiral Tower promo banner
+    // 1. Updated CpuLobby SSR: 7 rivals (6 class rivals + clean Arcadia), no BOSS/FINAL BOSS fluff, Spiral Tower promo banner
     const lobbyHtml = renderToStaticMarkup(
       React.createElement(CpuLobby, {
         profile: baseProfile,
@@ -472,11 +516,15 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
         onOpenSpiralTower: () => {},
       })
     );
-    expect(lobbyHtml).toContain('全6クラスのライバル');
+    expect(lobbyHtml).toContain('全7体のライバル');
     expect(lobbyHtml).toContain('練習・コイン稼ぎ向け');
     expect(lobbyHtml).toContain('本気NPC 5連戦・高報酬イベント');
-    expect(lobbyHtml).not.toContain('全7体のライバル');
-    expect(lobbyHtml).not.toContain('アルカディア');
+    expect(lobbyHtml).toContain('アルカディア');
+    expect(lobbyHtml).toContain('6色デッキ');
+    expect(lobbyHtml).toContain('全6色のカードと「ファイナルフラッシュ」を使うデッキ。');
+    expect(lobbyHtml).not.toContain('FINAL BOSS');
+    expect(lobbyHtml).not.toContain('BOSS //');
+    expect(lobbyHtml).not.toContain('超越者');
     expect(lobbyHtml).toContain('螺旋の塔');
 
     // 2. SpiralTowerView Entry Screen SSR
@@ -545,7 +593,7 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
 });
 
 describe('Deck Code Export / Import (encodeDeckCode / decodeDeckCode)', () => {
-  it('round-trips all 6 NPC decks and prebuilt decks compactly with Japanese names and deterministic output', () => {
+  it('round-trips all 7 NPC decks (including Arcadia with rainbow_s01) and prebuilt decks compactly with Japanese names and deterministic output', () => {
     for (const opp of CPU_OPPONENTS) {
       const code = encodeDeckCode(opp.deck, opp.name);
       expect(code.startsWith(DECK_CODE_PREFIX)).toBe(true);
@@ -566,6 +614,16 @@ describe('Deck Code Export / Import (encodeDeckCode / decodeDeckCode)', () => {
         expect(validateDeck(decoded.cards).valid).toBe(true);
         expect([...decoded.cards].sort()).toEqual([...opp.deck].sort());
       }
+    }
+
+    // Explicit round-trip check for a 40-card deck containing rainbow_s01
+    const arcadia = CPU_OPPONENTS.find((c) => c.id === 'cpu_arcadia')!;
+    const rainbowCode = encodeDeckCode(arcadia.deck, 'アルカディア6色');
+    const rainbowDecoded = decodeDeckCode(rainbowCode);
+    expect(rainbowDecoded.ok).toBe(true);
+    if (rainbowDecoded.ok) {
+      expect(rainbowDecoded.cards.filter((id) => id === 'rainbow_s01').length).toBe(3);
+      expect(rainbowDecoded.name).toBe('アルカディア6色');
     }
 
     // Also supports codes without a deck name and Discord backtick-wrapped paste
@@ -682,5 +740,8 @@ describe('Deck Code Export / Import (encodeDeckCode / decodeDeckCode)', () => {
     expect(html).toContain('デッキコード発行（コピー）');
     expect(html).toContain('デッキコードから読み込み');
     expect(html).toContain('初期6色デッキを追加');
+    expect(html).toContain('全121種');
+    expect(html).toContain('無色');
+    expect(html).toContain('ファイナルフラッシュ');
   });
 });

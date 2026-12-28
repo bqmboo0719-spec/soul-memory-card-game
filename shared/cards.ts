@@ -1935,6 +1935,24 @@ export const ALL_CARDS: CardDef[] = [
     rarity: 'UR',
     text: '登場時：山札の上から3枚を墓地に落とす。パッシブ：自分の墓地のカード1枚につき、自分のユニット全てのパワーを+1する。',
   },
+
+  // =========================================================================
+  // 7. 無色 (rainbow) — 1枚
+  // =========================================================================
+  {
+    id: 'rainbow_s01',
+    name: 'ファイナルフラッシュ',
+    color: 'rainbow',
+    cardClass: '無色',
+    type: 'spell',
+    cost: 6,
+    soulReq: { red: 1, blue: 1, green: 1, pink: 1, white: 1, black: 1 },
+    keywords: [],
+    effects: [{ type: 'winGame' }],
+    passives: [],
+    rarity: 'UR',
+    text: '無色（ソウルに置いても増えない）。唱えたとき、ゲームに勝利する。',
+  },
 ];
 
 export const CARD_MAP: Record<string, CardDef> = Object.fromEntries(
@@ -2141,7 +2159,7 @@ export interface CpuOpponent {
 }
 
 // =========================================================================
-// 通常CPUバトルアリーナ用（優しめ・練習＆コイン稼ぎ向け 6クラスNPC）
+// 通常CPUバトルアリーナ用（練習＆コイン稼ぎ向け 6クラスNPC＋6色デッキ）
 // =========================================================================
 export const CPU_OPPONENTS: CpuOpponent[] = [
   {
@@ -2278,7 +2296,7 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
     rewardCoins: 200,
     accentColor: 'black',
     description:
-      '墓地肥やしからグールや軽量蘇生で粘る黒の標準構築。アリーナ最高額の200コイン報酬が狙える好敵手！',
+      '墓地肥やしからグールや軽量蘇生で粘る黒の標準構築。200コイン報酬が狙える好敵手！',
     deck: buildDeck([
       ['black_u01', 4],
       ['black_u03', 4],
@@ -2292,6 +2310,34 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
       ['black_f01', 3],
       ['black_u06', 2],
       ['black_u10', 1],
+    ]),
+  },
+  {
+    id: 'cpu_arcadia',
+    name: 'アルカディア',
+    title: '6色デッキ',
+    difficulty: '上級',
+    rewardCoins: 240,
+    accentColor: 'rainbow',
+    description: '全6色のカードと「ファイナルフラッシュ」を使うデッキ。',
+    deck: buildDeck([
+      ['green_u01', 2],
+      ['green_u03', 4],
+      ['green_u04', 2],
+      ['green_s02', 2],
+      ['green_f01', 2],
+      ['blue_u01', 3],
+      ['blue_u02', 2],
+      ['blue_u05', 2],
+      ['red_u01', 2],
+      ['red_u10', 3],
+      ['pink_u01', 2],
+      ['pink_u05', 2],
+      ['white_u01', 3],
+      ['white_u02', 2],
+      ['black_u02', 2],
+      ['black_s03', 2],
+      ['rainbow_s01', 3],
     ]),
   },
 ];

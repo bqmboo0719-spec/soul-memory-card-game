@@ -50,6 +50,7 @@ const ALL_COLOR_FILTERS: Array<Color | 'all'> = [
   'pink',
   'white',
   'black',
+  'rainbow',
 ];
 
 const COLOR_SORT_ORDER: Record<Color, number> = {
@@ -504,7 +505,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 unlockAllTestMode: !profile.unlockAllTestMode,
               })
             }
-            title="ONにすると全120種（破壊神ギガブレイズ・インフェルノ・サモン含む）を各4枚所持扱いで即テストできます"
+            title={`ONにすると全${ALL_CARDS.length}種（ファイナルフラッシュ含む）を各4枚所持扱いで即テストできます`}
           >
             <Unlock size={15} />
             全カード解放（テスト用）: {profile.unlockAllTestMode ? 'ON' : 'OFF'}
@@ -820,6 +821,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                   const label =
                     col === 'all'
                       ? `すべて (${ALL_CARDS.length})`
+                      : col === 'rainbow'
+                      ? '無色'
                       : `${COLOR_META[col].jpColor} ${COLOR_META[col].className}`;
                   return (
                     <button
@@ -837,7 +840,10 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                       {col !== 'all' && (
                         <span
                           className="soul-dot"
-                          style={{ background: COLOR_META[col].hex }}
+                          style={{
+                            background:
+                              col === 'rainbow' ? COLOR_META[col].bgGrad : COLOR_META[col].hex,
+                          }}
                         />
                       )}
                       {label}
@@ -886,7 +892,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                   }
                 >
                   <option value="all">コスト: すべて</option>
-                  {[0, 1, 2, 3, 4, 5, 10].map((c) => (
+                  {[0, 1, 2, 3, 4, 5, 6, 10].map((c) => (
                     <option key={c} value={c}>
                       コスト {c}
                     </option>
@@ -1270,7 +1276,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
 
                 {/* Color breakdown preview */}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-                  {BASE_COLORS.map((col) => {
+                  {[...BASE_COLORS, 'rainbow' as Color].map((col) => {
                     const cnt = decodedImportPreview.cards.filter(
                       (id) => CARD_MAP[id]?.color === col
                     ).length;
@@ -1281,7 +1287,13 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                         className="soul-pip"
                         style={{ borderColor: COLOR_META[col].hex }}
                       >
-                        <span className="soul-dot" style={{ background: COLOR_META[col].hex }} />
+                        <span
+                          className="soul-dot"
+                          style={{
+                            background:
+                              col === 'rainbow' ? COLOR_META[col].bgGrad : COLOR_META[col].hex,
+                          }}
+                        />
                         {COLOR_META[col].jpColor} {cnt}
                       </span>
                     );
@@ -1369,7 +1381,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 <div className="modal-header-bar">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 12, fontWeight: 800, color: meta.hex }}>
-                      {zoomedCard.cardClass} / {meta.label}
+                      {zoomedCard.cardClass === meta.label
+                        ? meta.label
+                        : `${zoomedCard.cardClass} / ${meta.label}`}
                     </span>
                     <span className="card-type-pill">{CARD_TYPE_LABEL[zoomedCard.type]}</span>
                     <span className={`rarity-badge rarity-${zoomedCard.rarity}`}>

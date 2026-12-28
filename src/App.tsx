@@ -406,7 +406,7 @@ export const App: React.FC = () => {
                       marginBottom: 6,
                     }}
                   >
-                    6 CLASSES // 120 CARDS // 5-0-5 SHARED ENERGY GAUGE
+                    6 CLASSES // {ALL_CARDS.length} CARDS // 5-0-5 SHARED ENERGY GAUGE
                   </div>
                   <h1 style={{ margin: '0 0 10px', fontSize: 32, lineHeight: 1.2 }}>
                     ソウルを刻み、エナジーを奪い合え。
@@ -554,7 +554,7 @@ export const App: React.FC = () => {
                 <ul>
                   <li>初期ライフは両者 <strong>{STARTING_LIFE}（上限{MAX_LIFE}）</strong>。回復効果を使っても上限の{MAX_LIFE}を超えて回復することはできません。相手のライフを0以下にすると勝利！</li>
                   <li>山札からカードを引けなくなった（デッキ切れ）プレイヤーは敗北。</li>
-                  <li>デッキは<strong>40枚</strong>。全120種（6クラス×20種）を自由に混色でき、同名カードは最大<strong>4枚</strong>まで。</li>
+                  <li>デッキは<strong>40枚</strong>。全{ALL_CARDS.length}種（6クラス×20種＋無色1種）を自由に混色でき、同名カードは最大<strong>4枚</strong>まで。</li>
                 </ul>
 
                 <h3>2. マリガン ＆ ターン進行（アンタップ・凍結ルール）</h3>
@@ -575,7 +575,7 @@ export const App: React.FC = () => {
 
                 <h3>4. ソウルゾーン・最低ソウル1条件 ＆ 墓地</h3>
                 <ul>
-                  <li><strong>ソウルチャージ（1ターンに1回）</strong>：手札のカード1枚をソウルゾーンに置き、<strong>1枚ドロー</strong>します。</li>
+                  <li><strong>ソウルチャージ（1ターンに1回）</strong>：手札のカード1枚をソウルゾーンに置き、<strong>1枚ドロー</strong>します。無色カード（「ファイナルフラッシュ」）はソウルゾーンに置いてもソウルは増えません。</li>
                   <li><strong>【重要】6色クラスカードの最低ソウル1条件</strong>：赤・青・緑・桃・白・黒の6クラスに属する全てのユニット・スペル・フィールドは、通常プレイ時に<strong>自色のソウルが最低1枚以上</strong>必要です（例：赤コスト1ユニットでも赤ソウル1以上が必要）。高コストカードは「赤2」「青5」「赤7」などさらに多くのソウルを要求します。</li>
                   <li><strong>例外</strong>：キーワード能力<strong>「オーバーフロー (OF)」</strong>による登場や、サモナー（緑）の<strong>ソウルゾーンからの踏み倒し召喚</strong>、ダンサー（桃）の<strong>山札からのリクルート召喚</strong>、ウィザード（黒）の<strong>墓地蘇生</strong>などのカード効果による登場ではコストやソウル条件を無視できます。</li>
                   <li>破壊されたユニットや使用済みスペルは<strong>墓地</strong>へ送られ、ウィザード（黒）の蘇生・参照効果に利用されます。</li>
