@@ -97,7 +97,7 @@ describe('Rarity Card Border Effects & Unclipped Hand Tray UI', () => {
     expect(html).toContain(`grave-top-card card-rarity-${urCard.rarity.toLowerCase()}`);
   });
 
-  it('defines tiered rarity border rules, reduced-motion support, and generous hand-tray headroom in src/index.css', () => {
+  it('defines tiered rarity border rules (C: none, R: Blue, SR: Purple, UR: Gold), reduced-motion support, and generous hand-tray headroom in src/index.css', () => {
     expect(INDEX_CSS).toContain('.tcg-card.card-rarity-c');
     expect(INDEX_CSS).toContain('.tcg-card.card-rarity-r');
     expect(INDEX_CSS).toContain('.tcg-card.card-rarity-sr');
@@ -107,6 +107,30 @@ describe('Rarity Card Border Effects & Unclipped Hand Tray UI', () => {
     expect(INDEX_CSS).toContain('.tcg-card.card-rarity-ur::before');
     expect(INDEX_CSS).toContain('.tcg-card.card-rarity-ur::after');
     expect(INDEX_CSS).toContain('@media (prefers-reduced-motion: reduce)');
+
+    // Verify owner-specified rarity colors:
+    // C: no special border-color/box-shadow override
+    const rarityCMatch = INDEX_CSS.match(/\.tcg-card\.card-rarity-c\s*\{([^}]*)\}/);
+    expect(rarityCMatch).not.toBeNull();
+    expect(rarityCMatch![1]).not.toContain('border-color');
+    expect(rarityCMatch![1]).not.toContain('box-shadow');
+
+    // R: Blue
+    const rarityRMatch = INDEX_CSS.match(/\.tcg-card\.card-rarity-r\s*\{([^}]*)\}/);
+    expect(rarityRMatch).not.toBeNull();
+    expect(rarityRMatch![1]).toContain('rgba(96, 165, 250');
+
+    // SR: Purple
+    const raritySRMatch = INDEX_CSS.match(/\.tcg-card\.card-rarity-sr\s*\{([^}]*)\}/);
+    expect(raritySRMatch).not.toBeNull();
+    expect(raritySRMatch![1]).toContain('rgba(192, 132, 252');
+
+    // UR: Gold (no rainbow blue/purple stops)
+    const rarityURBeforeMatch = INDEX_CSS.match(/\.tcg-card\.card-rarity-ur::before\s*\{([^}]*)\}/);
+    expect(rarityURBeforeMatch).not.toBeNull();
+    expect(rarityURBeforeMatch![1]).toContain('rgba(251, 191, 36');
+    expect(rarityURBeforeMatch![1]).not.toContain('rgba(186, 230, 253');
+    expect(rarityURBeforeMatch![1]).not.toContain('rgba(233, 213, 255');
 
     // Verify .hand-cards top padding gives generous headroom (>= 48px) and does not pull into action bar
     const handCardsMatch = INDEX_CSS.match(/\.hand-cards\s*\{([^}]+)\}/);

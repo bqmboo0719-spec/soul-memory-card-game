@@ -2,18 +2,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Bot,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
   Coins,
   Crown,
+  Gift,
   Globe,
+  GraduationCap,
   Home,
   Layers,
   Music,
   PackageOpen,
   Sparkles,
   Swords,
+  Ticket,
   Trophy,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { chooseCpuAction } from '../shared/ai';
 import { ALL_CARDS, CARD_MAP, CpuOpponent } from '../shared/cards';
@@ -24,15 +31,37 @@ import { BattleBoard } from './components/BattleBoard';
 import { CardView } from './components/CardView';
 import { CpuLobby } from './components/CpuLobby';
 import { DeckBuilder } from './components/DeckBuilder';
+import { GiftBoxModal, GiftClaimNotice } from './components/GiftBoxModal';
 import { PvPLobby } from './components/PvPLobby';
 import { ShopView } from './components/ShopView';
 import { SpiralTowerView } from './components/SpiralTowerView';
 import {
   getCollectionStats,
+  getTotalPackTickets,
   loadProfile,
   PlayerProfile,
   saveProfile,
 } from './store/collection';
+import {
+  claimAllGifts,
+  ClaimedGiftRecord,
+  claimGift,
+  getUnclaimedGifts,
+  isGiftClaimed,
+  loadClaimedGiftRecords,
+  saveClaimedGiftRecords,
+} from './store/gifts';
+import {
+  chooseTutorialCpuAction,
+  dismissOnboardingGuide,
+  loadOnboardingState,
+  markTenPackOpened,
+  markTutorialCompleted,
+  OnboardingState,
+  saveOnboardingState,
+  TUTORIAL_OPPONENT,
+  TUTORIAL_PLAYER_DECK,
+} from './store/onboarding';
 import {
   resolveSpiralTowerMatch,
   SPIRAL_TOWER_FLOORS,
@@ -44,6 +73,11 @@ type NavPage = 'home' | 'cpu' | 'tower' | 'pvp' | 'deck' | 'shop' | 'rules';
 export const App: React.FC = () => {
   const [page, setPage] = useState<NavPage>('home');
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
+  const [claimedGifts, setClaimedGifts] = useState<ClaimedGiftRecord[]>(() =>
+    loadClaimedGiftRecords()
+  );
+  const [onboarding, setOnboarding] = useState<OnboardingState>(() => loadOnboardingState());
+  const [giftBoxOpen, setGiftBoxOpen] = useState(false);
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     soundEngine.getSettings()
   );
@@ -52,13 +86,15 @@ export const App: React.FC = () => {
     return soundEngine.subscribe(setAudioSettings);
   }, []);
 
-  // CPU Battle state (shared by standard CPU battles and Spiral Tower floors)
+  // CPU Battle state (shared by standard CPU battles, Spiral Tower floors, and Interactive Tutorial)
   const [cpuMatch, setCpuMatch] = useState<{
     opponent: CpuOpponent;
     playerDeck: string[];
     state: GameState;
     rewardClaimed: boolean;
     towerFloor?: number;
+    isTutorial?: boolean;
+    tutorialNewlyCompleted?: boolean;
   } | null>(null);
   const [towerOutcome, setTowerOutcome] = useState<SpiralTowerOutcome | null>(null);
   const [cpuError, setCpuError] = useState<string | null>(null);
@@ -111,6 +147,64 @@ export const App: React.FC = () => {
     saveProfile(next);
   };
 
+  const updateOnboarding = (next: OnboardingState) => {
+    setOnboarding(next);
+    saveOnboardingState(next);
+  };
+
+  const handleClaimGift = (giftId: string): GiftClaimNotice | null => {
+    const res = claimGift(profile, claimedGifts, giftId, {
+      tutorialCompleted: onboarding.tutorialCompleted,
+    });
+    if (!res.claimedGift) return null;
+    updateProfile(res.nextProfile);
+    setClaimedGifts(res.nextClaimed);
+    saveClaimedGiftRecords(res.nextClaimed);
+    return {
+      title: `「${res.claimedGift.title}」`,
+      coins: res.claimedGift.rewards.coins ?? 0,
+      packTickets: res.claimedGift.rewards.packTickets ?? {},
+    };
+  };
+
+  const handleClaimAllGifts = (): GiftClaimNotice | null => {
+    const res = claimAllGifts(profile, claimedGifts, {
+      tutorialCompleted: onboarding.tutorialCompleted,
+    });
+    if (res.claimedGifts.length === 0) return null;
+    updateProfile(res.nextProfile);
+    setClaimedGifts(res.nextClaimed);
+    saveClaimedGiftRecords(res.nextClaimed);
+    return {
+      title:
+        res.claimedGifts.length === 1
+          ? `「${res.claimedGifts[0].title}」`
+          : `プレゼント ${res.claimedGifts.length}件`,
+      coins: res.totalCoins,
+      packTickets: res.totalTicketsByPack,
+    };
+  };
+
+  // Start Interactive Tutorial Battle
+  const startTutorialBattle = () => {
+    const initial = createInitialGameState({
+      player0Name: profile.playerName || 'プレイヤー',
+      player1Name: TUTORIAL_OPPONENT.name,
+      player0Deck: TUTORIAL_PLAYER_DECK,
+      player1Deck: TUTORIAL_OPPONENT.deck,
+      firstPlayer: 0,
+    });
+    setCpuMatch({
+      opponent: TUTORIAL_OPPONENT,
+      playerDeck: TUTORIAL_PLAYER_DECK,
+      state: initial,
+      rewardClaimed: false,
+      isTutorial: true,
+      tutorialNewlyCompleted: false,
+    });
+    setCpuError(null);
+  };
+
   // Start CPU Battle (normal or Spiral Tower floor)
   const startCpuBattle = (
     opponent: CpuOpponent,
@@ -155,6 +249,21 @@ export const App: React.FC = () => {
     // Claim reward once on gameover
     if (state.phase === 'gameover' && !rewardClaimed) {
       const won = state.winner === 0;
+      if (cpuMatch.isTutorial) {
+        let newlyCompleted = false;
+        if (won) {
+          const res = markTutorialCompleted(onboarding);
+          newlyCompleted = res.newlyCompleted;
+          if (res.newlyCompleted) {
+            updateOnboarding(res.nextState);
+          }
+        }
+        setCpuMatch((prev) =>
+          prev ? { ...prev, rewardClaimed: true, tutorialNewlyCompleted: newlyCompleted } : prev
+        );
+        return;
+      }
+
       setCpuMatch((prev) => (prev ? { ...prev, rewardClaimed: true } : prev));
       if (cpuMatch.towerFloor !== undefined) {
         const res = resolveSpiralTowerMatch(profile, won);
@@ -182,11 +291,13 @@ export const App: React.FC = () => {
 
     if (!cpuNeedsAct) return;
 
-    const delay = state.phase === 'mulligan' ? 200 : 520;
+    const delay = state.phase === 'mulligan' ? 200 : cpuMatch.isTutorial ? 650 : 520;
     cpuTimerRef.current = window.setTimeout(() => {
       setCpuMatch((prev) => {
         if (!prev) return prev;
-        const aiAction = chooseCpuAction(prev.state, 1);
+        const aiAction = prev.isTutorial
+          ? chooseTutorialCpuAction(prev.state, 1)
+          : chooseCpuAction(prev.state, 1);
         if (!aiAction) return prev;
         const res = applyAction(prev.state, aiAction);
         if (res.error) {
@@ -210,6 +321,16 @@ export const App: React.FC = () => {
   }, [cpuMatch]);
 
   const stats = getCollectionStats(profile);
+  const unclaimedGifts = getUnclaimedGifts(claimedGifts, {
+    tutorialCompleted: onboarding.tutorialCompleted,
+  });
+  const totalPackTickets = getTotalPackTickets(profile);
+  const welcomeGiftClaimed = isGiftClaimed(claimedGifts, 'welcome_standard_30packs');
+  const onboardingStepsDoneCount =
+    (welcomeGiftClaimed ? 1 : 0) +
+    (onboarding.openedTenPack ? 1 : 0) +
+    (onboarding.tutorialCompleted ? 1 : 0);
+  const showBeginnerGuide = !onboarding.guideDismissed && onboardingStepsDoneCount < 3;
 
   return (
     <div className="app-shell" onClick={handleUiClickDelegation}>
@@ -238,7 +359,10 @@ export const App: React.FC = () => {
           </button>
           <button
             className={`nav-tab ${
-              (page === 'cpu' && !cpuMatch) || (cpuMatch && !cpuMatch.towerFloor) ? 'active' : ''
+              (page === 'cpu' && !cpuMatch) ||
+              (cpuMatch && !cpuMatch.towerFloor && !cpuMatch.isTutorial)
+                ? 'active'
+                : ''
             }`}
             onClick={() => {
               setCpuMatch(null);
@@ -301,6 +425,21 @@ export const App: React.FC = () => {
 
         <div className="nav-status">
           <button
+            type="button"
+            className={`nav-gift-btn ${unclaimedGifts.length > 0 ? 'has-unread' : ''}`}
+            data-testid="nav-gift-btn"
+            onClick={() => setGiftBoxOpen(true)}
+            title="運営からのプレゼントボックスを開く"
+          >
+            <Gift size={14} />
+            <span>プレゼント</span>
+            {unclaimedGifts.length > 0 && (
+              <span className="nav-gift-badge" data-testid="nav-gift-badge">
+                {unclaimedGifts.length}
+              </span>
+            )}
+          </button>
+          <button
             className={`audio-toggle-btn ${audioSettings.bgmMuted ? 'muted' : 'active'}`}
             onClick={() => soundEngine.toggleBgmMute()}
             title={
@@ -328,27 +467,53 @@ export const App: React.FC = () => {
           <span style={{ color: '#94a3b8', fontWeight: 700 }}>
             図鑑 {stats.uniqueOwned}/{stats.totalCards}
           </span>
+          {totalPackTickets > 0 && (
+            <button
+              type="button"
+              className="ticket-pill"
+              onClick={() => {
+                setCpuMatch(null);
+                setPage('shop');
+              }}
+              title="所持中の無料パックチケットでパックショップへ"
+            >
+              <Ticket size={14} /> {totalPackTickets}
+            </button>
+          )}
           <span className="coin-pill">
             <Coins size={15} /> {profile.coins}
           </span>
         </div>
       </header>
 
-      {/* ACTIVE CPU / SPIRAL TOWER BATTLE SCREEN */}
+      {/* ACTIVE CPU / SPIRAL TOWER / TUTORIAL BATTLE SCREEN */}
       {cpuMatch ? (
         <BattleBoard
           state={cpuMatch.state}
           viewerId={0}
           mode="cpu"
+          isTutorial={Boolean(cpuMatch.isTutorial)}
           bgmTrack={cpuMatch.towerFloor ? 'tower' : 'battle'}
-          rewardCoins={cpuMatch.towerFloor ? undefined : cpuMatch.opponent.rewardCoins}
+          rewardCoins={
+            cpuMatch.towerFloor || cpuMatch.isTutorial
+              ? undefined
+              : cpuMatch.opponent.rewardCoins
+          }
           eventBadge={
-            cpuMatch.towerFloor
+            cpuMatch.isTutorial
+              ? '📖 チュートリアル実践バトル（VS 指南役ルミナ）'
+              : cpuMatch.towerFloor
               ? `🏰 螺旋の塔 第${cpuMatch.towerFloor}層 / 全${SPIRAL_TOWER_FLOORS}層（本気NPC）`
               : undefined
           }
           resultBanner={
-            cpuMatch.towerFloor
+            cpuMatch.isTutorial
+              ? cpuMatch.state.winner === 0
+                ? cpuMatch.tutorialNewlyCompleted
+                  ? '🎉 チュートリアル完了！達成報酬（300コイン）がプレゼントボックスに届きました！'
+                  : '🎉 チュートリアル実践バトル勝利！基本操作はバッチリです！'
+                : '💡 大丈夫！ソウルチャージとユニット展開を意識して再挑戦しよう！'
+              : cpuMatch.towerFloor
               ? cpuMatch.state.winner === 0
                 ? cpuMatch.towerFloor >= SPIRAL_TOWER_FLOORS
                   ? '👑 螺旋の塔 完全制覇！（5連勝達成）豪華報酬を受け取ろう！'
@@ -357,7 +522,11 @@ export const App: React.FC = () => {
               : undefined
           }
           exitLabel={
-            cpuMatch.towerFloor
+            cpuMatch.isTutorial
+              ? cpuMatch.state.winner === 0 && cpuMatch.tutorialNewlyCompleted
+                ? 'ホームへ戻って報酬を受け取る'
+                : 'ホームに戻る'
+              : cpuMatch.towerFloor
               ? cpuMatch.state.winner === 0 && cpuMatch.towerFloor < SPIRAL_TOWER_FLOORS
                 ? '次の階層へ進む'
                 : '結果・報酬を確認する'
@@ -368,12 +537,21 @@ export const App: React.FC = () => {
           onRematch={
             cpuMatch.towerFloor
               ? undefined
+              : cpuMatch.isTutorial
+              ? () => startTutorialBattle()
               : () => startCpuBattle(cpuMatch.opponent, cpuMatch.playerDeck)
           }
           onExit={() => {
             const wasTower = Boolean(cpuMatch.towerFloor);
+            const wasTutorial = Boolean(cpuMatch.isTutorial);
+            const shouldOpenGifts = Boolean(
+              cpuMatch.isTutorial && cpuMatch.tutorialNewlyCompleted
+            );
             setCpuMatch(null);
-            setPage(wasTower ? 'tower' : 'cpu');
+            setPage(wasTower ? 'tower' : wasTutorial ? 'home' : 'cpu');
+            if (shouldOpenGifts) {
+              setGiftBoxOpen(true);
+            }
           }}
         />
       ) : (
@@ -381,6 +559,107 @@ export const App: React.FC = () => {
           {/* HOME */}
           {page === 'home' && (
             <div className="page-container">
+              {/* Collapsible / Dismissible Beginner Onboarding Checklist Card */}
+              {showBeginnerGuide && (
+                <section
+                  className="glass-panel onboarding-guide-card"
+                  data-testid="beginner-guide-card"
+                  aria-label="はじめてのSOUL ENERGY ガイド"
+                >
+                  <div className="onboarding-guide-head">
+                    <div className="onboarding-guide-title-group">
+                      <span className="onboarding-guide-badge">🔰 初心者ガイド</span>
+                      <h2 className="onboarding-guide-title">
+                        はじめてのSOUL ENERGY ガイド
+                      </h2>
+                      <span className="onboarding-progress-pill font-display">
+                        {onboardingStepsDoneCount} / 3 完了
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm onboarding-dismiss-btn"
+                      onClick={() => updateOnboarding(dismissOnboardingGuide(onboarding))}
+                      title="このガイドパネルを閉じる（チュートリアル・プレゼントはいつでも利用可能）"
+                    >
+                      <X size={13} /> 非表示
+                    </button>
+                  </div>
+
+                  <div className="onboarding-checklist">
+                    <button
+                      type="button"
+                      className={`onboarding-step-item ${welcomeGiftClaimed ? 'is-done' : ''}`}
+                      onClick={() => setGiftBoxOpen(true)}
+                    >
+                      <span className="onboarding-step-check">
+                        {welcomeGiftClaimed ? (
+                          <CheckCircle2 size={18} color="#34d399" />
+                        ) : (
+                          <Circle size={18} color="#fbbf24" />
+                        )}
+                      </span>
+                      <span className="onboarding-step-text">
+                        <strong>🎁 プレゼントボックスで基本パック30連を受け取る</strong>
+                        <span>運営からの新規応援ギフト（150枚分）を無料受取！</span>
+                      </span>
+                      <span className="onboarding-step-cta">
+                        {welcomeGiftClaimed ? '受取済み' : '受け取る'}
+                        <ChevronRight size={14} />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`onboarding-step-item ${onboarding.openedTenPack ? 'is-done' : ''}`}
+                      onClick={() => setPage('shop')}
+                    >
+                      <span className="onboarding-step-check">
+                        {onboarding.openedTenPack ? (
+                          <CheckCircle2 size={18} color="#34d399" />
+                        ) : (
+                          <Circle size={18} color="#38bdf8" />
+                        )}
+                      </span>
+                      <span className="onboarding-step-text">
+                        <strong>✨ パックショップで10連開封を体験する</strong>
+                        <span>
+                          {totalPackTickets > 0
+                            ? `所持チケット ${totalPackTickets}パックで今すぐ無料10連開封！`
+                            : 'パックショップで10連開封を楽しもう！'}
+                        </span>
+                      </span>
+                      <span className="onboarding-step-cta">
+                        {onboarding.openedTenPack ? '達成済み' : 'ショップへ'}
+                        <ChevronRight size={14} />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`onboarding-step-item ${onboarding.tutorialCompleted ? 'is-done' : ''}`}
+                      onClick={startTutorialBattle}
+                    >
+                      <span className="onboarding-step-check">
+                        {onboarding.tutorialCompleted ? (
+                          <CheckCircle2 size={18} color="#34d399" />
+                        ) : (
+                          <Circle size={18} color="#a855f7" />
+                        )}
+                      </span>
+                      <span className="onboarding-step-text">
+                        <strong>📖 チュートリアルバトルをクリアする</strong>
+                        <span>指南役ルミナと実戦練習！クリアで300コイン報酬が解放</span>
+                      </span>
+                      <span className="onboarding-step-cta">
+                        {onboarding.tutorialCompleted ? 'クリア済み' : '開始する'}
+                        <ChevronRight size={14} />
+                      </span>
+                    </button>
+                  </div>
+                </section>
+              )}
+
               <div
                 className="glass-panel"
                 style={{
@@ -415,6 +694,26 @@ export const App: React.FC = () => {
                     6色自由混色の40枚デッキ、共有シーソー型「5〜0〜5エナジーゲージ」、独立したソウルゾーン＆墓地、タップ／アンタップ＆ブロッカー攻防をブラウザで完全再現した1vs1トレーディングカードゲーム。
                   </p>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                      className="btn btn-tutorial"
+                      data-testid="home-tutorial-btn"
+                      onClick={startTutorialBattle}
+                    >
+                      <GraduationCap size={16} /> 📖 チュートリアル
+                      {onboarding.tutorialCompleted && (
+                        <span className="btn-mini-done">クリア済</span>
+                      )}
+                    </button>
+                    <button
+                      className="btn btn-gift-home"
+                      data-testid="home-gift-btn"
+                      onClick={() => setGiftBoxOpen(true)}
+                    >
+                      <Gift size={16} /> 🎁 プレゼント
+                      {unclaimedGifts.length > 0 && (
+                        <span className="nav-gift-badge">{unclaimedGifts.length}</span>
+                      )}
+                    </button>
                     <button className="btn btn-primary" onClick={() => setPage('cpu')}>
                       <Swords size={16} /> CPUアリーナ（練習・コイン稼ぎ）
                     </button>
@@ -428,7 +727,11 @@ export const App: React.FC = () => {
                       <Globe size={16} /> オンライン1vs1対戦
                     </button>
                     <button className="btn" onClick={() => setPage('shop')}>
-                      <PackageOpen size={16} /> パック開封 ({profile.coins}コイン)
+                      <PackageOpen size={16} /> パック開封 (
+                      {totalPackTickets > 0
+                        ? `🎟️${totalPackTickets}パック / ${profile.coins}コイン`
+                        : `${profile.coins}コイン`}
+                      )
                     </button>
                     <button className="btn" onClick={() => setPage('deck')}>
                       <Layers size={16} /> デッキを組む
@@ -546,7 +849,11 @@ export const App: React.FC = () => {
 
           {/* PACK SHOP */}
           {page === 'shop' && (
-            <ShopView profile={profile} onUpdateProfile={updateProfile} />
+            <ShopView
+              profile={profile}
+              onUpdateProfile={updateProfile}
+              onTenPackOpened={() => updateOnboarding(markTenPackOpened(onboarding))}
+            />
           )}
 
           {/* RULES GUIDE */}
@@ -627,6 +934,21 @@ export const App: React.FC = () => {
             </div>
           )}
         </>
+      )}
+
+      {/* OFFICIAL GIFT BOX MODAL */}
+      {giftBoxOpen && (
+        <GiftBoxModal
+          claimedRecords={claimedGifts}
+          tutorialCompleted={onboarding.tutorialCompleted}
+          onClaimGift={handleClaimGift}
+          onClaimAll={handleClaimAllGifts}
+          onOpenShop={() => {
+            setCpuMatch(null);
+            setPage('shop');
+          }}
+          onClose={() => setGiftBoxOpen(false)}
+        />
       )}
     </div>
   );

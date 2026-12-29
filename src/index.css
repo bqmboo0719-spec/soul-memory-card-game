@@ -306,17 +306,16 @@ button:disabled {
   z-index: 10;
 }
 
-/* --- Subtle, Tasteful Tiered Rarity Border & Rim Effects (C < R < SR < UR) --- */
+/* --- Subtle, Tasteful Tiered Rarity Border & Rim Effects (C: none / R: Blue / SR: Purple / UR: Gold) --- */
 .tcg-card.card-rarity-c {
-  border-color: rgba(226, 232, 240, 0.24);
+  /* Common: no extra border effect; keep normal class frame only */
 }
 
 .tcg-card.card-rarity-r {
-  border-color: rgba(125, 211, 252, 0.54);
+  border-color: rgba(96, 165, 250, 0.72);
   box-shadow:
-    inset 0 1px 0 rgba(224, 242, 254, 0.42),
-    inset 0 0 0 1px rgba(186, 230, 253, 0.18),
-    0 0 9px rgba(56, 189, 248, 0.16),
+    inset 0 1px 0 rgba(219, 234, 254, 0.36),
+    0 0 8px rgba(59, 130, 246, 0.2),
     0 6px 18px rgba(0, 0, 0, 0.55);
 }
 
@@ -328,9 +327,9 @@ button:disabled {
   padding: 1px;
   background: linear-gradient(
     135deg,
-    rgba(224, 242, 254, 0.72) 0%,
-    rgba(56, 189, 248, 0.34) 48%,
-    rgba(241, 245, 249, 0.58) 100%
+    rgba(191, 219, 254, 0.72) 0%,
+    rgba(59, 130, 246, 0.45) 50%,
+    rgba(147, 197, 253, 0.65) 100%
   );
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
@@ -345,11 +344,10 @@ button:disabled {
 }
 
 .tcg-card.card-rarity-sr {
-  border-color: rgba(245, 208, 130, 0.74);
+  border-color: rgba(192, 132, 252, 0.78);
   box-shadow:
-    inset 0 1px 0 rgba(254, 243, 199, 0.46),
-    0 0 11px rgba(245, 158, 11, 0.25),
-    0 0 5px rgba(217, 70, 239, 0.17),
+    inset 0 1px 0 rgba(243, 232, 255, 0.4),
+    0 0 10px rgba(168, 85, 247, 0.26),
     0 6px 18px rgba(0, 0, 0, 0.58);
 }
 
@@ -361,10 +359,10 @@ button:disabled {
   padding: 1.5px;
   background: linear-gradient(
     135deg,
-    rgba(254, 243, 199, 0.9) 0%,
-    rgba(245, 158, 11, 0.65) 36%,
-    rgba(232, 121, 249, 0.62) 70%,
-    rgba(253, 230, 138, 0.88) 100%
+    rgba(243, 232, 255, 0.85) 0%,
+    rgba(192, 132, 252, 0.72) 45%,
+    rgba(147, 51, 234, 0.68) 76%,
+    rgba(233, 213, 255, 0.86) 100%
   );
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
@@ -384,25 +382,25 @@ button:disabled {
   inset: -12% -55%;
   background: linear-gradient(
     115deg,
-    transparent 38%,
-    rgba(254, 243, 199, 0.16) 47%,
-    rgba(245, 208, 254, 0.18) 51%,
-    transparent 60%
+    transparent 39%,
+    rgba(233, 213, 255, 0.14) 48%,
+    rgba(192, 132, 252, 0.18) 52%,
+    transparent 61%
   );
   transform: translateX(-65%);
-  animation: srEdgeGlint 6.2s ease-in-out infinite;
+  animation: srEdgeGlint 6.4s ease-in-out infinite;
   pointer-events: none;
   z-index: 1;
 }
 
 .tcg-card.card-rarity-ur {
-  border-color: rgba(253, 224, 71, 0.84);
+  border-color: rgba(250, 204, 21, 0.86);
   box-shadow:
-    inset 0 1px 0 rgba(254, 249, 195, 0.56),
-    0 0 13px rgba(250, 204, 21, 0.34),
-    0 0 6px rgba(125, 211, 252, 0.22),
+    inset 0 1px 0 rgba(254, 249, 195, 0.52),
+    0 0 12px rgba(234, 179, 8, 0.34),
+    0 0 5px rgba(253, 224, 71, 0.24),
     0 6px 18px rgba(0, 0, 0, 0.6);
-  animation: urBorderBreath 4.4s ease-in-out infinite;
+  animation: urBorderBreath 4.8s ease-in-out infinite;
 }
 
 .tcg-card.card-rarity-ur::before {
@@ -413,15 +411,14 @@ button:disabled {
   padding: 2px;
   background: linear-gradient(
     130deg,
-    rgba(254, 249, 195, 0.96) 0%,
-    rgba(251, 191, 36, 0.86) 22%,
-    rgba(186, 230, 253, 0.84) 46%,
-    rgba(233, 213, 255, 0.86) 68%,
-    rgba(253, 224, 71, 0.94) 88%,
-    rgba(254, 249, 195, 0.96) 100%
+    rgba(254, 249, 195, 0.94) 0%,
+    rgba(251, 191, 36, 0.84) 28%,
+    rgba(217, 119, 6, 0.72) 52%,
+    rgba(253, 224, 71, 0.9) 78%,
+    rgba(254, 249, 195, 0.94) 100%
   );
-  background-size: 240% 240%;
-  animation: urRimShimmer 7s ease-in-out infinite;
+  background-size: 220% 220%;
+  animation: urRimShimmer 7.2s ease-in-out infinite;
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
@@ -440,14 +437,14 @@ button:disabled {
   inset: -14% -58%;
   background: linear-gradient(
     115deg,
-    transparent 35%,
-    rgba(254, 249, 195, 0.16) 44%,
-    rgba(186, 230, 253, 0.2) 50%,
-    rgba(233, 213, 255, 0.18) 55%,
+    transparent 37%,
+    rgba(254, 249, 195, 0.14) 46%,
+    rgba(253, 224, 71, 0.2) 51%,
+    rgba(245, 158, 11, 0.13) 56%,
     transparent 64%
   );
   transform: translateX(-70%);
-  animation: urHoloSheen 5.4s ease-in-out infinite;
+  animation: urHoloSheen 5.8s ease-in-out infinite;
   pointer-events: none;
   z-index: 1;
 }
@@ -459,11 +456,11 @@ button:disabled {
     opacity: 0;
   }
   68% {
-    opacity: 0.95;
+    opacity: 0.9;
   }
   88% {
     transform: translateX(70%);
-    opacity: 0.85;
+    opacity: 0.82;
   }
   100% {
     transform: translateX(70%);
@@ -475,16 +472,16 @@ button:disabled {
   0%,
   100% {
     box-shadow:
-      inset 0 1px 0 rgba(254, 249, 195, 0.5),
-      0 0 12px rgba(250, 204, 21, 0.3),
-      0 0 5px rgba(125, 211, 252, 0.2),
+      inset 0 1px 0 rgba(254, 249, 195, 0.48),
+      0 0 11px rgba(234, 179, 8, 0.28),
+      0 0 4px rgba(253, 224, 71, 0.2),
       0 6px 18px rgba(0, 0, 0, 0.6);
   }
   50% {
     box-shadow:
-      inset 0 1px 0 rgba(254, 249, 195, 0.64),
-      0 0 17px rgba(250, 204, 21, 0.44),
-      0 0 9px rgba(192, 132, 252, 0.26),
+      inset 0 1px 0 rgba(254, 249, 195, 0.62),
+      0 0 16px rgba(234, 179, 8, 0.42),
+      0 0 8px rgba(251, 191, 36, 0.28),
       0 6px 18px rgba(0, 0, 0, 0.62);
   }
 }
@@ -501,16 +498,16 @@ button:disabled {
 
 @keyframes urHoloSheen {
   0%,
-  46% {
+  48% {
     transform: translateX(-72%);
     opacity: 0;
   }
-  60% {
-    opacity: 0.95;
+  62% {
+    opacity: 0.9;
   }
   86% {
     transform: translateX(72%);
-    opacity: 0.9;
+    opacity: 0.84;
   }
   100% {
     transform: translateX(72%);
@@ -518,47 +515,46 @@ button:disabled {
   }
 }
 
-/* Compact battlefield field chips & graveyard mini card subtle rarity rims */
+/* Compact battlefield field chips & graveyard mini card subtle rarity rims (R: Blue / SR: Purple / UR: Gold) */
 .field-chip.card-rarity-r {
-  border-color: rgba(125, 211, 252, 0.62);
-  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.32);
+  border-color: rgba(96, 165, 250, 0.7);
+  box-shadow: inset 0 1px 0 rgba(219, 234, 254, 0.3);
 }
 
 .field-chip.card-rarity-sr {
-  border-color: rgba(245, 208, 130, 0.78);
+  border-color: rgba(192, 132, 252, 0.78);
   box-shadow:
-    inset 0 1px 0 rgba(254, 243, 199, 0.42),
-    0 0 8px rgba(245, 158, 11, 0.22);
+    inset 0 1px 0 rgba(243, 232, 255, 0.36),
+    0 0 8px rgba(168, 85, 247, 0.24);
 }
 
 .field-chip.card-rarity-ur {
-  border-color: rgba(253, 224, 71, 0.88);
+  border-color: rgba(250, 204, 21, 0.86);
   box-shadow:
-    inset 0 1px 0 rgba(254, 249, 195, 0.5),
-    0 0 10px rgba(250, 204, 21, 0.3),
-    0 0 5px rgba(186, 230, 253, 0.22);
+    inset 0 1px 0 rgba(254, 249, 195, 0.48),
+    0 0 10px rgba(234, 179, 8, 0.32);
 }
 
 .grave-top-card.card-rarity-r {
   box-shadow:
     0 4px 12px rgba(0, 0, 0, 0.7),
-    inset 0 0 0 1px rgba(186, 230, 253, 0.38),
+    inset 0 0 0 1px rgba(147, 197, 253, 0.48),
     inset 0 0 14px rgba(0, 0, 0, 0.45);
 }
 
 .grave-top-card.card-rarity-sr {
   box-shadow:
     0 4px 12px rgba(0, 0, 0, 0.7),
-    0 0 8px rgba(245, 158, 11, 0.25),
-    inset 0 0 0 1px rgba(253, 230, 138, 0.5),
+    0 0 8px rgba(168, 85, 247, 0.26),
+    inset 0 0 0 1px rgba(216, 180, 254, 0.52),
     inset 0 0 14px rgba(0, 0, 0, 0.45);
 }
 
 .grave-top-card.card-rarity-ur {
   box-shadow:
     0 4px 12px rgba(0, 0, 0, 0.72),
-    0 0 10px rgba(250, 204, 21, 0.34),
-    inset 0 0 0 1.5px rgba(254, 249, 195, 0.62),
+    0 0 10px rgba(234, 179, 8, 0.34),
+    inset 0 0 0 1.5px rgba(254, 240, 138, 0.62),
     inset 0 0 14px rgba(0, 0, 0, 0.45);
 }
 
@@ -6149,4 +6145,569 @@ button.table-pile:hover .pile-count-badge {
   .tcg-card.card-rarity-ur::after {
     opacity: 0;
   }
+}
+
+/* =========================================================================
+   OFFICIAL GIFT BOX, PACK TICKETS & INTERACTIVE TUTORIAL STYLES
+   ========================================================================= */
+
+.nav-gift-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 800;
+  transition: all 0.16s ease;
+}
+
+.nav-gift-btn:hover {
+  background: rgba(251, 191, 36, 0.24);
+  border-color: rgba(253, 224, 71, 0.72);
+  transform: translateY(-1px);
+}
+
+.nav-gift-btn.has-unread {
+  border-color: rgba(251, 191, 36, 0.78);
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.28), rgba(244, 63, 94, 0.22));
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.22);
+}
+
+.nav-gift-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f43f5e;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(244, 63, 94, 0.55);
+}
+
+.ticket-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+  font-size: 12.5px;
+  font-weight: 800;
+  transition: all 0.15s ease;
+}
+
+button.ticket-pill:hover {
+  background: rgba(16, 185, 129, 0.28);
+  transform: translateY(-1px);
+}
+
+.btn-tutorial {
+  background: linear-gradient(135deg, #6d28d9, #4f46e5);
+  border-color: rgba(196, 181, 253, 0.58);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(109, 40, 217, 0.34);
+}
+
+.btn-tutorial:hover:not(:disabled) {
+  background: linear-gradient(135deg, #7c3aed, #6366f1);
+}
+
+.btn-gift-home {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.32), rgba(244, 63, 94, 0.26));
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fef3c7;
+}
+
+.btn-gift-home:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.45), rgba(244, 63, 94, 0.36));
+}
+
+.btn-mini-done {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.26);
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+
+/* Home Beginner Onboarding Checklist Card */
+.onboarding-guide-card {
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  background: linear-gradient(
+    135deg,
+    rgba(30, 41, 59, 0.92),
+    rgba(49, 46, 129, 0.42) 55%,
+    rgba(15, 23, 42, 0.94)
+  );
+  border-color: rgba(129, 140, 248, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+}
+
+.onboarding-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.onboarding-guide-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.onboarding-guide-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.onboarding-guide-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.onboarding-progress-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+}
+
+.onboarding-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.onboarding-step-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  transition: all 0.16s ease;
+}
+
+.onboarding-step-item:hover {
+  border-color: rgba(125, 211, 252, 0.62);
+  background: rgba(30, 41, 59, 0.88);
+  transform: translateY(-1px);
+}
+
+.onboarding-step-item.is-done {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(6, 78, 59, 0.22);
+  opacity: 0.86;
+}
+
+.onboarding-step-check {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.onboarding-step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.onboarding-step-text strong {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.onboarding-step-text span {
+  font-size: 11.5px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.onboarding-step-cta {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.onboarding-step-item.is-done .onboarding-step-cta {
+  color: #6ee7b7;
+}
+
+/* Gift Box Modal */
+.gift-box-modal {
+  max-width: 680px;
+  width: min(94vw, 680px);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gift-claim-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.52), rgba(15, 23, 42, 0.85));
+  border: 1px solid rgba(52, 211, 153, 0.65);
+}
+
+.gift-claim-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gift-claim-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #ecfdf5;
+}
+
+.gift-claim-banner-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: #a7f3d0;
+}
+
+.gift-box-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gift-box-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.gift-list-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  max-height: 52vh;
+  padding-right: 2px;
+}
+
+.gift-item-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+}
+
+.gift-item-card.is-claimed {
+  border-color: rgba(148, 163, 184, 0.22);
+  opacity: 0.86;
+}
+
+.gift-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.gift-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+  font-size: 11px;
+}
+
+.gift-item-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(244, 63, 94, 0.22);
+  border: 1px solid rgba(251, 113, 133, 0.6);
+  color: #fecdd3;
+  font-weight: 800;
+}
+
+.gift-claimed-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #a7f3d0;
+  font-weight: 800;
+}
+
+.gift-item-sender {
+  color: #7dd3fc;
+  font-weight: 700;
+}
+
+.gift-item-date {
+  color: #94a3b8;
+}
+
+.gift-item-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.gift-item-desc {
+  margin: 0 0 9px;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.gift-reward-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gift-reward-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.gift-reward-pill.is-ticket {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
+}
+
+.gift-reward-pill.is-coin {
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+
+.gift-item-actions {
+  flex-shrink: 0;
+}
+
+.gift-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 34px 16px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px dashed rgba(148, 163, 184, 0.24);
+}
+
+/* ShopView Pack Ticket Highlights */
+.shop-pack-card.has-tickets {
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.48),
+    0 0 20px rgba(52, 211, 153, 0.24);
+}
+
+.pack-ticket-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.92), rgba(5, 150, 105, 0.92));
+  border: 1px solid rgba(167, 243, 208, 0.85);
+  color: #022c22;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+}
+
+.btn-ticket {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: rgba(167, 243, 208, 0.72);
+  color: #022c22;
+  font-weight: 900;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+}
+
+.btn-ticket:hover:not(:disabled) {
+  background: linear-gradient(135deg, #34d399, #10b981);
+}
+
+.btn-ticket-multi {
+  background: linear-gradient(135deg, #06b6d4, #10b981);
+  border-color: rgba(165, 243, 252, 0.78);
+  color: #042f2e;
+  font-weight: 900;
+  box-shadow: 0 4px 16px rgba(6, 182, 212, 0.36);
+}
+
+.btn-ticket-multi:hover:not(:disabled) {
+  background: linear-gradient(135deg, #22d3ee, #34d399);
+}
+
+/* Interactive Battle Tutorial Guide Bar */
+.tutorial-guide-bar {
+  margin: 0 0 8px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(49, 46, 129, 0.88), rgba(15, 23, 42, 0.92));
+  border: 1px solid rgba(167, 139, 250, 0.58);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.tutorial-guide-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tutorial-guide-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.tutorial-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.28);
+  border: 1px solid rgba(216, 180, 254, 0.65);
+  color: #f3e8ff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.tutorial-step-title {
+  font-size: 13.5px;
+  color: #fef08a;
+}
+
+.tutorial-step-track {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tutorial-step-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 900;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #94a3b8;
+}
+
+.tutorial-step-dot.is-current {
+  background: rgba(250, 204, 21, 0.24);
+  border-color: #fde047;
+  color: #fef08a;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.35);
+}
+
+.tutorial-step-dot.is-done {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: #34d399;
+  color: #a7f3d0;
+}
+
+.tutorial-guide-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tutorial-guide-body {
+  margin-top: 8px;
+}
+
+.tutorial-hint-bubble {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(253, 224, 71, 0.32);
+}
+
+.tutorial-hint-main {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1.45;
+}
+
+.tutorial-hint-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #bae6fd;
+  line-height: 1.4;
 }

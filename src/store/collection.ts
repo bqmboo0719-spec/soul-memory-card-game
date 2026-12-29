@@ -35,9 +35,17 @@ export interface PlayerProfile {
   spiralTowerRun: SpiralTowerRun | null;
   spiralTowerClears: number;
   spiralTowerBestWins: number;
+  packTickets?: Partial<Record<PackType, number>>;
 }
 
 export type PackType = 'standard' | 'red_blue' | 'green_pink' | 'white_black';
+export type PackId = PackType;
+export type PlayerCollection = PlayerProfile;
+
+export interface GiftRewards {
+  coins?: number;
+  packTickets?: Partial<Record<PackType, number>>;
+}
 
 export interface PackInfo {
   id: PackType;
@@ -158,6 +166,7 @@ export function createDefaultProfile(): PlayerProfile {
     spiralTowerRun: null,
     spiralTowerClears: 0,
     spiralTowerBestWins: 0,
+    packTickets: {},
   };
 }
 
@@ -198,12 +207,52 @@ export function addMissingStarterDecks(
   };
 }
 
-export function loadProfile(): PlayerProfile {
+const VALID_PACK_IDS: ReadonlySet<PackType> = new Set(PACK_CATALOG.map((p) => p.id));
+
+function sanitizePackTickets(raw: unknown): Partial<Record<PackType, number>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: Partial<Record<PackType, number>> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (
+      VALID_PACK_IDS.has(key as PackType) &&
+      typeof val === 'number' &&
+      Number.isFinite(val) &&
+      val > 0
+    ) {
+      result[key as PackType] = Math.floor(val);
+    }
+  }
+  return result;
+}
+
+function getProfileStorage(): Storage | null {
   try {
-    let raw = localStorage.getItem(STORAGE_KEY);
+    const candidate =
+      typeof window !== 'undefined' && window.localStorage
+        ? window.localStorage
+        : typeof globalThis !== 'undefined'
+        ? (globalThis as unknown as { localStorage?: Storage }).localStorage
+        : undefined;
+    if (
+      candidate &&
+      typeof candidate.getItem === 'function' &&
+      typeof candidate.setItem === 'function'
+    ) {
+      return candidate;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadProfile(storage: Storage | null = getProfileStorage()): PlayerProfile {
+  if (!storage) return createDefaultProfile();
+  try {
+    let raw = storage.getItem(STORAGE_KEY);
     let migratedFromLegacy = false;
     if (!raw) {
-      raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      raw = storage.getItem(LEGACY_STORAGE_KEY);
       if (raw) {
         migratedFromLegacy = true;
       }
@@ -293,10 +342,11 @@ export function loadProfile(): PlayerProfile {
         typeof parsed.spiralTowerBestWins === 'number' && parsed.spiralTowerBestWins >= 0
           ? Math.min(5, Math.floor(parsed.spiralTowerBestWins))
           : 0,
+      packTickets: sanitizePackTickets(parsed.packTickets),
     };
     if (migratedFromLegacy) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(loadedProfile));
+        storage.setItem(STORAGE_KEY, JSON.stringify(loadedProfile));
       } catch {
         // Ignore storage quota errors during migration
       }
@@ -307,12 +357,64 @@ export function loadProfile(): PlayerProfile {
   }
 }
 
-export function saveProfile(profile: PlayerProfile): void {
+export function saveProfile(
+  profile: PlayerProfile,
+  storage: Storage | null = getProfileStorage()
+): void {
+  if (!storage) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    storage.setItem(STORAGE_KEY, JSON.stringify(profile));
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function getPackTickets(profile: PlayerProfile, packId: PackType): number {
+  const val = profile.packTickets?.[packId];
+  if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return 0;
+  return Math.floor(val);
+}
+
+export function getTotalPackTickets(profile: PlayerProfile): number {
+  let total = 0;
+  for (const pack of PACK_CATALOG) {
+    total += getPackTickets(profile, pack.id);
+  }
+  return total;
+}
+
+export function grantGiftRewards(
+  profile: PlayerProfile,
+  rewards: GiftRewards
+): PlayerProfile {
+  const coinDelta =
+    typeof rewards.coins === 'number' && Number.isFinite(rewards.coins) && rewards.coins > 0
+      ? Math.floor(rewards.coins)
+      : 0;
+
+  const nextTickets: Partial<Record<PackType, number>> = {
+    ...sanitizePackTickets(profile.packTickets),
+  };
+
+  if (rewards.packTickets) {
+    for (const [key, amount] of Object.entries(rewards.packTickets)) {
+      if (
+        VALID_PACK_IDS.has(key as PackType) &&
+        typeof amount === 'number' &&
+        Number.isFinite(amount) &&
+        amount > 0
+      ) {
+        const packId = key as PackType;
+        nextTickets[packId] = (nextTickets[packId] ?? 0) + Math.floor(amount);
+      }
+    }
+  }
+
+  return {
+    ...profile,
+    coins: profile.coins + coinDelta,
+    packTickets: nextTickets,
+  };
 }
 
 export function getOwnedCount(profile: PlayerProfile, cardId: string): number {
@@ -607,6 +709,94 @@ export function openCardPacks(
     ownedCards: currentOwned,
   };
   return { nextProfile, packs };
+}
+
+export function openPackWithTicket(
+  profile: PlayerProfile,
+  packType: PackType = 'standard',
+  count = 1,
+  rng: () => number = Math.random
+): {
+  nextProfile: PlayerProfile;
+  packs: RewardPackOpening[];
+  usedTickets: number;
+  spentCoins: number;
+} | null {
+  const safeCount = Math.max(1, Math.floor(count));
+  const availableTickets = getPackTickets(profile, packType);
+  if (availableTickets < safeCount) return null;
+
+  const info = PACK_INFO_MAP[packType];
+  let currentOwned = { ...profile.ownedCards };
+  const packs: RewardPackOpening[] = [];
+
+  for (let i = 0; i < safeCount; i++) {
+    const rolled = rollPackCards(currentOwned, packType, rng);
+    currentOwned = rolled.nextOwned;
+    packs.push({
+      packType,
+      packName: info.name,
+      shortName: info.shortName,
+      gradient: info.gradient,
+      border: info.border,
+      pulled: rolled.pulled,
+    });
+  }
+
+  const nextTickets: Partial<Record<PackType, number>> = {
+    ...sanitizePackTickets(profile.packTickets),
+  };
+  const remaining = availableTickets - safeCount;
+  if (remaining > 0) {
+    nextTickets[packType] = remaining;
+  } else {
+    delete nextTickets[packType];
+  }
+
+  const nextProfile: PlayerProfile = {
+    ...profile,
+    ownedCards: currentOwned,
+    packTickets: nextTickets,
+  };
+
+  return {
+    nextProfile,
+    packs,
+    usedTickets: safeCount,
+    spentCoins: 0,
+  };
+}
+
+export function buyPackWithTicketOrCoins(
+  profile: PlayerProfile,
+  packType: PackType = 'standard',
+  count = 1,
+  rng: () => number = Math.random
+): {
+  nextProfile: PlayerProfile;
+  packs: RewardPackOpening[];
+  paymentMethod: 'ticket' | 'coins';
+  usedTickets: number;
+  spentCoins: number;
+} | null {
+  const safeCount = Math.max(1, Math.floor(count));
+  if (getPackTickets(profile, packType) >= safeCount) {
+    const ticketRes = openPackWithTicket(profile, packType, safeCount, rng);
+    if (ticketRes) {
+      return {
+        ...ticketRes,
+        paymentMethod: 'ticket',
+      };
+    }
+  }
+  const coinRes = openCardPacks(profile, packType, safeCount, rng);
+  if (!coinRes) return null;
+  return {
+    ...coinRes,
+    paymentMethod: 'coins',
+    usedTickets: 0,
+    spentCoins: PACK_PRICE * safeCount,
+  };
 }
 
 /**

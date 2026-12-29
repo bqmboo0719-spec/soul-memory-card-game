@@ -54,11 +54,13 @@ import { BattleBgmVariant, soundEngine } from '../audio/sound';
 import { CardBack } from './CardBack';
 import { CardView } from './CardView';
 import { MemoryGauge } from './MemoryGauge';
+import { TutorialOverlay } from './TutorialOverlay';
 
 interface BattleBoardProps {
   state: GameState | ClientGameState;
   viewerId: PlayerId;
   mode: 'cpu' | 'pvp';
+  isTutorial?: boolean;
   bgmTrack?: BattleBgmVariant;
   rewardCoins?: number;
   eventBadge?: string;
@@ -224,6 +226,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   state,
   viewerId,
   mode,
+  isTutorial = false,
   bgmTrack = 'battle',
   rewardCoins,
   eventBadge,
@@ -1125,16 +1128,36 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               onClick={() => {
                 if (state.phase === 'gameover') {
                   onExit();
+                } else if (isTutorial) {
+                  if (window.confirm('チュートリアルを途中で終了してホームに戻りますか？')) {
+                    onExit();
+                  }
                 } else if (window.confirm('降参して対戦を終了しますか？')) {
                   onAction({ type: 'SURRENDER', playerId: viewerId });
                 }
               }}
             >
               <Flag size={13} />
-              {state.phase === 'gameover' ? '戻る' : '降参'}
+              {state.phase === 'gameover' ? '戻る' : isTutorial ? 'チュートリアル終了' : '降参'}
             </button>
           </div>
         </div>
+
+        {/* NON-BLOCKING INTERACTIVE TUTORIAL GUIDE BAR */}
+        {isTutorial && (
+          <TutorialOverlay
+            state={state}
+            viewerId={viewerId}
+            onExitTutorial={() => {
+              if (
+                state.phase === 'gameover' ||
+                window.confirm('チュートリアルを途中で終了してホームに戻りますか？')
+              ) {
+                onExit();
+              }
+            }}
+          />
+        )}
 
         {/* PVP CONNECTION / RECONNECT BANNER */}
         {connectionBanner && (

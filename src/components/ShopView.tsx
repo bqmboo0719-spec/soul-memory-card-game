@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Coins, Info, Layers, PackageOpen, Sparkles, X } from 'lucide-react';
+import { Coins, Info, Layers, PackageOpen, Sparkles, Ticket, X } from 'lucide-react';
 import { COLOR_META } from '../../shared/types';
 import {
+  buyPackWithTicketOrCoins,
   formatDropRatePercent,
   getCollectionStats,
   getPackDropRates,
+  getPackTickets,
+  getTotalPackTickets,
   MULTI_PACK_COUNT,
   MULTI_PACK_PRICE,
-  openCardPacks,
   PACK_CATALOG,
   PACK_INFO_MAP,
   PACK_PRICE,
@@ -19,6 +21,7 @@ import { OpeningPackItem, PackOpeningModal } from './PackOpeningModal';
 interface ShopViewProps {
   profile: PlayerProfile;
   onUpdateProfile: (next: PlayerProfile) => void;
+  onTenPackOpened?: () => void;
   initialRateModalPack?: PackType | null;
 }
 
@@ -32,12 +35,14 @@ interface ShopOpeningSession {
 export const ShopView: React.FC<ShopViewProps> = ({
   profile,
   onUpdateProfile,
+  onTenPackOpened,
   initialRateModalPack = null,
 }) => {
   const [openingSession, setOpeningSession] = useState<ShopOpeningSession | null>(null);
   const [rateModalPack, setRateModalPack] = useState<PackType | null>(initialRateModalPack);
 
   const stats = getCollectionStats(profile);
+  const totalTickets = getTotalPackTickets(profile);
 
   const packRatesMap = useMemo(
     () =>
@@ -59,9 +64,12 @@ export const ShopView: React.FC<ShopViewProps> = ({
   }, [rateModalPack]);
 
   const handleBuyPacks = (packId: PackType, count: number) => {
-    const res = openCardPacks(profile, packId, count);
+    const res = buyPackWithTicketOrCoins(profile, packId, count);
     if (!res) return;
     onUpdateProfile(res.nextProfile);
+    if (count >= MULTI_PACK_COUNT) {
+      onTenPackOpened?.();
+    }
     const info = PACK_INFO_MAP[packId];
     const openingPacks: OpeningPackItem[] = res.packs.map((p) => ({
       packType: p.packType,
@@ -109,7 +117,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ fontSize: 13, color: '#cbd5e1' }}>
             図鑑コンプ率:{' '}
             <strong style={{ color: '#38bdf8' }}>
@@ -117,6 +125,11 @@ export const ShopView: React.FC<ShopViewProps> = ({
               {Math.round((stats.uniqueOwned / stats.totalCards) * 100)}%)
             </strong>
           </div>
+          {totalTickets > 0 && (
+            <span className="ticket-pill" data-testid="shop-total-tickets">
+              <Ticket size={14} /> チケット合計 {totalTickets}パック
+            </span>
+          )}
           <span className="coin-pill">
             <Coins size={15} /> {profile.coins.toLocaleString()} コイン
           </span>
@@ -133,10 +146,13 @@ export const ShopView: React.FC<ShopViewProps> = ({
       >
         {PACK_CATALOG.map((pack) => {
           const rates = packRatesMap[pack.id];
+          const tickets = getPackTickets(profile, pack.id);
+          const canUseSingleTicket = tickets >= 1;
+          const canUseMultiTicket = tickets >= MULTI_PACK_COUNT;
           return (
             <div
               key={pack.id}
-              className="shop-pack-card"
+              className={`shop-pack-card ${tickets > 0 ? 'has-tickets' : ''}`}
               data-pack-id={pack.id}
               style={{
                 background: pack.gradient,
@@ -151,6 +167,12 @@ export const ShopView: React.FC<ShopViewProps> = ({
               }}
             >
               <div>
+                {tickets > 0 && (
+                  <div className="pack-ticket-badge" data-testid={`pack-ticket-badge-${pack.id}`}>
+                    <Ticket size={13} />
+                    <span>🎟️ 所持チケット: {tickets}パック</span>
+                  </div>
+                )}
                 <div
                   style={{
                     display: 'flex',
@@ -243,22 +265,42 @@ export const ShopView: React.FC<ShopViewProps> = ({
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-gold"
-                  disabled={profile.coins < PACK_PRICE}
-                  onClick={() => handleBuyPacks(pack.id, 1)}
-                >
-                  <Coins size={15} /> 1パック開封 ({PACK_PRICE}コイン)
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={profile.coins < MULTI_PACK_PRICE}
-                  onClick={() => handleBuyPacks(pack.id, MULTI_PACK_COUNT)}
-                >
-                  <Layers size={15} /> {MULTI_PACK_COUNT}パック開封 ({MULTI_PACK_PRICE}コイン)
-                </button>
+                {canUseSingleTicket ? (
+                  <button
+                    type="button"
+                    className="btn btn-ticket"
+                    onClick={() => handleBuyPacks(pack.id, 1)}
+                  >
+                    <Ticket size={15} /> チケットで1パック開封（無料）
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-gold"
+                    disabled={profile.coins < PACK_PRICE}
+                    onClick={() => handleBuyPacks(pack.id, 1)}
+                  >
+                    <Coins size={15} /> 1パック開封 ({PACK_PRICE}コイン)
+                  </button>
+                )}
+                {canUseMultiTicket ? (
+                  <button
+                    type="button"
+                    className="btn btn-ticket-multi"
+                    onClick={() => handleBuyPacks(pack.id, MULTI_PACK_COUNT)}
+                  >
+                    <Layers size={15} /> チケットで{MULTI_PACK_COUNT}パック開封（無料）
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={profile.coins < MULTI_PACK_PRICE}
+                    onClick={() => handleBuyPacks(pack.id, MULTI_PACK_COUNT)}
+                  >
+                    <Layers size={15} /> {MULTI_PACK_COUNT}パック開封 ({MULTI_PACK_PRICE}コイン)
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-sm pack-rate-modal-btn"
@@ -459,21 +501,31 @@ export const ShopView: React.FC<ShopViewProps> = ({
       )}
 
       {/* Theatrical Pack Opening Modal */}
-      {openingSession && (
-        <PackOpeningModal
-          key={openingSession.sessionId}
-          packs={openingSession.packs}
-          contextLabel="パックショップ"
-          onClose={() => setOpeningSession(null)}
-          onBuyAgain={() => handleBuyPacks(openingSession.packId, openingSession.count)}
-          buyAgainLabel={
-            openingSession.count === 1
-              ? `もう一度引く (${PACK_PRICE}コイン)`
-              : `もう一度${openingSession.count}パック引く (${PACK_PRICE * openingSession.count}コイン)`
-          }
-          buyAgainDisabled={profile.coins < PACK_PRICE * openingSession.count}
-        />
-      )}
+      {openingSession && (() => {
+        const remainingSessionTickets = getPackTickets(profile, openingSession.packId);
+        const canBuyAgainWithTicket = remainingSessionTickets >= openingSession.count;
+        const buyAgainLabel = canBuyAgainWithTicket
+          ? openingSession.count === 1
+            ? `チケットでもう一度引く（無料・残り${remainingSessionTickets}）`
+            : `チケットでもう一度${openingSession.count}パック引く（無料・残り${remainingSessionTickets}）`
+          : openingSession.count === 1
+          ? `もう一度引く (${PACK_PRICE}コイン)`
+          : `もう一度${openingSession.count}パック引く (${PACK_PRICE * openingSession.count}コイン)`;
+        const buyAgainDisabled =
+          !canBuyAgainWithTicket && profile.coins < PACK_PRICE * openingSession.count;
+
+        return (
+          <PackOpeningModal
+            key={openingSession.sessionId}
+            packs={openingSession.packs}
+            contextLabel="パックショップ"
+            onClose={() => setOpeningSession(null)}
+            onBuyAgain={() => handleBuyPacks(openingSession.packId, openingSession.count)}
+            buyAgainLabel={buyAgainLabel}
+            buyAgainDisabled={buyAgainDisabled}
+          />
+        );
+      })()}
     </div>
   );
 };
