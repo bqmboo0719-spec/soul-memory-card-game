@@ -17,13 +17,19 @@ import { ShopView } from '../src/components/ShopView';
 import { SpiralTowerView } from '../src/components/SpiralTowerView';
 import {
   createDefaultProfile,
+  getPackDropRates,
+  getPackPool,
   MULTI_PACK_COUNT,
   MULTI_PACK_PRICE,
   openCardPack,
   openCardPacks,
+  PACK_CATALOG,
+  PACK_GUARANTEED_SLOT_PERCENT,
   PACK_INFO_MAP,
+  PACK_NORMAL_SLOT_PERCENT,
   PACK_PRICE,
   PackResultCard,
+  rollPackCards,
 } from '../src/store/collection';
 import { resolveSpiralTowerMatch, startSpiralTowerRun } from '../src/store/spiralTower';
 
@@ -372,6 +378,104 @@ describe('ShopView & SpiralTowerView Integration SSR Checks', () => {
     expect(midHtml).toMatch(/class="btn btn-gold"[^>]*>[^<]*<svg[\s\S]*?1パック開封 \(150コイン\)/);
     expect(midHtml).not.toMatch(/class="btn btn-gold" disabled=""/);
     expect(midHtml).toMatch(/class="btn btn-primary" disabled=""/);
+
+    // Drop rate summary is rendered directly on pack cards with exact probabilities
+    expect(html).toContain('提供割合（排出確率）');
+    expect(html).toContain('通常枠 (1〜4枚目)');
+    expect(html).toContain('5枚目 (R以上確定)');
+    expect(html).toContain('4.0%');
+    expect(html).toContain('14.0%');
+    expect(html).toContain('32.0%');
+    expect(html).toContain('50.0%');
+    expect(html).toContain('31.0%');
+    expect(html).toContain('55.0%');
+    expect(html).toContain('提供割合・詳細');
+    expect(html).toContain('提供割合・収録カード一覧を見る');
+  });
+
+  it('computes pack drop rates summing to exactly 100% and matching rollPackCards boundary logic', () => {
+    for (const pack of PACK_CATALOG) {
+      const rates = getPackDropRates(pack.id);
+      const pool = getPackPool(pack.id);
+
+      expect(rates.totalCardsInPool).toBe(pool.length);
+      expect(rates.normalSlotTotal).toBeCloseTo(100, 10);
+      expect(rates.guaranteedSlotTotal).toBeCloseTo(100, 10);
+
+      // Exact match with single-source-of-truth slot percentages
+      expect(rates.byRarity.UR.normalSlotRate).toBe(PACK_NORMAL_SLOT_PERCENT.UR);
+      expect(rates.byRarity.SR.normalSlotRate).toBe(PACK_NORMAL_SLOT_PERCENT.SR);
+      expect(rates.byRarity.R.normalSlotRate).toBe(PACK_NORMAL_SLOT_PERCENT.R);
+      expect(rates.byRarity.C.normalSlotRate).toBe(PACK_NORMAL_SLOT_PERCENT.C);
+
+      expect(rates.byRarity.UR.guaranteedSlotRate).toBe(PACK_GUARANTEED_SLOT_PERCENT.UR);
+      expect(rates.byRarity.SR.guaranteedSlotRate).toBe(PACK_GUARANTEED_SLOT_PERCENT.SR);
+      expect(rates.byRarity.R.guaranteedSlotRate).toBe(PACK_GUARANTEED_SLOT_PERCENT.R);
+      expect(rates.byRarity.C.guaranteedSlotRate).toBe(PACK_GUARANTEED_SLOT_PERCENT.C);
+
+      // Per-card rate * cardCount reconstructs the exact rarity total
+      let totalPoolFromGroups = 0;
+      for (const entry of rates.orderedRarities) {
+        expect(entry.cardCount).toBeGreaterThan(0);
+        totalPoolFromGroups += entry.cardCount;
+        expect(entry.perCardNormalRate * entry.cardCount).toBeCloseTo(entry.normalSlotRate, 10);
+        expect(entry.perCardGuaranteedRate * entry.cardCount).toBeCloseTo(
+          entry.guaranteedSlotRate,
+          10
+        );
+      }
+      expect(totalPoolFromGroups).toBe(pool.length);
+    }
+
+    // Verify rollPackCards exact boundary cutoffs match getPackDropRates
+    const rollWithFixedR = (normalR: number, guaranteedR: number) => {
+      const seq = [
+        normalR, 0.0, // slot 1
+        normalR, 0.0, // slot 2
+        normalR, 0.0, // slot 3
+        normalR, 0.0, // slot 4
+        guaranteedR, 0.0, // slot 5 (guaranteed R+)
+      ];
+      let i = 0;
+      return rollPackCards({}, 'standard', () => seq[i++] ?? 0).pulled;
+    };
+
+    expect(rollWithFixedR(0.0399, 0.1399)[0].card.rarity).toBe('UR');
+    expect(rollWithFixedR(0.0399, 0.1399)[4].card.rarity).toBe('UR');
+
+    expect(rollWithFixedR(0.04, 0.14)[0].card.rarity).toBe('SR');
+    expect(rollWithFixedR(0.1799, 0.4499)[0].card.rarity).toBe('SR');
+    expect(rollWithFixedR(0.1799, 0.4499)[4].card.rarity).toBe('SR');
+
+    expect(rollWithFixedR(0.18, 0.45)[0].card.rarity).toBe('R');
+    expect(rollWithFixedR(0.4999, 0.9999)[0].card.rarity).toBe('R');
+    expect(rollWithFixedR(0.4999, 0.9999)[4].card.rarity).toBe('R');
+
+    expect(rollWithFixedR(0.5, 0.9999)[0].card.rarity).toBe('C');
+    expect(rollWithFixedR(0.9999, 0.9999)[0].card.rarity).toBe('C');
+  });
+
+  it('renders ShopView drop rate details modal cleanly with per-card rates and 100.0% totals', () => {
+    const profile = { ...createDefaultProfile(), coins: 1500 };
+    const redBlueRates = getPackDropRates('red_blue');
+    const html = renderToStaticMarkup(
+      React.createElement(ShopView, {
+        profile,
+        onUpdateProfile: () => {},
+        initialRateModalPack: 'red_blue',
+      })
+    );
+
+    expect(html).toContain('data-testid="pack-rate-modal"');
+    expect(html).toContain('提供割合・排出確率詳細');
+    expect(html).toContain('紅蓮＆蒼穹ブースター');
+    expect(html).toContain(`全${redBlueRates.totalCardsInPool}種収録`);
+    expect(html).toContain('100.0%');
+    expect(html).toContain(`${redBlueRates.byRarity.UR.perCardNormalRate.toFixed(3)}%`);
+    expect(html).toContain(`${redBlueRates.byRarity.UR.perCardGuaranteedRate.toFixed(3)}%`);
+    expect(html).toContain('収録カード別 1枚あたり排出率');
+    expect(html).not.toContain('SOUL MEMORY');
+    expect(html).not.toContain('メモリー');
   });
 
   it('renders SpiralTowerView reward pack opening showcase cleanly on 5-win clear', () => {

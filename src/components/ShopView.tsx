@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
-import { Coins, Layers, PackageOpen, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Coins, Info, Layers, PackageOpen, Sparkles, X } from 'lucide-react';
+import { COLOR_META } from '../../shared/types';
 import {
+  formatDropRatePercent,
   getCollectionStats,
+  getPackDropRates,
   MULTI_PACK_COUNT,
   MULTI_PACK_PRICE,
   openCardPacks,
@@ -16,6 +19,7 @@ import { OpeningPackItem, PackOpeningModal } from './PackOpeningModal';
 interface ShopViewProps {
   profile: PlayerProfile;
   onUpdateProfile: (next: PlayerProfile) => void;
+  initialRateModalPack?: PackType | null;
 }
 
 interface ShopOpeningSession {
@@ -25,10 +29,34 @@ interface ShopOpeningSession {
   packs: OpeningPackItem[];
 }
 
-export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) => {
+export const ShopView: React.FC<ShopViewProps> = ({
+  profile,
+  onUpdateProfile,
+  initialRateModalPack = null,
+}) => {
   const [openingSession, setOpeningSession] = useState<ShopOpeningSession | null>(null);
+  const [rateModalPack, setRateModalPack] = useState<PackType | null>(initialRateModalPack);
 
   const stats = getCollectionStats(profile);
+
+  const packRatesMap = useMemo(
+    () =>
+      Object.fromEntries(
+        PACK_CATALOG.map((p) => [p.id, getPackDropRates(p.id)])
+      ) as Record<PackType, ReturnType<typeof getPackDropRates>>,
+    []
+  );
+
+  useEffect(() => {
+    if (!rateModalPack) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRateModalPack(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [rateModalPack]);
 
   const handleBuyPacks = (packId: PackType, count: number) => {
     const res = openCardPacks(profile, packId, count);
@@ -51,6 +79,9 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
       packs: openingPacks,
     }));
   };
+
+  const activeRateDetail = rateModalPack ? packRatesMap[rateModalPack] : null;
+  const activeRatePackInfo = rateModalPack ? PACK_INFO_MAP[rateModalPack] : null;
 
   return (
     <div className="page-container">
@@ -96,68 +127,336 @@ export const ShopView: React.FC<ShopViewProps> = ({ profile, onUpdateProfile }) 
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(275px, 1fr))',
           gap: 16,
         }}
       >
-        {PACK_CATALOG.map((pack) => (
-          <div
-            key={pack.id}
-            style={{
-              background: pack.gradient,
-              border: `2px solid ${pack.border}`,
-              borderRadius: 16,
-              padding: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: 14,
-              boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
-            }}
-          >
-            <div>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  fontSize: 11,
-                  fontWeight: 800,
-                  padding: '3px 8px',
-                  borderRadius: 999,
-                  background: 'rgba(0,0,0,0.45)',
-                  marginBottom: 8,
-                }}
-              >
-                <Sparkles size={12} color="#fde047" /> 5枚封入・R以上1枚確定
+        {PACK_CATALOG.map((pack) => {
+          const rates = packRatesMap[pack.id];
+          return (
+            <div
+              key={pack.id}
+              className="shop-pack-card"
+              data-pack-id={pack.id}
+              style={{
+                background: pack.gradient,
+                border: `2px solid ${pack.border}`,
+                borderRadius: 16,
+                padding: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 14,
+                boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    flexWrap: 'wrap',
+                    marginBottom: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      padding: '3px 8px',
+                      borderRadius: 999,
+                      background: 'rgba(0,0,0,0.45)',
+                    }}
+                  >
+                    <Sparkles size={12} color="#fde047" /> 5枚封入・5枚目 R 以上確定
+                  </div>
+                  <span
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      padding: '2px 7px',
+                      borderRadius: 999,
+                      background: 'rgba(15, 23, 42, 0.6)',
+                      color: '#cbd5e1',
+                    }}
+                  >
+                    収録 {rates.totalCardsInPool}種
+                  </span>
+                </div>
+                <h3 style={{ margin: '0 0 6px', fontSize: 18 }}>{pack.name}</h3>
+                <p style={{ margin: 0, fontSize: 12.5, color: '#e2e8f0', lineHeight: 1.45 }}>
+                  {pack.subtitle}
+                </p>
+
+                {/* Drop Rate Summary Box */}
+                <div
+                  className="pack-rate-summary"
+                  aria-label={`${pack.name}の提供割合サマリー`}
+                >
+                  <div className="pack-rate-summary-head">
+                    <span>提供割合（排出確率）</span>
+                    <button
+                      type="button"
+                      className="pack-rate-detail-link"
+                      onClick={() => setRateModalPack(pack.id)}
+                    >
+                      <Info size={12} /> 提供割合・詳細
+                    </button>
+                  </div>
+
+                  <div className="pack-rate-slot-block">
+                    <span className="pack-rate-slot-label">通常枠 (1〜4枚目)</span>
+                    <div className="pack-rate-pills">
+                      {rates.orderedRarities.map((r) => (
+                        <span
+                          key={r.rarity}
+                          className={`pack-rate-pill rate-${r.rarity.toLowerCase()}`}
+                        >
+                          <strong>{r.rarity}</strong> {formatDropRatePercent(r.normalSlotRate, 1)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pack-rate-slot-block">
+                    <span className="pack-rate-slot-label">5枚目 (R以上確定)</span>
+                    <div className="pack-rate-pills">
+                      {rates.orderedRarities
+                        .filter((r) => r.guaranteedSlotRate > 0)
+                        .map((r) => (
+                          <span
+                            key={r.rarity}
+                            className={`pack-rate-pill rate-${r.rarity.toLowerCase()}`}
+                          >
+                            <strong>{r.rarity}</strong>{' '}
+                            {formatDropRatePercent(r.guaranteedSlotRate, 1)}
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <h3 style={{ margin: '0 0 6px', fontSize: 18 }}>{pack.name}</h3>
-              <p style={{ margin: 0, fontSize: 12.5, color: '#e2e8f0', lineHeight: 1.45 }}>
-                {pack.subtitle}
-              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-gold"
+                  disabled={profile.coins < PACK_PRICE}
+                  onClick={() => handleBuyPacks(pack.id, 1)}
+                >
+                  <Coins size={15} /> 1パック開封 ({PACK_PRICE}コイン)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={profile.coins < MULTI_PACK_PRICE}
+                  onClick={() => handleBuyPacks(pack.id, MULTI_PACK_COUNT)}
+                >
+                  <Layers size={15} /> {MULTI_PACK_COUNT}パック開封 ({MULTI_PACK_PRICE}コイン)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm pack-rate-modal-btn"
+                  onClick={() => setRateModalPack(pack.id)}
+                >
+                  <Info size={13} /> 提供割合・収録カード一覧を見る
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Drop Rate Details Modal */}
+      {activeRateDetail && activeRatePackInfo && (
+        <div
+          className="modal-backdrop"
+          data-testid="pack-rate-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${activeRateDetail.packName} 提供割合詳細`}
+          onClick={() => setRateModalPack(null)}
+        >
+          <div
+            className="modal-card pack-rate-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header-bar">
+              <div>
+                <h3 style={{ margin: 0, fontSize: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Info size={18} color="#38bdf8" />
+                  提供割合・排出確率詳細
+                </h3>
+                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>
+                  {activeRateDetail.packName}（全{activeRateDetail.totalCardsInPool}種収録 ／ 1パック
+                  {activeRateDetail.cardsPerPack}枚入り）
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setRateModalPack(null)}
+              >
+                <X size={14} /> 閉じる
+              </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button
-                type="button"
-                className="btn btn-gold"
-                disabled={profile.coins < PACK_PRICE}
-                onClick={() => handleBuyPacks(pack.id, 1)}
-              >
-                <Coins size={15} /> 1パック開封 ({PACK_PRICE}コイン)
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={profile.coins < MULTI_PACK_PRICE}
-                onClick={() => handleBuyPacks(pack.id, MULTI_PACK_COUNT)}
-              >
-                <Layers size={15} /> {MULTI_PACK_COUNT}パック開封 ({MULTI_PACK_PRICE}コイン)
-              </button>
+            {/* Pack Switcher Tabs */}
+            <div className="pack-rate-tabs" role="tablist" aria-label="パック切り替え">
+              {PACK_CATALOG.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={p.id === activeRateDetail.packType}
+                  className={`btn btn-sm ${p.id === activeRateDetail.packType ? 'btn-primary' : ''}`}
+                  style={
+                    p.id === activeRateDetail.packType
+                      ? { borderColor: p.border }
+                      : undefined
+                  }
+                  onClick={() => setRateModalPack(p.id)}
+                >
+                  {p.shortName}
+                </button>
+              ))}
+            </div>
+
+            {/* Section 1: Rarity Summary Table */}
+            <div className="pack-rate-section">
+              <div className="pack-rate-section-title">
+                レアリティ別 提供割合（{activeRatePackInfo.name}）
+              </div>
+              <div className="pack-rate-table-wrap">
+                <table className="pack-rate-table">
+                  <thead>
+                    <tr>
+                      <th>レア度</th>
+                      <th>収録種数</th>
+                      <th>通常枠 (1〜4枚目)</th>
+                      <th>1枚あたり (通常)</th>
+                      <th>5枚目 (R以上確定)</th>
+                      <th>1枚あたり (確定)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeRateDetail.orderedRarities.map((row) => (
+                      <tr key={row.rarity}>
+                        <td>
+                          <span className={`rarity-badge rarity-${row.rarity}`}>
+                            {row.rarity}
+                          </span>
+                        </td>
+                        <td>{row.cardCount}種</td>
+                        <td className="rate-num">
+                          {formatDropRatePercent(row.normalSlotRate, 1)}
+                        </td>
+                        <td className="rate-num rate-sub">
+                          {row.perCardNormalRate > 0
+                            ? `${row.perCardNormalRate.toFixed(3)}%`
+                            : '—'}
+                        </td>
+                        <td className="rate-num">
+                          {formatDropRatePercent(row.guaranteedSlotRate, 1)}
+                        </td>
+                        <td className="rate-num rate-sub">
+                          {row.perCardGuaranteedRate > 0
+                            ? `${row.perCardGuaranteedRate.toFixed(3)}%`
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>合計</td>
+                      <td>{activeRateDetail.totalCardsInPool}種</td>
+                      <td className="rate-num">
+                        {formatDropRatePercent(activeRateDetail.normalSlotTotal, 1)}
+                      </td>
+                      <td className="rate-num rate-sub">—</td>
+                      <td className="rate-num">
+                        {formatDropRatePercent(activeRateDetail.guaranteedSlotTotal, 1)}
+                      </td>
+                      <td className="rate-num rate-sub">—</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            {/* Section 2: Per-Card Drop Rates Grouped by Rarity */}
+            <div className="pack-rate-section">
+              <div className="pack-rate-section-title">
+                収録カード別 1枚あたり排出率
+              </div>
+              <div className="pack-rate-card-groups">
+                {activeRateDetail.orderedRarities.map((group) => (
+                  <div key={group.rarity} className="pack-rate-card-group">
+                    <div className="pack-rate-group-header">
+                      <span className={`rarity-badge rarity-${group.rarity}`}>
+                        {group.rarity}
+                      </span>
+                      <span className="pack-rate-group-meta">
+                        {group.cardCount}種 ／ 通常枠 合計
+                        {formatDropRatePercent(group.normalSlotRate, 1)}（1枚あたり{' '}
+                        {group.perCardNormalRate.toFixed(3)}%）／ 確定枠 合計
+                        {formatDropRatePercent(group.guaranteedSlotRate, 1)}
+                        {group.perCardGuaranteedRate > 0
+                          ? `（1枚あたり ${group.perCardGuaranteedRate.toFixed(3)}%）`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="pack-rate-card-list">
+                      {group.cards.map((card) => (
+                        <div key={card.id} className="pack-rate-card-row">
+                          <div className="pack-rate-card-info">
+                            <span
+                              className="soul-dot"
+                              style={{
+                                background:
+                                  card.color === 'rainbow'
+                                    ? COLOR_META[card.color].bgGrad
+                                    : COLOR_META[card.color].hex,
+                                flexShrink: 0,
+                              }}
+                            />
+                            <span className="pack-rate-card-cost">C{card.cost}</span>
+                            <span className="pack-rate-card-name">{card.name}</span>
+                          </div>
+                          <div className="pack-rate-card-odds">
+                            <span>通常 {group.perCardNormalRate.toFixed(3)}%</span>
+                            <span>
+                              確定{' '}
+                              {group.perCardGuaranteedRate > 0
+                                ? `${group.perCardGuaranteedRate.toFixed(3)}%`
+                                : '—'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="pack-rate-footnote">
+              <div>
+                ※ 1〜4枚目は通常枠、5枚目はR以上確定枠として各枠ごとに独立抽選されます（同一パック内で同じカードが重複して排出される場合があります）。
+              </div>
+              <div>
+                ※ 同一レアリティ内の収録カードはすべて均等確率で抽選されます。1枚あたりの数値は小数点第4位を四捨五入して表示しています。
+              </div>
             </div>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
 
       {/* Theatrical Pack Opening Modal */}
       {openingSession && (

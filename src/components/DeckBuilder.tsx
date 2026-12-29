@@ -27,6 +27,7 @@ import {
   CardType,
   Color,
   COLOR_META,
+  Rarity,
 } from '../../shared/types';
 import {
   addMissingStarterDecks,
@@ -40,7 +41,44 @@ interface DeckBuilderProps {
   profile: PlayerProfile;
   onUpdateProfile: (next: PlayerProfile) => void;
   initialView?: 'catalog' | 'overview';
+  initialSort?: CardSortOption;
+  initialDeckSort?: CardSortOption;
 }
+
+export type CardSortOption =
+  | 'default'
+  | 'rarity_desc'
+  | 'rarity_asc'
+  | 'cost_asc'
+  | 'cost_desc'
+  | 'power_desc'
+  | 'name_asc';
+
+export const CARD_RARITY_ORDER: Record<Rarity, number> = {
+  C: 0,
+  R: 1,
+  SR: 2,
+  UR: 3,
+};
+
+export const CARD_SORT_OPTIONS: ReadonlyArray<{ value: CardSortOption; label: string }> = [
+  { value: 'default', label: '並び替え: 標準順' },
+  { value: 'rarity_desc', label: 'レア度高い順（UR→SR→R→C）' },
+  { value: 'rarity_asc', label: 'レア度低い順（C→R→SR→UR）' },
+  { value: 'cost_asc', label: 'コスト低い順' },
+  { value: 'cost_desc', label: 'コスト高い順' },
+  { value: 'power_desc', label: 'パワー高い順' },
+  { value: 'name_asc', label: '名前順' },
+];
+
+export const DECK_SORT_OPTIONS: ReadonlyArray<{ value: CardSortOption; label: string }> = [
+  { value: 'cost_asc', label: 'コスト低い順' },
+  { value: 'cost_desc', label: 'コスト高い順' },
+  { value: 'rarity_desc', label: 'レア度高い順（UR→SR→R→C）' },
+  { value: 'rarity_asc', label: 'レア度低い順（C→R→SR→UR）' },
+  { value: 'power_desc', label: 'パワー高い順' },
+  { value: 'name_asc', label: '名前順' },
+];
 
 const ALL_COLOR_FILTERS: Array<Color | 'all'> = [
   'all',
@@ -63,6 +101,69 @@ const COLOR_SORT_ORDER: Record<Color, number> = {
   rainbow: 6,
 };
 
+export function compareCards(a: CardDef, b: CardDef, sortBy: CardSortOption): number {
+  switch (sortBy) {
+    case 'rarity_desc':
+      return (
+        CARD_RARITY_ORDER[b.rarity] - CARD_RARITY_ORDER[a.rarity] ||
+        a.cost - b.cost ||
+        COLOR_SORT_ORDER[a.color] - COLOR_SORT_ORDER[b.color] ||
+        a.name.localeCompare(b.name, 'ja') ||
+        a.id.localeCompare(b.id)
+      );
+    case 'rarity_asc':
+      return (
+        CARD_RARITY_ORDER[a.rarity] - CARD_RARITY_ORDER[b.rarity] ||
+        a.cost - b.cost ||
+        COLOR_SORT_ORDER[a.color] - COLOR_SORT_ORDER[b.color] ||
+        a.name.localeCompare(b.name, 'ja') ||
+        a.id.localeCompare(b.id)
+      );
+    case 'cost_asc':
+      return (
+        a.cost - b.cost ||
+        COLOR_SORT_ORDER[a.color] - COLOR_SORT_ORDER[b.color] ||
+        CARD_RARITY_ORDER[b.rarity] - CARD_RARITY_ORDER[a.rarity] ||
+        a.name.localeCompare(b.name, 'ja') ||
+        a.id.localeCompare(b.id)
+      );
+    case 'cost_desc':
+      return (
+        b.cost - a.cost ||
+        COLOR_SORT_ORDER[a.color] - COLOR_SORT_ORDER[b.color] ||
+        CARD_RARITY_ORDER[b.rarity] - CARD_RARITY_ORDER[a.rarity] ||
+        a.name.localeCompare(b.name, 'ja') ||
+        a.id.localeCompare(b.id)
+      );
+    case 'power_desc': {
+      const powA = a.type === 'unit' ? (a.power ?? 0) : -1;
+      const powB = b.type === 'unit' ? (b.power ?? 0) : -1;
+      return (
+        powB - powA ||
+        CARD_RARITY_ORDER[b.rarity] - CARD_RARITY_ORDER[a.rarity] ||
+        a.cost - b.cost ||
+        COLOR_SORT_ORDER[a.color] - COLOR_SORT_ORDER[b.color] ||
+        a.name.localeCompare(b.name, 'ja') ||
+        a.id.localeCompare(b.id)
+      );
+    }
+    case 'name_asc':
+      return (
+        a.name.localeCompare(b.name, 'ja') ||
+        a.cost - b.cost ||
+        a.id.localeCompare(b.id)
+      );
+    case 'default':
+    default:
+      return 0;
+  }
+}
+
+export function sortCards(cards: readonly CardDef[], sortBy: CardSortOption): CardDef[] {
+  if (sortBy === 'default') return [...cards];
+  return [...cards].sort((a, b) => compareCards(a, b, sortBy));
+}
+
 const CARD_TYPE_LABEL: Record<CardType, string> = {
   unit: 'ユニット',
   spell: 'スペル',
@@ -73,6 +174,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   profile,
   onUpdateProfile,
   initialView = 'catalog',
+  initialSort = 'default',
+  initialDeckSort = 'cost_asc',
 }) => {
   const [selectedDeckId, setSelectedDeckId] = useState<string>(
     profile.activeDeckId || profile.decks[0]?.id || ''
@@ -81,6 +184,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   const [colorFilter, setColorFilter] = useState<Color | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all');
   const [costFilter, setCostFilter] = useState<number | 'all'>('all');
+  const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all');
+  const [catalogSort, setCatalogSort] = useState<CardSortOption>(initialSort);
+  const [deckSort, setDeckSort] = useState<CardSortOption>(initialDeckSort);
   const [searchText, setSearchText] = useState('');
   const [onlyOwned, setOnlyOwned] = useState(false);
   const [zoomedCard, setZoomedCard] = useState<CardDef | null>(null);
@@ -248,10 +354,11 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
 
   const filteredCards = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return ALL_CARDS.filter((c) => {
+    const matched = ALL_CARDS.filter((c) => {
       if (colorFilter !== 'all' && c.color !== colorFilter) return false;
       if (typeFilter !== 'all' && c.type !== typeFilter) return false;
       if (costFilter !== 'all' && c.cost !== costFilter) return false;
+      if (rarityFilter !== 'all' && c.rarity !== rarityFilter) return false;
       if (onlyOwned && getOwnedCount(profile, c.id) <= 0) return false;
       if (
         q &&
@@ -263,7 +370,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
       }
       return true;
     });
-  }, [colorFilter, costFilter, onlyOwned, profile, searchText, typeFilter]);
+    return sortCards(matched, catalogSort);
+  }, [catalogSort, colorFilter, costFilter, onlyOwned, profile, rarityFilter, searchText, typeFilter]);
 
   const updateCurrentDeck = (updater: (deck: SavedDeck) => SavedDeck) => {
     if (!currentDeck) return;
@@ -401,13 +509,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     return Object.entries(deckCounts)
       .map(([id, count]) => ({ card: CARD_MAP[id], count }))
       .filter((e) => e.card)
-      .sort(
-        (a, b) =>
-          a.card.cost - b.card.cost ||
-          COLOR_SORT_ORDER[a.card.color] - COLOR_SORT_ORDER[b.card.color] ||
-          a.card.name.localeCompare(b.card.name, 'ja')
-      );
-  }, [deckCounts]);
+      .sort((a, b) => compareCards(a.card, b.card, deckSort));
+  }, [deckCounts, deckSort]);
 
   const activeColors = useMemo(
     () =>
@@ -636,13 +739,27 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
               )}
             </div>
 
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setViewMode('catalog')}
-            >
-              <ArrowLeft size={14} /> カタログ編集に戻る
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <select
+                className="select-field"
+                aria-label="デッキ一覧の並び替え"
+                value={deckSort}
+                onChange={(e) => setDeckSort(e.target.value as CardSortOption)}
+              >
+                {DECK_SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setViewMode('catalog')}
+              >
+                <ArrowLeft size={14} /> カタログ編集に戻る
+              </button>
+            </div>
           </div>
 
           {/* Summary Bar: Total, Type Breakdown, Color Distribution, Cost Curve */}
@@ -899,6 +1016,33 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                   ))}
                 </select>
 
+                <select
+                  className="select-field"
+                  aria-label="レア度フィルター"
+                  value={rarityFilter}
+                  onChange={(e) => setRarityFilter(e.target.value as Rarity | 'all')}
+                >
+                  <option value="all">レア度: すべて</option>
+                  <option value="UR">UR</option>
+                  <option value="SR">SR</option>
+                  <option value="R">R</option>
+                  <option value="C">C</option>
+                </select>
+
+                <select
+                  className="select-field"
+                  aria-label="カード並び替え"
+                  data-testid="catalog-sort-select"
+                  value={catalogSort}
+                  onChange={(e) => setCatalogSort(e.target.value as CardSortOption)}
+                >
+                  {CARD_SORT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
                 <label
                   style={{
                     display: 'inline-flex',
@@ -926,7 +1070,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
             {/* Card Grid */}
             <div
               className="card-catalog-grid"
-              style={{ maxHeight: 680, overflowY: 'auto', padding: '6px 2px' }}
+              style={{ maxHeight: 680, overflowY: 'auto', padding: '16px 10px 18px' }}
             >
               {filteredCards.map((card) => {
                 const owned = getOwnedCount(profile, card.id);
@@ -1096,6 +1240,34 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                   </div>
                 </div>
 
+                {/* Deck Card List Sort Header */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                  }}
+                >
+                  <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 800 }}>
+                    デッキ内カード ({groupedDeckEntries.length}種)
+                  </span>
+                  <select
+                    className="select-field"
+                    aria-label="デッキ内カード並び替え"
+                    data-testid="deck-sort-select"
+                    style={{ padding: '4px 8px', fontSize: 11.5 }}
+                    value={deckSort}
+                    onChange={(e) => setDeckSort(e.target.value as CardSortOption)}
+                  >
+                    {DECK_SORT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* Deck Card List */}
                 <div
                   style={{
@@ -1153,6 +1325,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                             }}
                           >
                             {card.cost}
+                          </span>
+                          <span className={`rarity-badge rarity-${card.rarity}`} style={{ flexShrink: 0 }}>
+                            {card.rarity}
                           </span>
                           <span
                             style={{

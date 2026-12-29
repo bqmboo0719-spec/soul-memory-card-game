@@ -5,7 +5,7 @@ import {
   PREBUILT_DECKS,
   TOWER_OPPONENTS,
 } from '../../shared/cards';
-import { CardDef } from '../../shared/types';
+import { CardDef, Color, Rarity } from '../../shared/types';
 
 export interface SavedDeck {
   id: string;
@@ -95,6 +95,29 @@ export const LEGACY_STORAGE_KEY = 'soul_memory_tcg_profile_v1';
 export const PACK_PRICE = 150;
 export const MULTI_PACK_COUNT = 10;
 export const MULTI_PACK_PRICE = PACK_PRICE * MULTI_PACK_COUNT;
+
+export const PACK_CARDS_PER_PACK = 5;
+export const PACK_NORMAL_SLOT_COUNT = 4;
+export const PACK_GUARANTEED_SLOT_COUNT = 1;
+export const PACK_RARITY_ORDER: readonly Rarity[] = ['UR', 'SR', 'R', 'C'];
+
+/**
+ * Single source of truth for pack slot drop probabilities (in exact integer percent, sum === 100).
+ * Both rollPackCards() and getPackDropRates() read exclusively from these constants.
+ */
+export const PACK_NORMAL_SLOT_PERCENT: Readonly<Record<Rarity, number>> = {
+  UR: 4,
+  SR: 14,
+  R: 32,
+  C: 50,
+};
+
+export const PACK_GUARANTEED_SLOT_PERCENT: Readonly<Record<Rarity, number>> = {
+  UR: 14,
+  SR: 31,
+  R: 55,
+  C: 0,
+};
 
 export function buildStarterOwnedCards(): Record<string, number> {
   const owned: Record<string, number> = {};
@@ -324,11 +347,44 @@ export interface RewardPackOpening {
   pulled: PackResultCard[];
 }
 
+export interface PackRarityDropRate {
+  rarity: Rarity;
+  cardCount: number;
+  normalSlotRate: number; // percentage 0..100
+  guaranteedSlotRate: number; // percentage 0..100
+  perCardNormalRate: number; // percentage 0..100
+  perCardGuaranteedRate: number; // percentage 0..100
+  cards: CardDef[];
+}
+
+export interface PackDropRates {
+  packType: PackType;
+  packName: string;
+  totalCardsInPool: number;
+  cardsPerPack: number;
+  normalSlotCount: number;
+  guaranteedSlotCount: number;
+  byRarity: Record<Rarity, PackRarityDropRate>;
+  orderedRarities: PackRarityDropRate[];
+  normalSlotTotal: number;
+  guaranteedSlotTotal: number;
+}
+
+const POOL_COLOR_ORDER: Record<Color, number> = {
+  red: 0,
+  blue: 1,
+  green: 2,
+  pink: 3,
+  white: 4,
+  black: 5,
+  rainbow: 6,
+};
+
 function pickRandomByRarity(pool: CardDef[], rng: () => number): CardDef {
   return pool[Math.floor(rng() * pool.length) % pool.length];
 }
 
-function filterPackPool(packType: PackType): CardDef[] {
+export function getPackPool(packType: PackType): CardDef[] {
   if (packType === 'red_blue') {
     return ALL_CARDS.filter((c) => c.color === 'red' || c.color === 'blue');
   }
@@ -341,12 +397,120 @@ function filterPackPool(packType: PackType): CardDef[] {
   return ALL_CARDS;
 }
 
+export function getPackDropRates(packType: PackType): PackDropRates {
+  const pool = getPackPool(packType);
+  const packInfo = PACK_INFO_MAP[packType];
+  const sortPoolCards = (cards: CardDef[]) =>
+    [...cards].sort(
+      (a, b) =>
+        POOL_COLOR_ORDER[a.color] - POOL_COLOR_ORDER[b.color] ||
+        a.cost - b.cost ||
+        a.name.localeCompare(b.name, 'ja')
+    );
+
+  const grouped: Record<Rarity, CardDef[]> = {
+    UR: sortPoolCards(pool.filter((c) => c.rarity === 'UR')),
+    SR: sortPoolCards(pool.filter((c) => c.rarity === 'SR')),
+    R: sortPoolCards(pool.filter((c) => c.rarity === 'R')),
+    C: sortPoolCards(pool.filter((c) => c.rarity === 'C')),
+  };
+
+  // Compute effective slot probabilities mirroring rollPackCards' exact cutoff & fallback behavior
+  const normalRates: Record<Rarity, number> = { UR: 0, SR: 0, R: 0, C: 0 };
+  let normalCarry = 0;
+  for (const rarity of PACK_RARITY_ORDER) {
+    const base = PACK_NORMAL_SLOT_PERCENT[rarity];
+    if (rarity === 'C') {
+      if (grouped.C.length > 0) {
+        normalRates.C = base + normalCarry;
+      } else {
+        // Fallback evenly across entire pool if C bucket were empty
+        for (const rKey of PACK_RARITY_ORDER) {
+          normalRates[rKey] += ((base + normalCarry) * grouped[rKey].length) / Math.max(1, pool.length);
+        }
+      }
+    } else if (grouped[rarity].length > 0) {
+      normalRates[rarity] = base + normalCarry;
+      normalCarry = 0;
+    } else {
+      normalCarry += base;
+    }
+  }
+
+  const guaranteedRates: Record<Rarity, number> = { UR: 0, SR: 0, R: 0, C: 0 };
+  let guaranteedCarry = 0;
+  for (const rarity of ['UR', 'SR', 'R'] as const) {
+    const base = PACK_GUARANTEED_SLOT_PERCENT[rarity];
+    if (rarity === 'R') {
+      if (grouped.R.length > 0) {
+        guaranteedRates.R = base + guaranteedCarry;
+      } else {
+        for (const rKey of PACK_RARITY_ORDER) {
+          guaranteedRates[rKey] +=
+            ((base + guaranteedCarry) * grouped[rKey].length) / Math.max(1, pool.length);
+        }
+      }
+    } else if (grouped[rarity].length > 0) {
+      guaranteedRates[rarity] = base + guaranteedCarry;
+      guaranteedCarry = 0;
+    } else {
+      guaranteedCarry += base;
+    }
+  }
+
+  const orderedRarities: PackRarityDropRate[] = PACK_RARITY_ORDER.map((rarity) => {
+    const cards = grouped[rarity];
+    const cardCount = cards.length;
+    const normalSlotRate = normalRates[rarity];
+    const guaranteedSlotRate = guaranteedRates[rarity];
+    return {
+      rarity,
+      cardCount,
+      normalSlotRate,
+      guaranteedSlotRate,
+      perCardNormalRate: cardCount > 0 ? normalSlotRate / cardCount : 0,
+      perCardGuaranteedRate: cardCount > 0 ? guaranteedSlotRate / cardCount : 0,
+      cards,
+    };
+  });
+
+  const byRarity = Object.fromEntries(
+    orderedRarities.map((entry) => [entry.rarity, entry])
+  ) as Record<Rarity, PackRarityDropRate>;
+
+  const normalSlotTotal = orderedRarities.reduce((sum, entry) => sum + entry.normalSlotRate, 0);
+  const guaranteedSlotTotal = orderedRarities.reduce(
+    (sum, entry) => sum + entry.guaranteedSlotRate,
+    0
+  );
+
+  return {
+    packType,
+    packName: packInfo.name,
+    totalCardsInPool: pool.length,
+    cardsPerPack: PACK_CARDS_PER_PACK,
+    normalSlotCount: PACK_NORMAL_SLOT_COUNT,
+    guaranteedSlotCount: PACK_GUARANTEED_SLOT_COUNT,
+    byRarity,
+    orderedRarities,
+    normalSlotTotal,
+    guaranteedSlotTotal,
+  };
+}
+
+export function formatDropRatePercent(percent: number, decimals = 2): string {
+  if (percent <= 0) return '0%';
+  if (Number.isInteger(percent)) return `${percent.toFixed(1)}%`;
+  const fixed = percent.toFixed(decimals);
+  return `${fixed}%`;
+}
+
 export function rollPackCards(
   ownedCards: Record<string, number>,
   packType: PackType = 'standard',
   rng: () => number = Math.random
 ): { nextOwned: Record<string, number>; pulled: PackResultCard[] } {
-  const pool = filterPackPool(packType);
+  const pool = getPackPool(packType);
   const byRarity = {
     C: pool.filter((c) => c.rarity === 'C'),
     R: pool.filter((c) => c.rarity === 'R'),
@@ -354,16 +518,25 @@ export function rollPackCards(
     UR: pool.filter((c) => c.rarity === 'UR'),
   };
 
+  const normalUrCutoff = PACK_NORMAL_SLOT_PERCENT.UR / 100;
+  const normalSrCutoff = (PACK_NORMAL_SLOT_PERCENT.UR + PACK_NORMAL_SLOT_PERCENT.SR) / 100;
+  const normalRCutoff =
+    (PACK_NORMAL_SLOT_PERCENT.UR + PACK_NORMAL_SLOT_PERCENT.SR + PACK_NORMAL_SLOT_PERCENT.R) / 100;
+
+  const guaranteedUrCutoff = PACK_GUARANTEED_SLOT_PERCENT.UR / 100;
+  const guaranteedSrCutoff =
+    (PACK_GUARANTEED_SLOT_PERCENT.UR + PACK_GUARANTEED_SLOT_PERCENT.SR) / 100;
+
   const rollCard = (guaranteedHigh: boolean): CardDef => {
     const r = rng();
     if (guaranteedHigh) {
-      if (r < 0.14 && byRarity.UR.length > 0) return pickRandomByRarity(byRarity.UR, rng);
-      if (r < 0.45 && byRarity.SR.length > 0) return pickRandomByRarity(byRarity.SR, rng);
+      if (r < guaranteedUrCutoff && byRarity.UR.length > 0) return pickRandomByRarity(byRarity.UR, rng);
+      if (r < guaranteedSrCutoff && byRarity.SR.length > 0) return pickRandomByRarity(byRarity.SR, rng);
       return pickRandomByRarity(byRarity.R.length > 0 ? byRarity.R : pool, rng);
     } else {
-      if (r < 0.04 && byRarity.UR.length > 0) return pickRandomByRarity(byRarity.UR, rng);
-      if (r < 0.18 && byRarity.SR.length > 0) return pickRandomByRarity(byRarity.SR, rng);
-      if (r < 0.5 && byRarity.R.length > 0) return pickRandomByRarity(byRarity.R, rng);
+      if (r < normalUrCutoff && byRarity.UR.length > 0) return pickRandomByRarity(byRarity.UR, rng);
+      if (r < normalSrCutoff && byRarity.SR.length > 0) return pickRandomByRarity(byRarity.SR, rng);
+      if (r < normalRCutoff && byRarity.R.length > 0) return pickRandomByRarity(byRarity.R, rng);
       return pickRandomByRarity(byRarity.C.length > 0 ? byRarity.C : pool, rng);
     }
   };
@@ -371,8 +544,8 @@ export function rollPackCards(
   const nextOwned = { ...ownedCards };
   const pulled: PackResultCard[] = [];
 
-  for (let i = 0; i < 5; i++) {
-    const card = rollCard(i === 4); // 5th card guaranteed R/SR/UR!
+  for (let i = 0; i < PACK_CARDS_PER_PACK; i++) {
+    const card = rollCard(i === PACK_CARDS_PER_PACK - 1); // 5th card guaranteed R/SR/UR!
     const prev = nextOwned[card.id] ?? 0;
     const next = prev + 1;
     nextOwned[card.id] = next;

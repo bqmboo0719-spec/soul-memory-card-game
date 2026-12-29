@@ -213,8 +213,11 @@ export const CardView: React.FC<CardViewProps> = ({
     count: effectiveSoulReq[c]!,
   }));
 
+  const rarityClass = `card-rarity-${card.rarity.toLowerCase()}`;
+
   const classes = [
     'tcg-card',
+    rarityClass,
     size === 'compact' ? 'compact' : size === 'mini' ? 'mini' : '',
     isBlocker ? 'is-blocker' : '',
     isHaste ? 'is-haste' : '',
@@ -246,6 +249,7 @@ export const CardView: React.FC<CardViewProps> = ({
   return (
     <div
       className={classes}
+      data-rarity={card.rarity}
       data-blocker={isBlocker ? 'true' : undefined}
       data-haste={isHaste ? 'true' : undefined}
       data-overflow={isOverflow ? 'true' : undefined}

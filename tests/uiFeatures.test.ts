@@ -1,0 +1,224 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { ALL_CARDS } from '../shared/cards';
+import { applyAction, createInitialGameState } from '../shared/engine';
+import { CardDef, Rarity } from '../shared/types';
+import { BattleBoard } from '../src/components/BattleBoard';
+import { CardView } from '../src/components/CardView';
+import {
+  CARD_RARITY_ORDER,
+  DeckBuilder,
+  sortCards,
+} from '../src/components/DeckBuilder';
+import { createDefaultProfile } from '../src/store/collection';
+
+const INDEX_CSS = fs.readFileSync(
+  path.resolve(__dirname, '../src/index.css'),
+  'utf8'
+);
+
+function findCardByRarity(rarity: Rarity): CardDef {
+  const card = ALL_CARDS.find((c) => c.rarity === rarity);
+  if (!card) throw new Error(`No card found with rarity ${rarity}`);
+  return card;
+}
+
+describe('Rarity Card Border Effects & Unclipped Hand Tray UI', () => {
+  it('renders CardView with tiered rarity classes and data-rarity attributes for C, R, SR, and UR', () => {
+    const rarities: Rarity[] = ['C', 'R', 'SR', 'UR'];
+    for (const rarity of rarities) {
+      const card = findCardByRarity(rarity);
+      const html = renderToStaticMarkup(
+        React.createElement(CardView, {
+          card,
+          playable: true,
+          selected: rarity === 'UR',
+        })
+      );
+      expect(html).toContain(`card-rarity-${rarity.toLowerCase()}`);
+      expect(html).toContain(`data-rarity="${rarity}"`);
+      expect(html).toContain(`rarity-badge rarity-${rarity}`);
+      expect(html).toContain(card.name);
+    }
+  });
+
+  it('renders BattleBoard SSR with hand/battlefield/field/graveyard rarity classes and unclipped hand tray', () => {
+    const cCard = findCardByRarity('C');
+    const rCard = findCardByRarity('R');
+    const srCard = findCardByRarity('SR');
+    const urCard = findCardByRarity('UR');
+    const fieldCard = ALL_CARDS.find((c) => c.type === 'field')!;
+
+    let state = createInitialGameState({
+      player0Name: 'ユウキ',
+      player1Name: 'ライバル',
+      player0Deck: Array.from({ length: 40 }, (_, i) =>
+        [cCard.id, rCard.id, srCard.id, urCard.id][i % 4]
+      ),
+      player1Deck: Array.from({ length: 40 }, () => cCard.id),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = applyAction(state, { type: 'MULLIGAN', playerId: 0, returnInstanceIds: [] }).state;
+    state = applyAction(state, { type: 'MULLIGAN', playerId: 1, returnInstanceIds: [] }).state;
+
+    state.players[0].fieldZone.push({
+      instanceId: 'field_test_1',
+      cardId: fieldCard.id,
+      owner: 0,
+    });
+    state.players[0].graveyard.push({
+      instanceId: 'grave_test_1',
+      cardId: urCard.id,
+      owner: 0,
+    });
+
+    const html = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state,
+        viewerId: 0,
+        mode: 'cpu',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+
+    expect(html).toContain('data-zone="my-hand"');
+    expect(html).toContain('hand-cards');
+    expect(html).toContain('hand-card-slot');
+    expect(html).toContain('card-rarity-c');
+    expect(html).toContain('card-rarity-r');
+    expect(html).toContain('card-rarity-sr');
+    expect(html).toContain('card-rarity-ur');
+    expect(html).toContain(`field-chip card-rarity-${fieldCard.rarity.toLowerCase()}`);
+    expect(html).toContain(`grave-top-card card-rarity-${urCard.rarity.toLowerCase()}`);
+  });
+
+  it('defines tiered rarity border rules, reduced-motion support, and generous hand-tray headroom in src/index.css', () => {
+    expect(INDEX_CSS).toContain('.tcg-card.card-rarity-c');
+    expect(INDEX_CSS).toContain('.tcg-card.card-rarity-r');
+    expect(INDEX_CSS).toContain('.tcg-card.card-rarity-sr');
+    expect(INDEX_CSS).toContain('.tcg-card.card-rarity-ur');
+    expect(INDEX_CSS).toContain('.tcg-card.card-rarity-sr::before');
+    expect(INDEX_CSS).toContain('.tcg-card.card-rarity-sr::after');
+    expect(INDEX_CSS).toContain('.tcg-card.card-rarity-ur::before');
+    expect(INDEX_CSS).toContain('.tcg-card.card-rarity-ur::after');
+    expect(INDEX_CSS).toContain('@media (prefers-reduced-motion: reduce)');
+
+    // Verify .hand-cards top padding gives generous headroom (>= 48px) and does not pull into action bar
+    const handCardsMatch = INDEX_CSS.match(/\.hand-cards\s*\{([^}]+)\}/);
+    expect(handCardsMatch).not.toBeNull();
+    const handCardsRule = handCardsMatch![1];
+    const padMatch = handCardsRule.match(/padding:\s*(\d+)px\s+(\d+)px\s+(\d+)px/);
+    expect(padMatch).not.toBeNull();
+    expect(Number(padMatch![1])).toBeGreaterThanOrEqual(48);
+    expect(Number(padMatch![2])).toBeGreaterThanOrEqual(20);
+    expect(Number(padMatch![3])).toBeGreaterThanOrEqual(18);
+    expect(handCardsRule).toContain('margin-top: 0');
+
+    // Verify .unit-lane also has generous padding so hovered/selected/tapped units do not clip
+    const unitLaneMatch = INDEX_CSS.match(/\.unit-lane\s*\{([^}]+)\}/);
+    expect(unitLaneMatch).not.toBeNull();
+    const unitPadMatch = unitLaneMatch![1].match(/padding:\s*(\d+)px\s+(\d+)px/);
+    expect(unitPadMatch).not.toBeNull();
+    expect(Number(unitPadMatch![1])).toBeGreaterThanOrEqual(16);
+    expect(Number(unitPadMatch![2])).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe('DeckBuilder Rarity Sorting & SSR Integration', () => {
+  it('sorts cards accurately by rarity descending (UR->SR->R->C) and ascending (C->R->SR->UR) with stable tie-breakers', () => {
+    const originalIds = ALL_CARDS.map((c) => c.id);
+
+    const desc = sortCards(ALL_CARDS, 'rarity_desc');
+    expect(desc.length).toBe(ALL_CARDS.length);
+    // Input array is never mutated
+    expect(ALL_CARDS.map((c) => c.id)).toEqual(originalIds);
+
+    // Strictly non-increasing rarity rank: UR (3) -> SR (2) -> R (1) -> C (0)
+    for (let i = 1; i < desc.length; i++) {
+      const prevRank = CARD_RARITY_ORDER[desc[i - 1].rarity];
+      const currRank = CARD_RARITY_ORDER[desc[i].rarity];
+      expect(prevRank).toBeGreaterThanOrEqual(currRank);
+      if (prevRank === currRank) {
+        expect(desc[i - 1].cost).toBeLessThanOrEqual(desc[i].cost);
+      }
+    }
+    expect(desc[0].rarity).toBe('UR');
+    expect(desc[desc.length - 1].rarity).toBe('C');
+
+    const asc = sortCards(ALL_CARDS, 'rarity_asc');
+    expect(asc.length).toBe(ALL_CARDS.length);
+    // Strictly non-decreasing rarity rank: C (0) -> R (1) -> SR (2) -> UR (3)
+    for (let i = 1; i < asc.length; i++) {
+      const prevRank = CARD_RARITY_ORDER[asc[i - 1].rarity];
+      const currRank = CARD_RARITY_ORDER[asc[i].rarity];
+      expect(prevRank).toBeLessThanOrEqual(currRank);
+      if (prevRank === currRank) {
+        expect(asc[i - 1].cost).toBeLessThanOrEqual(asc[i].cost);
+      }
+    }
+    expect(asc[0].rarity).toBe('C');
+    expect(asc[asc.length - 1].rarity).toBe('UR');
+
+    // Cost and power sorts also preserve exact order without interference
+    const byCostAsc = sortCards(ALL_CARDS, 'cost_asc');
+    for (let i = 1; i < byCostAsc.length; i++) {
+      expect(byCostAsc[i - 1].cost).toBeLessThanOrEqual(byCostAsc[i].cost);
+    }
+
+    const byPowerDesc = sortCards(ALL_CARDS, 'power_desc');
+    const unitIndices = byPowerDesc
+      .map((c, idx) => (c.type === 'unit' ? idx : -1))
+      .filter((i) => i >= 0);
+    const nonUnitIndices = byPowerDesc
+      .map((c, idx) => (c.type !== 'unit' ? idx : -1))
+      .filter((i) => i >= 0);
+    expect(Math.max(...unitIndices)).toBeLessThan(Math.min(...nonUnitIndices));
+  });
+
+  it('renders DeckBuilder catalog and overview with rarity sort options and sorted card order', () => {
+    const profile = createDefaultProfile();
+
+    const descHtml = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile,
+        onUpdateProfile: () => {},
+        initialSort: 'rarity_desc',
+      })
+    );
+    expect(descHtml).toContain('レア度高い順（UR→SR→R→C）');
+    expect(descHtml).toContain('レア度低い順（C→R→SR→UR）');
+    expect(descHtml).toContain('data-testid="catalog-sort-select"');
+    expect(descHtml).toContain('data-testid="deck-sort-select"');
+
+    // First rendered card in catalog under rarity_desc must be UR
+    const firstDescCardRarity = descHtml.match(/class="tcg-card card-rarity-([a-z]+)/)?.[1];
+    expect(firstDescCardRarity).toBe('ur');
+
+    const ascHtml = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile,
+        onUpdateProfile: () => {},
+        initialSort: 'rarity_asc',
+      })
+    );
+    const firstAscCardRarity = ascHtml.match(/class="tcg-card card-rarity-([a-z]+)/)?.[1];
+    expect(firstAscCardRarity).toBe('c');
+
+    // Overview mode also renders the deck sort selector cleanly
+    const overviewHtml = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile,
+        onUpdateProfile: () => {},
+        initialView: 'overview',
+        initialDeckSort: 'rarity_desc',
+      })
+    );
+    expect(overviewHtml).toContain('data-testid="deck-overview-view"');
+    expect(overviewHtml).toContain('レア度高い順（UR→SR→R→C）');
+  });
+});

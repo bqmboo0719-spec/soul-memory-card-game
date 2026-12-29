@@ -875,7 +875,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     />
                   ))}
                   <div
-                    className="grave-top-card"
+                    className={`grave-top-card card-rarity-${topGraveDef.rarity.toLowerCase()}`}
+                    data-rarity={topGraveDef.rarity}
                     style={{
                       background: COLOR_META[topGraveDef.color].bgGrad,
                       borderColor: COLOR_META[topGraveDef.color].hex,
@@ -1269,7 +1270,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       return (
                         <div
                           key={f.instanceId}
-                          className="field-chip"
+                          className={`field-chip card-rarity-${def.rarity.toLowerCase()}`}
+                          data-rarity={def.rarity}
                           style={{ background: COLOR_META[def.color].bgGrad }}
                           onClick={() => openZoomField(oppId, def)}
                           onMouseEnter={() => setHoveredCard(def)}
@@ -1504,7 +1506,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       return (
                         <div
                           key={f.instanceId}
-                          className="field-chip"
+                          className={`field-chip card-rarity-${def.rarity.toLowerCase()}`}
+                          data-rarity={def.rarity}
                           style={{ background: COLOR_META[def.color].bgGrad }}
                           onClick={() => openZoomField(viewerId, def)}
                           onMouseEnter={() => setHoveredCard(def)}
@@ -2068,12 +2071,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   先攻：<strong>{state.players[state.firstPlayer].name}</strong>（1ターン目ドローなし・エナジー0開始）
                 </p>
                 <div
+                  className="modal-card-grid"
                   style={{
                     display: 'flex',
                     gap: 10,
                     flexWrap: 'wrap',
                     justifyContent: 'center',
-                    marginBottom: 18,
+                    marginBottom: 14,
                   }}
                 >
                   {me.hand.map((c) => {
@@ -2154,12 +2158,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               );
             })()}
             <div
+              className="modal-card-grid"
               style={{
                 display: 'flex',
                 gap: 12,
                 flexWrap: 'wrap',
                 justifyContent: 'center',
-                margin: '16px 0',
+                margin: '10px 0',
               }}
             >
               {prompt.blockerCandidateIds.map((uid) => {
@@ -2221,12 +2226,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               </button>
             </div>
             <div
+              className="modal-card-grid"
               style={{
                 display: 'flex',
                 gap: 10,
                 flexWrap: 'wrap',
                 justifyContent: 'center',
-                margin: '14px 0',
+                margin: '10px 0',
               }}
             >
               {prompt.candidateInstanceIds.map((cid) => {
@@ -2291,12 +2297,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               選択中: {graveSelected.length} / 最大 {prompt.maxSelect}枚
             </p>
             <div
+              className="modal-card-grid"
               style={{
                 display: 'flex',
                 gap: 10,
                 flexWrap: 'wrap',
                 justifyContent: 'center',
-                margin: '14px 0',
+                margin: '10px 0',
               }}
             >
               {prompt.candidateInstanceIds.map((cid) => {
@@ -2398,12 +2405,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 : '選択したカードをソウルから手札に戻します。'}
             </p>
             <div
+              className="modal-card-grid"
               style={{
                 display: 'flex',
                 gap: 10,
                 flexWrap: 'wrap',
                 justifyContent: 'center',
-                margin: '14px 0',
+                margin: '10px 0',
               }}
             >
               {prompt.candidateInstanceIds.map((cid) => {
@@ -2468,12 +2476,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               選択中: {deckSelected.length} / 最大 {prompt.maxSelect}体（選択後、山札は自動でシャッフルされます／登場時効果は発動しません）
             </p>
             <div
+              className="modal-card-grid"
               style={{
                 display: 'flex',
                 gap: 10,
                 flexWrap: 'wrap',
                 justifyContent: 'center',
-                margin: '14px 0',
+                margin: '10px 0',
               }}
             >
               {prompt.candidateCards.map((c) => {
@@ -2581,6 +2590,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               </p>
             ) : (
               <div
+                className="modal-card-grid"
                 style={{
                   display: 'flex',
                   gap: 10,

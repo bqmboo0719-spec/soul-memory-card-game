@@ -306,6 +306,262 @@ button:disabled {
   z-index: 10;
 }
 
+/* --- Subtle, Tasteful Tiered Rarity Border & Rim Effects (C < R < SR < UR) --- */
+.tcg-card.card-rarity-c {
+  border-color: rgba(226, 232, 240, 0.24);
+}
+
+.tcg-card.card-rarity-r {
+  border-color: rgba(125, 211, 252, 0.54);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.42),
+    inset 0 0 0 1px rgba(186, 230, 253, 0.18),
+    0 0 9px rgba(56, 189, 248, 0.16),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.tcg-card.card-rarity-r::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(224, 242, 254, 0.72) 0%,
+    rgba(56, 189, 248, 0.34) 48%,
+    rgba(241, 245, 249, 0.58) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.tcg-card.card-rarity-sr {
+  border-color: rgba(245, 208, 130, 0.74);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.46),
+    0 0 11px rgba(245, 158, 11, 0.25),
+    0 0 5px rgba(217, 70, 239, 0.17),
+    0 6px 18px rgba(0, 0, 0, 0.58);
+}
+
+.tcg-card.card-rarity-sr::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(
+    135deg,
+    rgba(254, 243, 199, 0.9) 0%,
+    rgba(245, 158, 11, 0.65) 36%,
+    rgba(232, 121, 249, 0.62) 70%,
+    rgba(253, 230, 138, 0.88) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.tcg-card.card-rarity-sr::after {
+  content: '';
+  position: absolute;
+  inset: -12% -55%;
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    rgba(254, 243, 199, 0.16) 47%,
+    rgba(245, 208, 254, 0.18) 51%,
+    transparent 60%
+  );
+  transform: translateX(-65%);
+  animation: srEdgeGlint 6.2s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tcg-card.card-rarity-ur {
+  border-color: rgba(253, 224, 71, 0.84);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 249, 195, 0.56),
+    0 0 13px rgba(250, 204, 21, 0.34),
+    0 0 6px rgba(125, 211, 252, 0.22),
+    0 6px 18px rgba(0, 0, 0, 0.6);
+  animation: urBorderBreath 4.4s ease-in-out infinite;
+}
+
+.tcg-card.card-rarity-ur::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(
+    130deg,
+    rgba(254, 249, 195, 0.96) 0%,
+    rgba(251, 191, 36, 0.86) 22%,
+    rgba(186, 230, 253, 0.84) 46%,
+    rgba(233, 213, 255, 0.86) 68%,
+    rgba(253, 224, 71, 0.94) 88%,
+    rgba(254, 249, 195, 0.96) 100%
+  );
+  background-size: 240% 240%;
+  animation: urRimShimmer 7s ease-in-out infinite;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.tcg-card.card-rarity-ur::after {
+  content: '';
+  position: absolute;
+  inset: -14% -58%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(254, 249, 195, 0.16) 44%,
+    rgba(186, 230, 253, 0.2) 50%,
+    rgba(233, 213, 255, 0.18) 55%,
+    transparent 64%
+  );
+  transform: translateX(-70%);
+  animation: urHoloSheen 5.4s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes srEdgeGlint {
+  0%,
+  56% {
+    transform: translateX(-70%);
+    opacity: 0;
+  }
+  68% {
+    opacity: 0.95;
+  }
+  88% {
+    transform: translateX(70%);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(70%);
+    opacity: 0;
+  }
+}
+
+@keyframes urBorderBreath {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgba(254, 249, 195, 0.5),
+      0 0 12px rgba(250, 204, 21, 0.3),
+      0 0 5px rgba(125, 211, 252, 0.2),
+      0 6px 18px rgba(0, 0, 0, 0.6);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(254, 249, 195, 0.64),
+      0 0 17px rgba(250, 204, 21, 0.44),
+      0 0 9px rgba(192, 132, 252, 0.26),
+      0 6px 18px rgba(0, 0, 0, 0.62);
+  }
+}
+
+@keyframes urRimShimmer {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes urHoloSheen {
+  0%,
+  46% {
+    transform: translateX(-72%);
+    opacity: 0;
+  }
+  60% {
+    opacity: 0.95;
+  }
+  86% {
+    transform: translateX(72%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(72%);
+    opacity: 0;
+  }
+}
+
+/* Compact battlefield field chips & graveyard mini card subtle rarity rims */
+.field-chip.card-rarity-r {
+  border-color: rgba(125, 211, 252, 0.62);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.32);
+}
+
+.field-chip.card-rarity-sr {
+  border-color: rgba(245, 208, 130, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.42),
+    0 0 8px rgba(245, 158, 11, 0.22);
+}
+
+.field-chip.card-rarity-ur {
+  border-color: rgba(253, 224, 71, 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 249, 195, 0.5),
+    0 0 10px rgba(250, 204, 21, 0.3),
+    0 0 5px rgba(186, 230, 253, 0.22);
+}
+
+.grave-top-card.card-rarity-r {
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 1px rgba(186, 230, 253, 0.38),
+    inset 0 0 14px rgba(0, 0, 0, 0.45);
+}
+
+.grave-top-card.card-rarity-sr {
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.7),
+    0 0 8px rgba(245, 158, 11, 0.25),
+    inset 0 0 0 1px rgba(253, 230, 138, 0.5),
+    inset 0 0 14px rgba(0, 0, 0, 0.45);
+}
+
+.grave-top-card.card-rarity-ur {
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.72),
+    0 0 10px rgba(250, 204, 21, 0.34),
+    inset 0 0 0 1.5px rgba(254, 249, 195, 0.62),
+    inset 0 0 14px rgba(0, 0, 0, 0.45);
+}
+
 .tcg-card.is-blocker {
   border-color: rgba(253, 224, 71, 0.68);
   box-shadow:
@@ -510,6 +766,18 @@ button:disabled {
 .tcg-card.tapped .overflow-aura-layer {
   animation: none;
   opacity: 0.5;
+}
+
+.tcg-card.tapped.card-rarity-ur,
+.tcg-card.tapped.card-rarity-ur::before,
+.tcg-card.tapped.card-rarity-ur::after,
+.tcg-card.tapped.card-rarity-sr::after {
+  animation: none;
+}
+
+.tcg-card.tapped.card-rarity-sr::after,
+.tcg-card.tapped.card-rarity-ur::after {
+  opacity: 0;
 }
 
 @keyframes keywordAuraBreath {
@@ -1543,8 +1811,8 @@ button:disabled {
   justify-content: safe center;
   gap: 8px;
   overflow-x: auto;
-  padding: 6px 4px;
-  min-height: 168px;
+  padding: 18px 16px;
+  min-height: 192px;
   flex: 1;
 }
 
@@ -2085,7 +2353,7 @@ button.table-pile:hover .pile-count-badge {
   );
   border: 1px solid rgba(56, 189, 248, 0.24);
   border-radius: 14px;
-  padding: 10px 12px 6px;
+  padding: 8px 12px 6px;
   box-shadow:
     0 10px 28px rgba(0, 0, 0, 0.5),
     inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -2096,7 +2364,7 @@ button.table-pile:hover .pile-count-badge {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .hand-tray-title-group {
@@ -2136,6 +2404,8 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .hand-action-bar {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2245,8 +2515,8 @@ button.table-pile:hover .pile-count-badge {
   justify-content: safe center;
   gap: 8px;
   overflow-x: auto;
-  padding: 24px 16px 12px;
-  margin-top: -6px;
+  padding: 52px 28px 22px;
+  margin-top: 0;
 }
 
 .hand-cards.is-overlapping {
@@ -2271,17 +2541,17 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .hand-card-slot:hover {
-  transform: translateY(-20px) scale(1.09) rotate(0deg);
+  transform: translateY(-16px) scale(1.07) rotate(0deg);
   z-index: 45 !important;
 }
 
 .hand-card-slot.is-selected {
-  transform: translateY(-15px) scale(1.06) rotate(0deg);
+  transform: translateY(-12px) scale(1.05) rotate(0deg);
   z-index: 38 !important;
 }
 
 .hand-card-slot.is-selected:hover {
-  transform: translateY(-22px) scale(1.1) rotate(0deg);
+  transform: translateY(-18px) scale(1.08) rotate(0deg);
   z-index: 48 !important;
 }
 
@@ -2294,6 +2564,10 @@ button.table-pile:hover .pile-count-badge {
 }
 
 @media (max-width: 780px) {
+  .hand-cards {
+    padding: 48px 20px 18px;
+  }
+
   .hand-card-slot {
     transform: none;
   }
@@ -2638,6 +2912,10 @@ button.table-pile:hover .pile-count-badge {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
 }
 
+.modal-card-grid {
+  padding: 12px 8px;
+}
+
 /* Pack opening animation */
 .pack-card-slot {
   perspective: 900px;
@@ -2767,7 +3045,7 @@ button.table-pile:hover .pile-count-badge {
   grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
   gap: 18px 14px;
   justify-items: center;
-  padding: 6px 2px 12px;
+  padding: 14px 8px 16px;
 }
 
 .deck-overview-slot {
@@ -2986,7 +3264,7 @@ button.table-pile:hover .pile-count-badge {
 .zoom-card-showcase {
   display: flex;
   justify-content: center;
-  padding: 18px 8px;
+  padding: 26px 18px;
 }
 
 .zoom-card-scale {
@@ -4199,7 +4477,7 @@ button.table-pile:hover .pile-count-badge {
   flex-wrap: wrap;
   gap: 18px 20px;
   width: 100%;
-  padding: 14px 8px;
+  padding: 22px 14px 16px;
 }
 
 .pack-card-stage-slot {
@@ -4640,7 +4918,7 @@ button.table-pile:hover .pile-count-badge {
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
-  padding: 14px;
+  padding: 18px 16px;
 }
 
 .pack-batch-card-item {
@@ -5592,4 +5870,283 @@ button.table-pile:hover .pile-count-badge {
   color: #cbd5e1;
   font-size: 12.5px;
   font-weight: 700;
+}
+
+/* =========================================================================
+   PACK SHOP DROP RATES (提供割合サマリー＆詳細モーダル)
+   ========================================================================= */
+.pack-rate-summary {
+  margin-top: 12px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(7, 11, 24, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pack-rate-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+
+.pack-rate-detail-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.16);
+  color: #bae6fd;
+  font-size: 10.5px;
+  font-weight: 800;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.pack-rate-detail-link:hover {
+  background: rgba(14, 165, 233, 0.3);
+  border-color: #7dd3fc;
+}
+
+.pack-rate-slot-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pack-rate-slot-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+
+.pack-rate-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pack-rate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}
+
+.pack-rate-pill.rate-ur {
+  border-color: rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+}
+
+.pack-rate-pill.rate-sr {
+  border-color: rgba(217, 70, 239, 0.55);
+  color: #f5d0fe;
+}
+
+.pack-rate-pill.rate-r {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+}
+
+.pack-rate-pill.rate-c {
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #cbd5e1;
+}
+
+.pack-rate-modal-btn {
+  background: rgba(7, 11, 24, 0.56);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #e2e8f0;
+}
+
+.pack-rate-modal {
+  max-width: 780px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pack-rate-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pack-rate-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pack-rate-section-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+  letter-spacing: 0.03em;
+}
+
+.pack-rate-table-wrap {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(8, 13, 26, 0.78);
+}
+
+.pack-rate-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.pack-rate-table th,
+.pack-rate-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  white-space: nowrap;
+}
+
+.pack-rate-table th {
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.pack-rate-table tfoot td {
+  font-weight: 900;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.65);
+  border-bottom: none;
+}
+
+.pack-rate-table .rate-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  color: #f1f5f9;
+}
+
+.pack-rate-table .rate-sub {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.pack-rate-card-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.pack-rate-card-group {
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(8, 13, 26, 0.68);
+  overflow: hidden;
+}
+
+.pack-rate-group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  background: rgba(15, 23, 42, 0.82);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.pack-rate-group-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.pack-rate-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.pack-rate-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.56);
+  font-size: 11.5px;
+}
+
+.pack-rate-card-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pack-rate-card-cost {
+  font-size: 10px;
+  font-weight: 800;
+  color: #7dd3fc;
+  flex-shrink: 0;
+}
+
+.pack-rate-card-name {
+  font-weight: 700;
+  color: #f1f5f9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pack-rate-card-odds {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.pack-rate-footnote {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.55;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px dashed rgba(148, 163, 184, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tcg-card.card-rarity-sr::after,
+  .tcg-card.card-rarity-ur,
+  .tcg-card.card-rarity-ur::before,
+  .tcg-card.card-rarity-ur::after {
+    animation: none;
+  }
+
+  .tcg-card.card-rarity-sr::after,
+  .tcg-card.card-rarity-ur::after {
+    opacity: 0;
+  }
 }
