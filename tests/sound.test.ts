@@ -357,9 +357,15 @@ describe('Rich Multi-Layer 3-Track BGM Compositions & Audio Engine', () => {
       'uiClick',
       'uiTab',
       'uiCancel',
+      'cardDraw',
+      'energyGain',
+      'soulCharge',
       'playUnit',
       'playOverflow',
       'attack',
+      'destroy',
+      'damage',
+      'heal',
       'turnChangeMine',
       'turnChangeOpp',
       'packTear',
@@ -374,6 +380,38 @@ describe('Rich Multi-Layer 3-Track BGM Compositions & Audio Engine', () => {
     for (const se of sampleSes) {
       expect(() => engine.playSe(se)).not.toThrow();
     }
+
+    // Dedicated tactile DCG battle SFX methods execute cleanly and scale heavy damage hits
+    const oscBeforeLight = ctx.oscillators.length;
+    engine.playLifeDamage(2);
+    const lightHitOscs = ctx.oscillators.length - oscBeforeLight;
+    const oscBeforeHeavy = ctx.oscillators.length;
+    engine.playLifeDamage(8);
+    const heavyHitOscs = ctx.oscillators.length - oscBeforeHeavy;
+    expect(lightHitOscs).toBeGreaterThan(0);
+    expect(heavyHitOscs).toBeGreaterThan(lightHitOscs);
+
+    expect(() => engine.playCardDraw(1)).not.toThrow();
+    expect(() => engine.playCardDraw(3)).not.toThrow();
+    expect(() => engine.playEnergyGain(1)).not.toThrow();
+    expect(() => engine.playEnergyGain(2)).not.toThrow();
+    expect(() => engine.playSoulCharge()).not.toThrow();
+    expect(() => engine.playLifeHeal()).not.toThrow();
+    expect(() => engine.playAttackClash()).not.toThrow();
+    expect(() => engine.playUnitDestroy()).not.toThrow();
+
+    // Respects SE mute cleanly
+    engine.setSeMuted(true);
+    const oscWhileSeMuted = ctx.oscillators.length;
+    engine.playCardDraw(2);
+    engine.playEnergyGain(2);
+    engine.playSoulCharge();
+    engine.playLifeDamage(7);
+    engine.playLifeHeal();
+    engine.playAttackClash();
+    engine.playUnitDestroy();
+    expect(ctx.oscillators.length).toBe(oscWhileSeMuted);
+    engine.setSeMuted(false);
 
     // Still only 1 cached noise buffer across all BGM + SE playback!
     expect(ctx.createBuffer).toHaveBeenCalledTimes(1);
@@ -395,5 +433,17 @@ describe('Rich Multi-Layer 3-Track BGM Compositions & Audio Engine', () => {
     expect(soundEngine.getCurrentBgmTrack()).toBe('lobby');
     soundEngine.stopLobbyBgm();
     expect(soundEngine.getCurrentBgmTrack()).toBe('none');
+
+    // All dedicated DCG battle SFX methods are 100% Node/SSR-safe
+    expect(() => soundEngine.playCardDraw()).not.toThrow();
+    expect(() => soundEngine.playCardDraw(2)).not.toThrow();
+    expect(() => soundEngine.playEnergyGain()).not.toThrow();
+    expect(() => soundEngine.playEnergyGain(3)).not.toThrow();
+    expect(() => soundEngine.playSoulCharge()).not.toThrow();
+    expect(() => soundEngine.playLifeDamage(3)).not.toThrow();
+    expect(() => soundEngine.playLifeDamage(8)).not.toThrow();
+    expect(() => soundEngine.playLifeHeal()).not.toThrow();
+    expect(() => soundEngine.playAttackClash()).not.toThrow();
+    expect(() => soundEngine.playUnitDestroy()).not.toThrow();
   });
 });

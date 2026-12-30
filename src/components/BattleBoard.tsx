@@ -51,10 +51,16 @@ import {
 } from '../../shared/types';
 import { getRankTier, PVP_MODE_META, RANK_TIER_MAP } from '../../shared/rating';
 import { BattleBgmVariant, soundEngine } from '../audio/sound';
+import {
+  ActionToastPayload,
+  detectBattleFeedback,
+} from './battleFeedback';
 import { CardBack } from './CardBack';
 import { CardView } from './CardView';
-import { MemoryGauge } from './MemoryGauge';
+import { EnergyGaugeFeedback, MemoryGauge } from './MemoryGauge';
 import { TutorialOverlay } from './TutorialOverlay';
+
+export { computeCpuStepDelayMs, detectBattleFeedback } from './battleFeedback';
 
 interface BattleBoardProps {
   state: GameState | ClientGameState;
@@ -273,11 +279,56 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const [zoomedCard, setZoomedCard] = useState<ZoomedCardState | null>(null);
   const [playCutIn, setPlayCutIn] = useState<PlayCutInState | null>(null);
   const [turnBanner, setTurnBanner] = useState<TurnBannerState | null>(null);
+  const [drawVfx, setDrawVfx] = useState<{
+    me: { key: number; amount: number } | null;
+    opp: { key: number; amount: number } | null;
+  }>({ me: null, opp: null });
+  const [soulVfx, setSoulVfx] = useState<{
+    me: { key: number; amount: number } | null;
+    opp: { key: number; amount: number } | null;
+  }>({ me: null, opp: null });
+  const [lifeVfx, setLifeVfx] = useState<{
+    me: { key: number; kind: 'damage' | 'heal'; amount: number; heavy?: boolean } | null;
+    opp: { key: number; kind: 'damage' | 'heal'; amount: number; heavy?: boolean } | null;
+  }>({ me: null, opp: null });
+  const [energyVfx, setEnergyVfx] = useState<EnergyGaugeFeedback | null>(null);
+  const [clashVfx, setClashVfx] = useState<{
+    me: { key: number; count: number } | null;
+    opp: { key: number; count: number } | null;
+  }>({ me: null, opp: null });
+  const [actionToast, setActionToast] = useState<(ActionToastPayload & { key: number }) | null>(
+    null
+  );
 
   const cutInTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const turnDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const turnHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vfxTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const sfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const vfxSeqRef = useRef(0);
   const ignoreNextZoomBackdropClickRef = useRef(false);
+
+  const scheduleVfxSlot = (slot: string, durationMs: number, onExpire: () => void) => {
+    const existing = vfxTimersRef.current.get(slot);
+    if (existing) clearTimeout(existing);
+    const handle = setTimeout(() => {
+      vfxTimersRef.current.delete(slot);
+      onExpire();
+    }, durationMs);
+    vfxTimersRef.current.set(slot, handle);
+  };
+
+  const scheduleSfxCue = (delayMs: number, fn: () => void) => {
+    if (delayMs <= 0) {
+      fn();
+      return;
+    }
+    const handle = setTimeout(() => {
+      sfxTimersRef.current.delete(handle);
+      fn();
+    }, delayMs);
+    sfxTimersRef.current.add(handle);
+  };
 
   // Battle BGM lifecycle (standard battle track for CPU/PvP, dedicated tower track for Spiral Tower)
   useEffect(() => {
@@ -294,61 +345,126 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       if (cutInTimerRef.current) clearTimeout(cutInTimerRef.current);
       if (turnDelayTimerRef.current) clearTimeout(turnDelayTimerRef.current);
       if (turnHideTimerRef.current) clearTimeout(turnHideTimerRef.current);
+      for (const t of vfxTimersRef.current.values()) clearTimeout(t);
+      vfxTimersRef.current.clear();
+      for (const t of sfxTimersRef.current) clearTimeout(t);
+      sfxTimersRef.current.clear();
     };
   }, []);
 
-  // State-driven Sound Effects, Card Play Cut-In, and Turn Change Banner
-  // (works reliably for both local player, CPU, and Online PvP opponent actions)
-  const prevAudioSnapRef = useRef<{
-    phase: GameState['phase'];
-    turnNumber: number;
-    activePlayer: PlayerId;
-    p0Life: number;
-    p1Life: number;
-    lastLogId: number;
-  } | null>(null);
+  // State-driven Sound Effects, Action VFX, Card Play Cut-In, and Turn Change Banner
+  // (works reliably for local player, CPU, Tutorial, and Online PvP opponent actions)
+  const prevStateRef = useRef<GameState | ClientGameState | null>(null);
 
   useEffect(() => {
-    const lastLogId = state.logs.length > 0 ? state.logs[state.logs.length - 1].id : 0;
-    const prev = prevAudioSnapRef.current;
-    prevAudioSnapRef.current = {
-      phase: state.phase,
-      turnNumber: state.turnNumber,
-      activePlayer: state.activePlayer,
-      p0Life: state.players[0].life,
-      p1Life: state.players[1].life,
-      lastLogId,
-    };
+    const prev = prevStateRef.current;
+    prevStateRef.current = state;
 
     if (!prev) return;
 
+    const delta = detectBattleFeedback(prev, state, viewerId);
+    const nextKey = () => {
+      vfxSeqRef.current += 1;
+      return Date.now() + vfxSeqRef.current;
+    };
+
+    // 1. Trigger crisp, non-blocking Action VFX popups & pulses
+    for (const d of delta.draws) {
+      const k = nextKey();
+      setDrawVfx((cur) => ({ ...cur, [d.side]: { key: k, amount: d.amount } }));
+      scheduleVfxSlot(`draw:${d.side}`, 680, () => {
+        setDrawVfx((cur) => (cur[d.side]?.key === k ? { ...cur, [d.side]: null } : cur));
+      });
+    }
+
+    for (const s of delta.soulCharges) {
+      const k = nextKey();
+      setSoulVfx((cur) => ({ ...cur, [s.side]: { key: k, amount: s.amount } }));
+      scheduleVfxSlot(`soul:${s.side}`, 680, () => {
+        setSoulVfx((cur) => (cur[s.side]?.key === k ? { ...cur, [s.side]: null } : cur));
+      });
+    }
+
+    for (const hit of delta.lifeDamages) {
+      const k = nextKey();
+      setLifeVfx((cur) => ({
+        ...cur,
+        [hit.side]: { key: k, kind: 'damage', amount: hit.amount, heavy: hit.heavy },
+      }));
+      scheduleVfxSlot(`life:${hit.side}`, hit.heavy ? 760 : 680, () => {
+        setLifeVfx((cur) => (cur[hit.side]?.key === k ? { ...cur, [hit.side]: null } : cur));
+      });
+    }
+
+    for (const heal of delta.lifeHeals) {
+      const k = nextKey();
+      setLifeVfx((cur) => ({
+        ...cur,
+        [heal.side]: { key: k, kind: 'heal', amount: heal.amount },
+      }));
+      scheduleVfxSlot(`life:${heal.side}`, 680, () => {
+        setLifeVfx((cur) => (cur[heal.side]?.key === k ? { ...cur, [heal.side]: null } : cur));
+      });
+    }
+
+    if (delta.energyGain) {
+      const k = nextKey();
+      const gain = delta.energyGain;
+      setEnergyVfx({ key: k, kind: 'gain', side: gain.side, amount: gain.amount });
+      scheduleVfxSlot('energy', 720, () => {
+        setEnergyVfx((cur) => (cur?.key === k ? null : cur));
+      });
+    } else if (delta.energyShifted) {
+      const k = nextKey();
+      const side = delta.energyShifted;
+      setEnergyVfx({ key: k, kind: 'shift', side });
+      scheduleVfxSlot('energy', 420, () => {
+        setEnergyVfx((cur) => (cur?.key === k ? null : cur));
+      });
+    }
+
+    if (delta.destroyedMyCount > 0) {
+      const k = nextKey();
+      setClashVfx((cur) => ({ ...cur, me: { key: k, count: delta.destroyedMyCount } }));
+      scheduleVfxSlot('clash:me', 620, () => {
+        setClashVfx((cur) => (cur.me?.key === k ? { ...cur, me: null } : cur));
+      });
+    }
+    if (delta.destroyedOppCount > 0) {
+      const k = nextKey();
+      setClashVfx((cur) => ({ ...cur, opp: { key: k, count: delta.destroyedOppCount } }));
+      scheduleVfxSlot('clash:opp', 620, () => {
+        setClashVfx((cur) => (cur.opp?.key === k ? { ...cur, opp: null } : cur));
+      });
+    }
+
+    if (delta.actionToast) {
+      const k = nextKey();
+      const toast = delta.actionToast;
+      setActionToast({ ...toast, key: k });
+      const toastMs = toast.tone === 'me' ? 880 : 1150;
+      scheduleVfxSlot('toast', toastMs, () => {
+        setActionToast((cur) => (cur?.key === k ? null : cur));
+      });
+    }
+
+    // 2. Gameover Victory / Defeat fanfare (keep lethal impact SE right before if damage finished it!)
     if (prev.phase !== 'gameover' && state.phase === 'gameover') {
       if (turnDelayTimerRef.current) clearTimeout(turnDelayTimerRef.current);
-      soundEngine.playSe(state.winner === viewerId ? 'victory' : 'defeat');
+      if (delta.lifeDamages.length > 0) {
+        const maxDmg = Math.max(...delta.lifeDamages.map((d) => d.amount));
+        soundEngine.playLifeDamage(maxDmg);
+        scheduleSfxCue(220, () => {
+          soundEngine.playSe(state.winner === viewerId ? 'victory' : 'defeat');
+        });
+      } else {
+        soundEngine.playSe(state.winner === viewerId ? 'victory' : 'defeat');
+      }
       return;
     }
 
-    const newLogs = state.logs.filter((l) => l.id > prev.lastLogId);
-    const playLogs = newLogs.filter((l) => l.kind === 'play');
-    const latestPlayLog = playLogs.length > 0 ? playLogs[playLogs.length - 1] : null;
-    const hasOverflowLog = playLogs.some(
-      (l) => l.viaOverflow || l.text.includes('オーバーフロー(OF)')
-    );
-    const hasSoulChargeLog = newLogs.some((l) => l.text.includes('ソウルチャージ'));
-    const hasDestroyLog = newLogs.some((l) => l.text.includes('が破壊され'));
-    const hasAttackLog = newLogs.some(
-      (l) =>
-        l.text.includes('攻撃宣言') ||
-        l.text.includes('ダイレクトアタック') ||
-        l.text.includes('バトル発生')
-    );
-
-    const lifeHealed =
-      state.players[0].life > prev.p0Life || state.players[1].life > prev.p1Life;
-    const lifeDamaged =
-      state.players[0].life < prev.p0Life || state.players[1].life < prev.p1Life;
-
-    // 1. Trigger Center Card Play Cut-In Animation for ANY played card (self or opponent, normal or OF)
+    // 3. Center Card Play Cut-In Animation for ANY played card (self or opponent, normal or OF)
+    const { latestPlayLog, hasOverflowLog } = delta;
     if (latestPlayLog) {
       const resolvedCard =
         (latestPlayLog.cardId ? CARD_MAP[latestPlayLog.cardId] : undefined) ??
@@ -369,24 +485,31 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         });
         cutInTimerRef.current = setTimeout(
           () => setPlayCutIn(null),
-          viaOverflow ? 1200 : 1100
+          viaOverflow ? 1200 : 1050
         );
       }
     }
 
-    // 2. Action SFX
+    // 4. Layered Tactile DCG Action SFX (micro-staggered so compound actions sound crisp)
+    const maxDamage =
+      delta.lifeDamages.length > 0
+        ? Math.max(...delta.lifeDamages.map((d) => d.amount))
+        : 0;
+    const totalDraws = delta.draws.reduce((sum, d) => sum + d.amount, 0);
+    const hasDestroy = delta.destroyedMyCount + delta.destroyedOppCount > 0;
+    let primaryFired = false;
+
     if (hasOverflowLog) {
       soundEngine.playSe('playOverflow');
-    } else if (hasDestroyLog) {
-      soundEngine.playSe('destroy');
-    } else if (hasAttackLog) {
-      soundEngine.playSe('attack');
-    } else if (lifeDamaged) {
-      soundEngine.playSe('damage');
-    } else if (lifeHealed) {
-      soundEngine.playSe('heal');
-    } else if (hasSoulChargeLog) {
-      soundEngine.playSe('soulCharge');
+      primaryFired = true;
+    } else if (delta.hasAttack) {
+      soundEngine.playAttackClash();
+      primaryFired = true;
+      if (hasDestroy) {
+        scheduleSfxCue(95, () => soundEngine.playUnitDestroy());
+      } else if (maxDamage > 0) {
+        scheduleSfxCue(75, () => soundEngine.playLifeDamage(maxDamage));
+      }
     } else if (latestPlayLog) {
       const playedCard = latestPlayLog.cardId ? CARD_MAP[latestPlayLog.cardId] : undefined;
       if (playedCard?.type === 'field') {
@@ -396,20 +519,49 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       } else {
         soundEngine.playSe('playSpell');
       }
+      primaryFired = true;
+    } else if (delta.soulCharges.length > 0 && !delta.turnChanged) {
+      soundEngine.playSoulCharge();
+      primaryFired = true;
     }
 
-    // 3. Turn Change Banner & Dedicated SFX (independent of card play SFX, including Turn 1 after mulligan!)
-    const turnChanged =
-      state.phase === 'main' &&
-      (prev.phase !== 'main' ||
-        state.turnNumber > prev.turnNumber ||
-        state.activePlayer !== prev.activePlayer);
+    // Secondary / consequence SFX cues
+    if (!delta.hasAttack) {
+      if (maxDamage > 0) {
+        scheduleSfxCue(primaryFired ? 120 : 0, () => soundEngine.playLifeDamage(maxDamage));
+        primaryFired = true;
+      } else if (hasDestroy) {
+        scheduleSfxCue(primaryFired ? 115 : 0, () => soundEngine.playUnitDestroy());
+        primaryFired = true;
+      }
+    }
 
-    if (turnChanged) {
+    if (delta.lifeHeals.length > 0 && maxDamage === 0) {
+      scheduleSfxCue(primaryFired ? 125 : 0, () => soundEngine.playLifeHeal());
+      primaryFired = true;
+    }
+
+    if (delta.energyGain) {
+      const gainAmt = delta.energyGain.amount;
+      scheduleSfxCue(primaryFired ? 115 : 0, () => soundEngine.playEnergyGain(gainAmt));
+      primaryFired = true;
+    }
+
+    if (delta.soulCharges.length > 0 && (latestPlayLog || delta.turnChanged)) {
+      scheduleSfxCue(primaryFired ? 130 : 0, () => soundEngine.playSoulCharge());
+      primaryFired = true;
+    }
+
+    if (totalDraws > 0 && !delta.turnChanged) {
+      scheduleSfxCue(primaryFired ? 115 : 0, () => soundEngine.playCardDraw(totalDraws));
+    }
+
+    // 5. Turn Change Banner & Dedicated SFX (independent of card play SFX, including Turn 1 after mulligan!)
+    if (delta.turnChanged) {
       const nextIsMyTurn = state.activePlayer === viewerId;
       const nextTurnNumber = state.turnNumber;
       const nextActiveName = state.players[state.activePlayer].name;
-      const bannerKey = Date.now() + nextTurnNumber;
+      const bannerKey = nextKey();
       const delayMs = latestPlayLog ? 450 : 0;
 
       if (turnDelayTimerRef.current) clearTimeout(turnDelayTimerRef.current);
@@ -417,6 +569,9 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
 
       const triggerTurnCue = () => {
         soundEngine.playSe(nextIsMyTurn ? 'turnChangeMine' : 'turnChangeOpp');
+        if (totalDraws > 0) {
+          scheduleSfxCue(150, () => soundEngine.playCardDraw(totalDraws));
+        }
         setTurnBanner({
           key: bannerKey,
           turnNumber: nextTurnNumber,
@@ -751,6 +906,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     soulCounts: Record<string, number>;
     totalSoul: number;
     colorlessCount: number;
+    drawPop: { key: number; amount: number } | null;
+    soulPop: { key: number; amount: number } | null;
   }) => {
     const {
       owner,
@@ -761,6 +918,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       soulCounts,
       totalSoul,
       colorlessCount,
+      drawPop,
+      soulPop,
     } = opts;
     const isMeOwner = owner === 'me';
     const deckLayers = deckCount === 0 ? 0 : Math.min(5, Math.max(1, Math.ceil(deckCount / 8)));
@@ -796,13 +955,20 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           {/* 1. SOUL ZONE PILE */}
           <button
             type="button"
-            className={`table-pile soul-pile ${soulZone.length > 0 ? 'has-cards' : 'is-empty'}`}
+            className={`table-pile soul-pile ${soulZone.length > 0 ? 'has-cards' : 'is-empty'} ${
+              soulPop ? 'is-soul-pulse' : ''
+            }`}
             data-zone="soul"
             data-owner={owner}
             data-count={totalSoul}
             onClick={openSoulInspector}
             title={`${ownerLabel}のソウルゾーンを確認（有効ソウル ${totalSoul} / 全${soulZone.length}枚）`}
           >
+            {soulPop && (
+              <span key={soulPop.key} className="battle-float-pop is-soul-pop" aria-hidden="true">
+                💎 +{soulPop.amount} ソウル
+              </span>
+            )}
             <div className="pile-stack-stage">
               {soulZone.length > 0 ? (
                 <>
@@ -921,7 +1087,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           <div
             className={`table-pile deck-pile ${
               isEmptyDeck ? 'is-empty-deck' : isLowDeck ? 'is-low-deck' : 'has-cards'
-            }`}
+            } ${drawPop ? 'is-draw-pulse' : ''}`}
             data-zone="deck"
             data-owner={owner}
             data-count={deckCount}
@@ -929,6 +1095,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               isLowDeck ? '（残りわずか！山札切れに注意）' : isEmptyDeck ? '（山札0枚）' : ''
             }`}
           >
+            {drawPop && (
+              <span key={drawPop.key} className="battle-float-pop is-draw-pop" aria-hidden="true">
+                🃏 +{drawPop.amount} ドロー
+              </span>
+            )}
             <div className="pile-stack-stage">
               {deckCount > 0 ? (
                 <>
@@ -1234,6 +1405,21 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
 
         {/* MAIN SYMMETRIC DCG BATTLE TABLE MAT */}
         <div className="battle-table-mat">
+          {/* UNOBTRUSIVE ACTION FEED TOAST (pointer-events: none, zero layout shift) */}
+          {actionToast && (
+            <div
+              key={actionToast.key}
+              className={`battle-action-toast tone-${actionToast.tone}`}
+              data-testid="battle-action-toast"
+              aria-live="polite"
+            >
+              <span className="battle-action-toast-icon" aria-hidden="true">
+                {actionToast.icon}
+              </span>
+              <span className="battle-action-toast-text">{actionToast.text}</span>
+            </div>
+          )}
+
           {/* OPPONENT HALF OF TABLE */}
           <div className="arena-half opp-half">
             {/* Opponent Left Flank: Compact HUD + Field Zone */}
@@ -1241,7 +1427,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               <div
                 className={`table-player-hud opp-hud ${
                   state.phase === 'main' && state.activePlayer === oppId ? 'active-turn' : ''
-                } ${activeAttacker ? 'attack-target-player' : ''}`}
+                } ${activeAttacker ? 'attack-target-player' : ''} ${
+                  lifeVfx.opp?.kind === 'damage'
+                    ? 'hud-hit-flash'
+                    : lifeVfx.opp?.kind === 'heal'
+                    ? 'hud-heal-flash'
+                    : ''
+                }`}
                 onClick={activeAttacker ? handleAttackOpponentPlayer : undefined}
                 title={
                   activeAttacker
@@ -1251,12 +1443,34 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               >
                 <div className="hud-top-line">
                   <div
-                    className={`life-badge ${opp.life <= 10 ? 'life-danger' : ''}`}
+                    className={`life-badge ${opp.life <= 10 ? 'life-danger' : ''} ${
+                      lifeVfx.opp?.kind === 'damage'
+                        ? `life-hit-shake${lifeVfx.opp.heavy ? ' is-heavy-hit' : ''}`
+                        : lifeVfx.opp?.kind === 'heal'
+                        ? 'life-heal-pulse'
+                        : ''
+                    }`}
+                    data-life-owner="opp"
                     title={`ライフ ${opp.life}/${opp.maxLife}（初期ライフ${state.rules.startingLife}・上限${opp.maxLife}）`}
                   >
                     <Heart size={15} fill="#f43f5e" color="#fda4af" />
                     <span className="font-display">{opp.life}</span>
                     <span className="life-max font-display">/{opp.maxLife}</span>
+                    {lifeVfx.opp && (
+                      <span
+                        key={lifeVfx.opp.key}
+                        className={`battle-float-pop ${
+                          lifeVfx.opp.kind === 'damage'
+                            ? `is-life-damage${lifeVfx.opp.heavy ? ' is-heavy' : ''}`
+                            : 'is-life-heal'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {lifeVfx.opp.kind === 'damage'
+                          ? `-${lifeVfx.opp.amount}`
+                          : `+${lifeVfx.opp.amount}`}
+                      </span>
+                    )}
                   </div>
                   <div className="hud-identity">
                     <div className="hud-name" title={opp.name}>
@@ -1319,7 +1533,16 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             </div>
 
             {/* Opponent Center: Unit Battle Zone */}
-            <div className="arena-center-lane">
+            <div className={`arena-center-lane ${clashVfx.opp ? 'is-clash-flash' : ''}`}>
+              {clashVfx.opp && (
+                <span
+                  key={clashVfx.opp.key}
+                  className="battle-float-pop is-destroy-pop"
+                  aria-hidden="true"
+                >
+                  💥 {clashVfx.opp.count > 1 ? `${clashVfx.opp.count}体破壊` : '撃破！'}
+                </span>
+              )}
               <div className="lane-header-row">
                 <span className="lane-title opp-lane-title">
                   相手のバトル場（ユニット {opp.battlefield.length}/{state.rules.maxBattlefieldUnits}）
@@ -1373,6 +1596,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 soulCounts: oppSoulCounts,
                 totalSoul: oppTotalSoul,
                 colorlessCount: oppColorlessInSoul,
+                drawPop: drawVfx.opp,
+                soulPop: soulVfx.opp,
               })}
             </div>
           </div>
@@ -1386,6 +1611,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 viewerId={viewerId}
                 previewCard={memoryPreviewCard}
                 previewEffectiveCost={memoryPreviewEffectiveCost}
+                energyFeedback={energyVfx}
               />
             </div>
 
@@ -1474,15 +1700,45 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           <div className="arena-half my-half">
             {/* Player Left Flank: Compact HUD + Soul Charge Status + Field Zone */}
             <div className="arena-flank-left">
-              <div className={`table-player-hud my-hud ${isMyTurn ? 'active-turn' : ''}`}>
+              <div
+                className={`table-player-hud my-hud ${isMyTurn ? 'active-turn' : ''} ${
+                  lifeVfx.me?.kind === 'damage'
+                    ? 'hud-hit-flash'
+                    : lifeVfx.me?.kind === 'heal'
+                    ? 'hud-heal-flash'
+                    : ''
+                }`}
+              >
                 <div className="hud-top-line">
                   <div
-                    className={`life-badge ${me.life <= 10 ? 'life-danger' : ''}`}
+                    className={`life-badge ${me.life <= 10 ? 'life-danger' : ''} ${
+                      lifeVfx.me?.kind === 'damage'
+                        ? `life-hit-shake${lifeVfx.me.heavy ? ' is-heavy-hit' : ''}`
+                        : lifeVfx.me?.kind === 'heal'
+                        ? 'life-heal-pulse'
+                        : ''
+                    }`}
+                    data-life-owner="me"
                     title={`ライフ ${me.life}/${me.maxLife}（初期ライフ${state.rules.startingLife}・上限${me.maxLife}）`}
                   >
                     <Heart size={15} fill="#f43f5e" color="#fda4af" />
                     <span className="font-display">{me.life}</span>
                     <span className="life-max font-display">/{me.maxLife}</span>
+                    {lifeVfx.me && (
+                      <span
+                        key={lifeVfx.me.key}
+                        className={`battle-float-pop ${
+                          lifeVfx.me.kind === 'damage'
+                            ? `is-life-damage${lifeVfx.me.heavy ? ' is-heavy' : ''}`
+                            : 'is-life-heal'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {lifeVfx.me.kind === 'damage'
+                          ? `-${lifeVfx.me.amount}`
+                          : `+${lifeVfx.me.amount}`}
+                      </span>
+                    )}
                   </div>
                   <div className="hud-identity">
                     <div className="hud-name" title={`${me.name}（あなた）`}>
@@ -1555,7 +1811,16 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             </div>
 
             {/* Player Center: Unit Battle Zone */}
-            <div className="arena-center-lane">
+            <div className={`arena-center-lane ${clashVfx.me ? 'is-clash-flash' : ''}`}>
+              {clashVfx.me && (
+                <span
+                  key={clashVfx.me.key}
+                  className="battle-float-pop is-destroy-pop"
+                  aria-hidden="true"
+                >
+                  💥 {clashVfx.me.count > 1 ? `${clashVfx.me.count}体破壊` : '撃破！'}
+                </span>
+              )}
               <div className="lane-header-row">
                 <span className="lane-title my-lane-title">
                   自分のバトル場（ユニット {me.battlefield.length}/{state.rules.maxBattlefieldUnits}）
@@ -1617,6 +1882,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 soulCounts: mySoulCounts,
                 totalSoul: myTotalSoul,
                 colorlessCount: myColorlessInSoul,
+                drawPop: drawVfx.me,
+                soulPop: soulVfx.me,
               })}
             </div>
           </div>

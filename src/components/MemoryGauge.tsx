@@ -1,6 +1,13 @@
 import React from 'react';
 import { CardDef, PlayerId } from '../../shared/types';
 
+export interface EnergyGaugeFeedback {
+  key: number;
+  kind: 'gain' | 'shift';
+  side: 'me' | 'opp';
+  amount?: number;
+}
+
 interface MemoryGaugeProps {
   /** state.memory (from activePlayer's perspective, -5..+5) */
   activeMemory: number;
@@ -8,6 +15,7 @@ interface MemoryGaugeProps {
   viewerId: PlayerId;
   previewCard?: CardDef | null;
   previewEffectiveCost?: number;
+  energyFeedback?: EnergyGaugeFeedback | null;
 }
 
 const SLOTS = [5, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5];
@@ -18,6 +26,7 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
   viewerId,
   previewCard,
   previewEffectiveCost,
+  energyFeedback = null,
 }) => {
   const isMyTurn = activePlayer === viewerId;
   const viewerMemory = isMyTurn ? activeMemory : -activeMemory;
@@ -43,8 +52,25 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
     }
   }
 
+  const wrapClasses = [
+    'memory-gauge-wrap',
+    energyFeedback?.kind === 'gain' ? `is-energy-gain side-${energyFeedback.side}` : '',
+    energyFeedback?.kind === 'shift' ? `is-energy-shift side-${energyFeedback.side}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div className="memory-gauge-wrap">
+    <div className={wrapClasses} data-zone="energy-gauge">
+      {energyFeedback?.kind === 'gain' && energyFeedback.amount && (
+        <span
+          key={energyFeedback.key}
+          className={`battle-float-pop is-energy-gain side-${energyFeedback.side}`}
+          aria-hidden="true"
+        >
+          ⚡ +{energyFeedback.amount} エナジー
+        </span>
+      )}
       <div className="memory-header">
         <span style={{ color: '#7dd3fc' }}>◀ 自分エナジー (5〜1)</span>
         <span style={{ color: '#e2e8f0' }}>

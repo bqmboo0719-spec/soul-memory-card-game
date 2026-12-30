@@ -1208,6 +1208,7 @@ button:disabled {
    5-0-5 SHARED MEMORY GAUGE
    ========================================================================= */
 .memory-gauge-wrap {
+  position: relative;
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.95), rgba(8, 12, 24, 0.95));
   border: 1px solid rgba(56, 189, 248, 0.35);
   border-radius: 14px;
@@ -1638,6 +1639,7 @@ button:disabled {
 }
 
 .life-badge {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1784,6 +1786,7 @@ button:disabled {
 
 /* --- CENTER ARENA: UNIT BATTLE ZONE --- */
 .arena-center-lane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1878,6 +1881,7 @@ button:disabled {
 }
 
 .table-pile {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2894,6 +2898,442 @@ button.table-pile:hover .pile-count-badge {
   100% {
     opacity: 0;
     transform: scaleX(1.06) scaleY(0.92);
+  }
+}
+
+/* =========================================================================
+   CRISP DCG ACTION VFX (Draw, Energy, Life Damage/Heal, Soul Charge, Clash)
+   All overlays are pointer-events: none with zero layout shift
+   ========================================================================= */
+.battle-float-pop {
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 45;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  animation: battleFloatPopUp 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.battle-float-pop.is-draw-pop {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.94), rgba(37, 99, 235, 0.92));
+  border: 1.5px solid #7dd3fc;
+  color: #f0f9ff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.65), 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+.battle-float-pop.is-soul-pop {
+  background: linear-gradient(135deg, rgba(30, 64, 175, 0.94), rgba(126, 34, 206, 0.92));
+  border: 1.5px solid #c4b5fd;
+  color: #f5f3ff;
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.7), 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+.battle-float-pop.is-energy-gain {
+  top: -16px;
+  padding: 4px 13px;
+  font-size: 12.5px;
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.95), rgba(217, 119, 6, 0.92));
+  border: 1.5px solid #fef08a;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.75), 0 0 10px rgba(56, 189, 248, 0.7);
+  animation-duration: 0.72s;
+}
+
+.battle-float-pop.is-energy-gain.side-opp {
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.95), rgba(217, 119, 6, 0.92));
+  border-color: #fda4af;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.75), 0 0 10px rgba(251, 191, 36, 0.65);
+}
+
+.battle-float-pop.is-life-damage {
+  top: -14px;
+  padding: 2px 10px;
+  font-family: 'Orbitron', 'M PLUS 1p', sans-serif;
+  font-size: 18px;
+  font-weight: 900;
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.96), rgba(127, 29, 29, 0.96));
+  border: 1.5px solid #fda4af;
+  color: #fff1f2;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.92), 0 4px 14px rgba(0, 0, 0, 0.78);
+  animation: battleDamagePopUp 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.battle-float-pop.is-life-damage.is-heavy {
+  font-size: 22px;
+  padding: 3px 13px;
+  border-color: #fef08a;
+  box-shadow:
+    0 0 24px rgba(244, 63, 94, 0.98),
+    0 0 12px rgba(250, 204, 21, 0.8),
+    0 5px 18px rgba(0, 0, 0, 0.85);
+  animation-duration: 0.76s;
+}
+
+.battle-float-pop.is-life-heal {
+  top: -14px;
+  padding: 2px 10px;
+  font-family: 'Orbitron', 'M PLUS 1p', sans-serif;
+  font-size: 17px;
+  font-weight: 900;
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.96), rgba(16, 185, 129, 0.94));
+  border: 1.5px solid #a7f3d0;
+  color: #ecfdf5;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.85), 0 4px 12px rgba(0, 0, 0, 0.72);
+}
+
+.battle-float-pop.is-destroy-pop {
+  top: 40%;
+  padding: 4px 14px;
+  font-size: 13px;
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.94), rgba(245, 158, 11, 0.92));
+  border: 1.5px solid #fef08a;
+  color: #ffffff;
+  box-shadow: 0 0 20px rgba(249, 115, 22, 0.82), 0 4px 14px rgba(0, 0, 0, 0.75);
+  animation-duration: 0.62s;
+}
+
+/* Life Damage Micro-Shake & Red Flash */
+.life-badge.life-hit-shake {
+  border-color: #fecdd3;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.88), rgba(159, 18, 57, 0.92));
+  box-shadow: 0 0 22px rgba(244, 63, 94, 0.95), inset 0 0 10px rgba(255, 241, 242, 0.45);
+  animation: lifeHitShake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.life-badge.life-hit-shake.is-heavy-hit {
+  box-shadow:
+    0 0 28px rgba(244, 63, 94, 1),
+    0 0 14px rgba(251, 191, 36, 0.75),
+    inset 0 0 12px rgba(255, 255, 255, 0.55);
+  animation: lifeHitShakeHeavy 0.56s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.life-badge.life-heal-pulse {
+  border-color: #6ee7b7;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.62), rgba(6, 95, 70, 0.78));
+  box-shadow: 0 0 20px rgba(52, 211, 153, 0.88), inset 0 0 10px rgba(209, 250, 229, 0.4);
+  animation: lifeHealPulse 0.6s ease-out both;
+}
+
+.table-player-hud.hud-hit-flash {
+  border-color: rgba(244, 63, 94, 0.92);
+  box-shadow: 0 0 22px rgba(244, 63, 94, 0.58), inset 0 0 18px rgba(244, 63, 94, 0.22);
+}
+
+.table-player-hud.hud-heal-flash {
+  border-color: rgba(52, 211, 153, 0.88);
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.45), inset 0 0 16px rgba(16, 185, 129, 0.18);
+}
+
+/* Energy Gauge Luminous Gain & Shift Pulses */
+.memory-gauge-wrap.is-energy-gain {
+  border-color: rgba(250, 204, 21, 0.9);
+  animation: energyGainPulse 0.68s ease-out both;
+}
+
+.memory-gauge-wrap.is-energy-gain.side-opp {
+  border-color: rgba(251, 113, 133, 0.9);
+}
+
+.memory-gauge-wrap.is-energy-shift .memory-cell.current-marker {
+  animation: energyShiftMarker 0.4s ease-out both;
+}
+
+/* Deck Draw & Soul Charge Pile Pulses */
+.table-pile.deck-pile.is-draw-pulse .pile-stack-stage {
+  animation: drawPilePulse 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.table-pile.deck-pile.is-draw-pulse .pile-top-cardback {
+  box-shadow:
+    0 0 18px rgba(56, 189, 248, 0.85),
+    0 0 8px rgba(224, 242, 254, 0.65);
+}
+
+.table-pile.soul-pile.is-soul-pulse .pile-stack-stage {
+  animation: soulPilePulse 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.table-pile.soul-pile.is-soul-pulse .pile-top-cardback {
+  box-shadow:
+    0 0 22px rgba(168, 85, 247, 0.92),
+    0 0 12px rgba(56, 189, 248, 0.82);
+}
+
+/* Unit Clash / Destroy Lane Flash */
+.arena-center-lane.is-clash-flash {
+  animation: clashLaneFlash 0.54s ease-out both;
+}
+
+/* Unobtrusive Battle Action Feed Toast */
+.battle-action-toast {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(92%, 440px);
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(7, 11, 24, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+  animation: battleActionToastAnim 1.12s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.battle-action-toast.tone-opp {
+  border-color: rgba(251, 113, 133, 0.72);
+  background: linear-gradient(135deg, rgba(76, 5, 25, 0.92), rgba(15, 23, 42, 0.92));
+  color: #ffe4e6;
+}
+
+.battle-action-toast.tone-me {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: linear-gradient(135deg, rgba(8, 47, 73, 0.92), rgba(15, 23, 42, 0.92));
+  color: #e0f2fe;
+}
+
+.battle-action-toast.tone-damage {
+  border-color: rgba(244, 63, 94, 0.9);
+  background: linear-gradient(135deg, rgba(136, 19, 55, 0.94), rgba(30, 12, 24, 0.94));
+  color: #fff1f2;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.55), 0 6px 20px rgba(0, 0, 0, 0.72);
+}
+
+.battle-action-toast.tone-heal {
+  border-color: rgba(52, 211, 153, 0.85);
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.94), rgba(15, 23, 42, 0.92));
+  color: #ecfdf5;
+}
+
+.battle-action-toast.tone-energy {
+  border-color: rgba(250, 204, 21, 0.85);
+  background: linear-gradient(135deg, rgba(12, 74, 110, 0.94), rgba(113, 63, 18, 0.9));
+  color: #fef9c3;
+}
+
+.battle-action-toast.tone-soul {
+  border-color: rgba(192, 132, 252, 0.85);
+  background: linear-gradient(135deg, rgba(59, 7, 100, 0.94), rgba(15, 23, 42, 0.92));
+  color: #f3e8ff;
+}
+
+.battle-action-toast.tone-clash {
+  border-color: rgba(251, 146, 60, 0.88);
+  background: linear-gradient(135deg, rgba(124, 45, 18, 0.94), rgba(15, 23, 42, 0.92));
+  color: #ffedd5;
+}
+
+.battle-action-toast-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes battleFloatPopUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.8);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.06);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -30px) scale(0.95);
+  }
+}
+
+@keyframes battleDamagePopUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.65);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.18);
+  }
+  34% {
+    opacity: 1;
+    transform: translate(-50%, -12px) scale(1.02);
+  }
+  76% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.92);
+  }
+}
+
+@keyframes lifeHitShake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  16% {
+    transform: translate3d(-4px, -1px, 0) scale(1.04);
+  }
+  34% {
+    transform: translate3d(4px, 1px, 0) scale(1.03);
+  }
+  52% {
+    transform: translate3d(-3px, 1px, 0);
+  }
+  70% {
+    transform: translate3d(2px, -1px, 0);
+  }
+  86% {
+    transform: translate3d(-1px, 0, 0);
+  }
+}
+
+@keyframes lifeHitShakeHeavy {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  14% {
+    transform: translate3d(-6px, -2px, 0) scale(1.08);
+  }
+  28% {
+    transform: translate3d(6px, 2px, 0) scale(1.06);
+  }
+  44% {
+    transform: translate3d(-5px, 1px, 0) scale(1.04);
+  }
+  60% {
+    transform: translate3d(4px, -2px, 0);
+  }
+  76% {
+    transform: translate3d(-3px, 1px, 0);
+  }
+  90% {
+    transform: translate3d(1px, 0, 0);
+  }
+}
+
+@keyframes lifeHealPulse {
+  0% {
+    transform: scale(0.96);
+  }
+  35% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes energyGainPulse {
+  0% {
+    box-shadow: 0 0 0 rgba(250, 204, 21, 0), 0 4px 20px rgba(0, 0, 0, 0.45);
+  }
+  30% {
+    box-shadow:
+      0 0 26px rgba(56, 189, 248, 0.72),
+      0 0 16px rgba(250, 204, 21, 0.7),
+      inset 0 0 18px rgba(56, 189, 248, 0.25);
+  }
+  100% {
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+  }
+}
+
+@keyframes energyShiftMarker {
+  0% {
+    transform: scale(1.22);
+    filter: brightness(1.3);
+  }
+  100% {
+    transform: scale(1.08);
+    filter: brightness(1);
+  }
+}
+
+@keyframes drawPilePulse {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-5px) scale(1.06);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes soulPilePulse {
+  0% {
+    transform: scale(1);
+  }
+  32% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes clashLaneFlash {
+  0% {
+    box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.32);
+    border-color: rgba(148, 163, 184, 0.12);
+  }
+  28% {
+    box-shadow:
+      inset 0 0 36px rgba(249, 115, 22, 0.42),
+      0 0 18px rgba(244, 63, 94, 0.48);
+    border-color: rgba(251, 146, 60, 0.85);
+  }
+  100% {
+    box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.32);
+    border-color: rgba(148, 163, 184, 0.12);
+  }
+}
+
+@keyframes battleActionToastAnim {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.92);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -5px) scale(0.96);
   }
 }
 
@@ -7421,8 +7861,31 @@ button.ticket-pill:hover {
 .app-shell[data-reduced-motion='true'] .title-backdrop-ring,
 .app-shell[data-reduced-motion='true'] .title-particle,
 .app-shell[data-reduced-motion='true'] .title-start-btn,
-.app-shell[data-reduced-motion='true'] .title-start-sheen {
+.app-shell[data-reduced-motion='true'] .title-start-sheen,
+.app-shell.reduced-motion .life-badge.life-hit-shake,
+.app-shell.reduced-motion .life-badge.life-hit-shake.is-heavy-hit,
+.app-shell.reduced-motion .life-badge.life-heal-pulse,
+.app-shell.reduced-motion .memory-gauge-wrap.is-energy-gain,
+.app-shell.reduced-motion .memory-gauge-wrap.is-energy-shift .memory-cell.current-marker,
+.app-shell.reduced-motion .table-pile.deck-pile.is-draw-pulse .pile-stack-stage,
+.app-shell.reduced-motion .table-pile.soul-pile.is-soul-pulse .pile-stack-stage,
+.app-shell.reduced-motion .arena-center-lane.is-clash-flash,
+.app-shell[data-reduced-motion='true'] .life-badge.life-hit-shake,
+.app-shell[data-reduced-motion='true'] .life-badge.life-hit-shake.is-heavy-hit,
+.app-shell[data-reduced-motion='true'] .life-badge.life-heal-pulse,
+.app-shell[data-reduced-motion='true'] .memory-gauge-wrap.is-energy-gain,
+.app-shell[data-reduced-motion='true'] .table-pile.deck-pile.is-draw-pulse .pile-stack-stage,
+.app-shell[data-reduced-motion='true'] .table-pile.soul-pile.is-soul-pulse .pile-stack-stage,
+.app-shell[data-reduced-motion='true'] .arena-center-lane.is-clash-flash {
   animation: none !important;
+}
+
+.app-shell.reduced-motion .battle-float-pop,
+.app-shell[data-reduced-motion='true'] .battle-float-pop,
+.app-shell.reduced-motion .battle-action-toast,
+.app-shell[data-reduced-motion='true'] .battle-action-toast {
+  animation: none !important;
+  transform: translateX(-50%);
 }
 
 .app-shell.reduced-motion .tcg-card.card-rarity-sr::after,
@@ -7436,8 +7899,23 @@ button.ticket-pill:hover {
   .title-backdrop-ring,
   .title-particle,
   .title-start-btn,
-  .title-start-sheen {
+  .title-start-sheen,
+  .life-badge.life-hit-shake,
+  .life-badge.life-hit-shake.is-heavy-hit,
+  .life-badge.life-heal-pulse,
+  .memory-gauge-wrap.is-energy-gain,
+  .memory-gauge-wrap.is-energy-shift .memory-cell.current-marker,
+  .table-pile.deck-pile.is-draw-pulse .pile-stack-stage,
+  .table-pile.soul-pile.is-soul-pulse .pile-stack-stage,
+  .arena-center-lane.is-clash-flash,
+  .battle-float-pop,
+  .battle-action-toast {
     animation: none;
+  }
+
+  .battle-float-pop,
+  .battle-action-toast {
+    transform: translateX(-50%);
   }
 
   .title-start-sheen {

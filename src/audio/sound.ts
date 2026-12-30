@@ -14,6 +14,8 @@ export type SoundEffect =
   | 'uiClick'
   | 'uiTab'
   | 'uiCancel'
+  | 'cardDraw'
+  | 'energyGain'
   | 'soulCharge'
   | 'playUnit'
   | 'playSpell'
@@ -1946,18 +1948,16 @@ export class SoundEngine {
         this.playTone({ dest, type: 'triangle', freq: 659.25, startTime: now + 0.028, duration: 0.07, peakGain: 0.035, attack: 0.002, filterFreq: 2000 });
         break;
       }
+      case 'cardDraw': {
+        this.synthesizeCardDraw(ctx, dest, now, 1);
+        break;
+      }
+      case 'energyGain': {
+        this.synthesizeEnergyGain(ctx, dest, now, 1);
+        break;
+      }
       case 'soulCharge': {
-        const notes = [587.33, 739.99, 880, 1174.66];
-        notes.forEach((f, idx) => {
-          this.playTone({
-            dest,
-            type: 'sine',
-            freq: f,
-            startTime: now + idx * 0.055,
-            duration: 0.22,
-            peakGain: 0.24,
-          });
-        });
+        this.synthesizeSoulCharge(ctx, dest, now);
         break;
       }
       case 'playUnit': {
@@ -2003,24 +2003,19 @@ export class SoundEngine {
         break;
       }
       case 'attack': {
-        this.playNoiseBurst(dest, now, 0.14, 0.35, 2200);
-        this.playTone({ dest, type: 'sawtooth', freq: 420, endFreq: 110, startTime: now, duration: 0.16, peakGain: 0.32, filterFreq: 1600 });
+        this.synthesizeAttackClash(ctx, dest, now);
         break;
       }
       case 'destroy': {
-        this.playNoiseBurst(dest, now, 0.26, 0.4, 900);
-        this.playTone({ dest, type: 'square', freq: 180, endFreq: 55, startTime: now, duration: 0.25, peakGain: 0.24, filterFreq: 650 });
+        this.synthesizeUnitDestroy(ctx, dest, now);
         break;
       }
       case 'heal': {
-        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-          this.playTone({ dest, type: 'sine', freq: f, startTime: now + idx * 0.06, duration: 0.24, peakGain: 0.22 });
-        });
+        this.synthesizeLifeHeal(ctx, dest, now);
         break;
       }
       case 'damage': {
-        this.playKick(dest, now, 0.48);
-        this.playTone({ dest, type: 'sawtooth', freq: 210, endFreq: 75, startTime: now, duration: 0.18, peakGain: 0.28, filterFreq: 850 });
+        this.synthesizeLifeDamage(ctx, dest, now, 4);
         break;
       }
       case 'turnChange': {
@@ -2344,6 +2339,302 @@ export class SoundEngine {
         break;
       }
     }
+  }
+
+  // =========================================================================
+  // TACTILE DCG BATTLE ACTION SFX SYNTHESIS HELPERS & PUBLIC API
+  // =========================================================================
+
+  private synthesizeCardDraw(
+    _ctx: AudioContext,
+    dest: AudioNode,
+    now: number,
+    count: number
+  ): void {
+    const hits = Math.max(1, Math.min(3, Math.round(count)));
+    for (let i = 0; i < hits; i++) {
+      const t = now + i * 0.068;
+      // Crisp paper/card slide whoosh (bandpass noise)
+      this.playFilteredNoise(dest, t, 0.068, 0.22, 'bandpass', 2800 + i * 260, 1.35);
+      // Soft high-end air flick
+      this.playFilteredNoise(dest, t + 0.008, 0.036, 0.11, 'highpass', 5400, 0.85);
+      // Subtle crisp card-snap tick
+      this.playTone({
+        dest,
+        type: 'triangle',
+        freq: 760 + i * 70,
+        endFreq: 420 + i * 40,
+        startTime: t + 0.012,
+        duration: 0.038,
+        peakGain: 0.13,
+        attack: 0.002,
+        filterFreq: 2600,
+      });
+    }
+  }
+
+  private synthesizeEnergyGain(
+    _ctx: AudioContext,
+    dest: AudioNode,
+    now: number,
+    amount: number
+  ): void {
+    const bigGain = amount >= 2;
+    // Bright ascending crystalline energy-charge chime (G5 -> B5 -> D6 -> G6)
+    const notes = bigGain
+      ? [783.99, 987.77, 1174.66, 1567.98, 1975.53]
+      : [783.99, 987.77, 1174.66, 1567.98];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.044;
+      this.playTone({
+        dest,
+        type: idx < 2 ? 'triangle' : 'sine',
+        freq: f,
+        startTime: t,
+        duration: idx === notes.length - 1 ? 0.28 : 0.15,
+        peakGain: idx === notes.length - 1 ? 0.24 : 0.19,
+        attack: 0.003,
+        filterFreq: idx < 2 ? 3600 : undefined,
+      });
+    });
+    // Subtle crystalline energy shimmer overtone
+    this.playTone({
+      dest,
+      type: 'sine',
+      freq: bigGain ? 3135.96 : 2349.32,
+      startTime: now + 0.11,
+      duration: 0.22,
+      peakGain: 0.085,
+      attack: 0.005,
+    });
+  }
+
+  private synthesizeSoulCharge(_ctx: AudioContext, dest: AudioNode, now: number): void {
+    // Tactile gem-lock click transient
+    this.playFilteredNoise(dest, now, 0.028, 0.13, 'bandpass', 3400, 1.8);
+    // Warm resonant gem-lock harmonic chime (D5 -> F#5 -> A5 -> D6)
+    const notes = [587.33, 739.99, 880.0, 1174.66];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.048;
+      this.playTone({
+        dest,
+        type: idx === 0 ? 'triangle' : 'sine',
+        freq: f,
+        startTime: t,
+        duration: idx === notes.length - 1 ? 0.3 : 0.2,
+        peakGain: idx === notes.length - 1 ? 0.25 : 0.21,
+        attack: 0.004,
+        filterFreq: idx === 0 ? 2200 : undefined,
+      });
+    });
+    // Warm fifth harmonic foundation
+    this.playTone({
+      dest,
+      type: 'sine',
+      freq: 293.66,
+      startTime: now + 0.01,
+      duration: 0.26,
+      peakGain: 0.14,
+      attack: 0.008,
+    });
+  }
+
+  private synthesizeLifeDamage(
+    _ctx: AudioContext,
+    dest: AudioNode,
+    now: number,
+    damage: number
+  ): void {
+    const safeDmg = Number.isFinite(damage) ? Math.max(1, damage) : 1;
+    const isHeavy = safeDmg >= 6;
+    const weight = Math.min(1, Math.max(0, (safeDmg - 1) / 9));
+
+    // 1. Punchy DCG impact sub-thud
+    this.playKick(dest, now, 0.46 + weight * 0.18);
+    this.playTone({
+      dest,
+      type: 'sine',
+      freq: isHeavy ? 128 : 150,
+      endFreq: isHeavy ? 34 : 46,
+      startTime: now,
+      duration: isHeavy ? 0.24 : 0.16,
+      peakGain: isHeavy ? 0.44 : 0.34,
+      attack: 0.002,
+    });
+
+    // 2. Sharp shield-crack transient (bandpass crunch + high glass/shield snap)
+    this.playFilteredNoise(
+      dest,
+      now,
+      isHeavy ? 0.16 : 0.11,
+      isHeavy ? 0.34 : 0.26,
+      'bandpass',
+      isHeavy ? 2100 : 2500,
+      0.95
+    );
+    this.playFilteredNoise(
+      dest,
+      now + 0.006,
+      isHeavy ? 0.095 : 0.06,
+      isHeavy ? 0.22 : 0.16,
+      'highpass',
+      4600,
+      0.7
+    );
+
+    // 3. Aggressive sawtooth impact bite
+    this.playTone({
+      dest,
+      type: 'sawtooth',
+      freq: isHeavy ? 240 : 210,
+      endFreq: isHeavy ? 58 : 76,
+      startTime: now,
+      duration: isHeavy ? 0.24 : 0.17,
+      peakGain: isHeavy ? 0.31 : 0.25,
+      attack: 0.002,
+      filterFreq: isHeavy ? 1050 : 880,
+    });
+
+    // 4. Extra heavy-hit shockwave crunch tail for >= 6 damage
+    if (isHeavy) {
+      this.playTone({
+        dest,
+        type: 'triangle',
+        freq: 92,
+        endFreq: 40,
+        startTime: now + 0.045,
+        duration: 0.26,
+        peakGain: 0.28,
+        attack: 0.005,
+        filterFreq: 380,
+      });
+      this.playFilteredNoise(dest, now + 0.04, 0.14, 0.18, 'bandpass', 1400, 1.1);
+    }
+  }
+
+  private synthesizeLifeHeal(_ctx: AudioContext, dest: AudioNode, now: number): void {
+    // Warm airy upward healing arpeggio shimmer (C5 -> E5 -> G5 -> B5 -> C6)
+    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.052;
+      this.playTone({
+        dest,
+        type: 'sine',
+        freq: f,
+        startTime: t,
+        duration: idx === notes.length - 1 ? 0.34 : 0.22,
+        peakGain: idx === notes.length - 1 ? 0.23 : 0.18,
+        attack: 0.008,
+      });
+    });
+    // Delicate airy sparkle shimmer
+    this.playTone({
+      dest,
+      type: 'sine',
+      freq: 2093.0,
+      startTime: now + 0.18,
+      duration: 0.3,
+      peakGain: 0.08,
+      attack: 0.012,
+    });
+  }
+
+  private synthesizeAttackClash(_ctx: AudioContext, dest: AudioNode, now: number): void {
+    // Crisp slash whoosh + metallic blade clash + mid-punch impact
+    this.playFilteredNoise(dest, now, 0.12, 0.32, 'bandpass', 2400, 0.85);
+    this.playTone({
+      dest,
+      type: 'sawtooth',
+      freq: 480,
+      endFreq: 120,
+      startTime: now,
+      duration: 0.15,
+      peakGain: 0.28,
+      attack: 0.003,
+      filterFreq: 1850,
+    });
+    // Metallic clash ring transient
+    this.playTone({
+      dest,
+      type: 'triangle',
+      freq: 1480,
+      endFreq: 960,
+      startTime: now + 0.018,
+      duration: 0.09,
+      peakGain: 0.15,
+      attack: 0.002,
+      filterFreq: 3400,
+    });
+    this.playKick(dest, now + 0.015, 0.3);
+  }
+
+  private synthesizeUnitDestroy(_ctx: AudioContext, dest: AudioNode, now: number): void {
+    // Crisp shatter-pop: punchy core break + crystalline scatter crackle
+    this.playKick(dest, now, 0.36);
+    this.playFilteredNoise(dest, now, 0.22, 0.34, 'lowpass', 1100, 0.75);
+    this.playFilteredNoise(dest, now + 0.015, 0.13, 0.22, 'highpass', 3800, 0.9);
+    this.playTone({
+      dest,
+      type: 'square',
+      freq: 195,
+      endFreq: 52,
+      startTime: now,
+      duration: 0.22,
+      peakGain: 0.21,
+      attack: 0.002,
+      filterFreq: 700,
+    });
+    // High shatter pop ping
+    this.playTone({
+      dest,
+      type: 'triangle',
+      freq: 1120,
+      endFreq: 360,
+      startTime: now + 0.02,
+      duration: 0.11,
+      peakGain: 0.14,
+      attack: 0.002,
+    });
+  }
+
+  playCardDraw(count = 1): void {
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return;
+    this.lastSeTimestampMs = Date.now();
+    const ctx = this.ensureContext();
+    if (!ctx || !this.seGain) return;
+    this.synthesizeCardDraw(ctx, this.seGain, ctx.currentTime + 0.005, count);
+  }
+
+  playEnergyGain(amount = 1): void {
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return;
+    this.lastSeTimestampMs = Date.now();
+    const ctx = this.ensureContext();
+    if (!ctx || !this.seGain) return;
+    this.synthesizeEnergyGain(ctx, this.seGain, ctx.currentTime + 0.005, amount);
+  }
+
+  playSoulCharge(): void {
+    this.playSe('soulCharge');
+  }
+
+  playLifeDamage(damage = 4): void {
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return;
+    this.lastSeTimestampMs = Date.now();
+    const ctx = this.ensureContext();
+    if (!ctx || !this.seGain) return;
+    this.synthesizeLifeDamage(ctx, this.seGain, ctx.currentTime + 0.005, damage);
+  }
+
+  playLifeHeal(): void {
+    this.playSe('heal');
+  }
+
+  playAttackClash(): void {
+    this.playSe('attack');
+  }
+
+  playUnitDestroy(): void {
+    this.playSe('destroy');
   }
 
   playPackTear(): void {

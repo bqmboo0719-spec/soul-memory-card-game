@@ -28,6 +28,7 @@ import { applyAction, createInitialGameState } from '../shared/engine';
 import { BASE_COLORS, COLOR_META, GameAction, GameState, MAX_LIFE, STARTING_LIFE } from '../shared/types';
 import { AudioSettings, soundEngine } from './audio/sound';
 import { BattleBoard } from './components/BattleBoard';
+import { computeCpuStepDelayMs } from './components/battleFeedback';
 import { CardView } from './components/CardView';
 import { CpuLobby } from './components/CpuLobby';
 import { DeckBuilder } from './components/DeckBuilder';
@@ -165,6 +166,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
   const [towerOutcome, setTowerOutcome] = useState<SpiralTowerOutcome | null>(null);
   const [cpuError, setCpuError] = useState<string | null>(null);
   const cpuTimerRef = useRef<number | null>(null);
+  const lastCpuActionRef = useRef<GameAction['type'] | 'PLAY_OVERFLOW' | null>(null);
 
   // Warm lobby BGM outside title & battles; automatically yields to Battle / Spiral Tower BGM during matches
   useEffect(() => {
@@ -322,6 +324,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
       player1Deck: TUTORIAL_OPPONENT.deck,
       firstPlayer: 0,
     });
+    lastCpuActionRef.current = null;
     setCpuMatch({
       opponent: TUTORIAL_OPPONENT,
       playerDeck: TUTORIAL_PLAYER_DECK,
@@ -345,6 +348,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
       player0Deck: playerDeck,
       player1Deck: opponent.deck,
     });
+    lastCpuActionRef.current = null;
     setCpuMatch({
       opponent,
       playerDeck,
@@ -417,9 +421,18 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
       (state.pendingPrompt !== null && state.pendingPrompt.playerId === 1) ||
       (state.phase === 'main' && state.pendingPrompt === null && state.activePlayer === 1);
 
-    if (!cpuNeedsAct) return;
+    if (!cpuNeedsAct) {
+      if (state.activePlayer === 0 && state.pendingPrompt === null) {
+        lastCpuActionRef.current = null;
+      }
+      return;
+    }
 
-    const delay = state.phase === 'mulligan' ? 200 : cpuMatch.isTutorial ? 650 : 520;
+    const delay = computeCpuStepDelayMs(
+      state,
+      lastCpuActionRef.current,
+      Boolean(cpuMatch.isTutorial)
+    );
     cpuTimerRef.current = window.setTimeout(() => {
       setCpuMatch((prev) => {
         if (!prev) return prev;
@@ -427,10 +440,15 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
           ? chooseTutorialCpuAction(prev.state, 1)
           : chooseCpuAction(prev.state, 1);
         if (!aiAction) return prev;
+        lastCpuActionRef.current =
+          aiAction.type === 'PLAY_CARD' && aiAction.useOverflow
+            ? 'PLAY_OVERFLOW'
+            : aiAction.type;
         const res = applyAction(prev.state, aiAction);
         if (res.error) {
           // Fallback to END_TURN if AI somehow proposed invalid action
           if (prev.state.activePlayer === 1 && prev.state.pendingPrompt === null) {
+            lastCpuActionRef.current = 'END_TURN';
             const fallback = applyAction(prev.state, { type: 'END_TURN', playerId: 1 });
             return { ...prev, state: fallback.state };
           }
