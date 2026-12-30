@@ -343,263 +343,712 @@ button:disabled {
   padding: 1.5px 6px;
 }
 
-/* --- Card Illustration Artwork Frame & Size-Tuned Layouts --- */
-.card-art-frame {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  flex: 0 0 74px;
-  margin-top: 3px;
-  border-radius: 6px;
-  overflow: hidden;
-  background: rgba(5, 8, 18, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.34),
-    0 2px 6px rgba(0, 0, 0, 0.45);
+/* --- Shadowverse-Style Full-Art Card Face & Size-Tuned Layouts --- */
+.tcg-card.full-art {
+  padding: 0;
+  justify-content: space-between;
 }
 
-.card-art-frame::after {
-  content: '';
+.card-art-frame.card-full-art-bg {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.08) 0%,
-    transparent 24%,
-    transparent 74%,
-    rgba(4, 7, 16, 0.36) 100%
-  );
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: none;
+  border-radius: inherit;
+  overflow: hidden;
+  background: #090d1a;
+  z-index: 0;
 }
 
-.card-art-frame img {
+.card-art-frame.card-full-art-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 36px;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 9, 18, 0.56) 0%,
+    rgba(6, 9, 18, 0.18) 62%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.card-art-frame.card-full-art-bg img {
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
   object-position: center 25%;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
-.tcg-card.card-rarity-r .card-art-frame {
-  border-color: rgba(147, 197, 253, 0.56);
+.card-full-art-top {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 5px 0;
 }
 
-.tcg-card.card-rarity-sr .card-art-frame {
-  border-color: rgba(216, 180, 254, 0.66);
-}
-
-.tcg-card.card-rarity-ur .card-art-frame {
-  border-color: rgba(253, 224, 71, 0.78);
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.34),
-    0 0 8px rgba(250, 204, 21, 0.26),
-    0 2px 6px rgba(0, 0, 0, 0.48);
-}
-
-.tcg-card.has-art {
-  padding: 5px;
-}
-
-.tcg-card.has-art .cost-orb {
-  width: 21px;
-  height: 21px;
-  font-size: 12px;
-}
-
-.tcg-card.has-art .card-name {
-  font-size: 10.5px;
-  line-height: 1.18;
-  margin-top: 2px;
-  -webkit-line-clamp: 1;
-}
-
-.tcg-card.has-art .card-soul-row {
-  margin-top: 2px;
-  gap: 2px;
-}
-
-.tcg-card.has-art .card-text-box {
-  margin-top: 3px;
-  padding: 3px 5px;
-  font-size: 8.5px;
-  line-height: 1.2;
-  min-height: 0;
-  -webkit-line-clamp: 3;
-}
-
-.tcg-card.has-art .card-bottom-row {
-  margin-top: 3px;
+.card-full-art-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   flex-shrink: 0;
 }
 
-.tcg-card.has-art .power-badge {
+.tcg-card.full-art .cost-orb {
+  width: 23px;
+  height: 23px;
+  font-size: 12.5px;
+  box-shadow:
+    0 2px 7px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.tcg-card.full-art .card-type-pill,
+.tcg-card.full-art .rarity-badge {
+  background: rgba(7, 10, 20, 0.86);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.68);
+}
+
+.card-full-art-corner-tags {
+  position: absolute;
+  top: 31px;
+  left: 5px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+  max-width: calc(100% - 34px);
+}
+
+.card-owned-pill {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.25;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(7, 10, 20, 0.86);
+  border: 1px solid rgba(253, 230, 138, 0.42);
+  color: #fde68a;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+}
+
+.card-full-art-kw-row {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.tcg-card.full-art .keyword-chip {
+  background: rgba(7, 10, 20, 0.86);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.68);
+  font-size: 8.5px;
+  padding: 1px 4.5px;
+}
+
+.card-full-art-footer {
+  position: relative;
+  z-index: 4;
+  margin-top: auto;
+  padding: 18px 6px 5px;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 12, 22, 0) 0%,
+    rgba(9, 12, 22, 0.74) 30%,
+    rgba(9, 12, 22, 0.92) 100%
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tcg-card.full-art .card-name {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.18;
+  margin: 0;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-full-art-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+}
+
+.card-full-art-pills {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.tcg-card.full-art .soul-pip {
+  flex-shrink: 0;
+  background: rgba(7, 10, 20, 0.88);
+  border-color: rgba(255, 255, 255, 0.34);
+  padding: 1px 4.5px;
+  font-size: 8.5px;
+  line-height: 1.2;
+}
+
+.card-class-pill {
+  display: inline-block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 4.5px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+
+.tcg-card.full-art .power-badge {
+  flex-shrink: 0;
+  margin-left: auto;
   font-size: 12px;
   padding: 1.5px 6px;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.96), rgba(34, 22, 10, 0.95));
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
 }
 
-.tcg-card.has-art .blocker-shield-emblem,
-.tcg-card.has-art .haste-lightning-emblem,
-.tcg-card.has-art .overflow-circle-emblem {
-  opacity: 0.2;
+.card-detail-inline-text {
+  margin-top: 3px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(5, 8, 18, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 9px;
+  line-height: 1.32;
+  color: #e2e8f0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.tcg-card.has-art.is-overflow.overflow-ready .overflow-circle-emblem {
-  opacity: 0.3;
+.tcg-card.full-art .blocker-shield-emblem,
+.tcg-card.full-art .haste-lightning-emblem,
+.tcg-card.full-art .overflow-circle-emblem {
+  opacity: 0.16;
 }
 
-.tcg-card.compact.has-art {
-  padding: 4px;
+.tcg-card.full-art.is-overflow.overflow-ready .overflow-circle-emblem {
+  opacity: 0.28;
 }
 
-.tcg-card.compact.has-art .cost-orb {
-  width: 18px;
-  height: 18px;
-  font-size: 10.5px;
+.tcg-card.full-art .card-zoom-btn {
+  top: 30px;
+  right: 5px;
+  bottom: auto;
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+  opacity: 0;
 }
 
-.tcg-card.compact.has-art .card-type-pill,
-.tcg-card.compact.has-art .rarity-badge {
+.tcg-card.full-art:hover .card-zoom-btn,
+.tcg-card.full-art .card-zoom-btn:focus-visible {
+  opacity: 0.92;
+}
+
+/* Compact Full-Art (Battlefield Units, Favorite Picker, Batch Summary) */
+.tcg-card.compact.full-art .card-full-art-top {
+  padding: 4px 4px 0;
+}
+
+.tcg-card.compact.full-art .cost-orb {
+  width: 19px;
+  height: 19px;
+  font-size: 11px;
+}
+
+.tcg-card.compact.full-art .card-type-pill,
+.tcg-card.compact.full-art .rarity-badge {
+  font-size: 7.5px;
+  padding: 1px 3.5px;
+}
+
+.tcg-card.compact.full-art .card-full-art-corner-tags {
+  top: 25px;
+  left: 4px;
+}
+
+.tcg-card.compact.full-art .card-owned-pill {
   font-size: 8px;
-  padding: 1px 4px;
+  padding: 0.5px 4px;
 }
 
-.tcg-card.compact.has-art .card-name {
+.tcg-card.compact.full-art .keyword-chip {
+  font-size: 7.5px;
+  padding: 0.5px 3.5px;
+}
+
+.tcg-card.compact.full-art .card-full-art-footer {
+  padding: 14px 4.5px 4px;
+  gap: 2px;
+}
+
+.tcg-card.compact.full-art .card-name {
   font-size: 9.5px;
   line-height: 1.15;
-  margin-top: 2px;
 }
 
-.tcg-card.compact.has-art .soul-pip {
-  font-size: 8px;
-  padding: 0.5px 4px;
-}
-
-.tcg-card.compact.has-art .card-art-frame {
-  flex: 1 1 60px;
-  min-height: 52px;
-  margin-top: 2px;
-  border-radius: 5px;
-}
-
-.tcg-card.compact.has-art .card-text-box {
-  flex: 0 0 auto;
-  max-height: 24px;
-  margin-top: 2px;
-  padding: 2px 4px;
+.tcg-card.compact.full-art .soul-pip {
   font-size: 7.5px;
-  line-height: 1.14;
-  -webkit-line-clamp: 2;
+  padding: 0.5px 3.5px;
 }
 
-.tcg-card.compact.has-art .card-bottom-row {
-  margin-top: 2px;
+.tcg-card.compact.full-art .card-class-pill {
+  font-size: 7px;
+  padding: 0.5px 3.5px;
 }
 
-.tcg-card.compact.has-art .power-badge {
-  font-size: 11px;
-  padding: 1px 5px;
+.tcg-card.compact.full-art .power-badge {
+  font-size: 10.5px;
+  padding: 1px 4.5px;
 }
 
-.tcg-card.compact.has-art .keyword-chip {
-  font-size: 7.5px;
-  padding: 0.5px 4px;
+/* Mini Full-Art */
+.tcg-card.mini.full-art .card-full-art-top {
+  padding: 3px 3px 0;
 }
 
-.tcg-card.mini.has-art {
-  padding: 3px;
-}
-
-.tcg-card.mini.has-art .cost-orb {
-  width: 16px;
-  height: 16px;
+.tcg-card.mini.full-art .cost-orb {
+  width: 17px;
+  height: 17px;
   font-size: 9.5px;
 }
 
-.tcg-card.mini.has-art .card-type-pill {
+.tcg-card.mini.full-art .card-type-pill,
+.tcg-card.mini.full-art .card-class-pill {
   display: none;
 }
 
-.tcg-card.mini.has-art .card-name {
-  font-size: 8.5px;
-  margin-top: 1px;
-}
-
-.tcg-card.mini.has-art .card-soul-row {
-  margin-top: 1px;
-}
-
-.tcg-card.mini.has-art .soul-pip {
+.tcg-card.mini.full-art .rarity-badge {
   font-size: 7.5px;
+  padding: 0.5px 3px;
+}
+
+.tcg-card.mini.full-art .card-full-art-corner-tags {
+  top: 22px;
+  left: 3px;
+}
+
+.tcg-card.mini.full-art .card-full-art-footer {
+  padding: 12px 4px 3px;
+  gap: 1.5px;
+}
+
+.tcg-card.mini.full-art .card-name {
+  font-size: 8.5px;
+}
+
+.tcg-card.mini.full-art .soul-pip {
+  font-size: 7px;
   padding: 0 3px;
 }
 
-.tcg-card.mini.has-art .card-art-frame {
-  flex: 1 1 48px;
-  min-height: 44px;
-  margin-top: 2px;
-  border-radius: 4px;
+.tcg-card.mini.full-art .power-badge {
+  font-size: 9.5px;
+  padding: 0.5px 4px;
 }
 
-.tcg-card.mini.has-art .card-text-box {
-  flex: 0 0 auto;
-  max-height: 14px;
-  margin-top: 1px;
-  padding: 1px 3px;
-  font-size: 7px;
-  line-height: 1.1;
-  -webkit-line-clamp: 1;
+/* Zoom Full-Art (HomeLobby Ace Showcase & CardInspectorModal Showcase) */
+.tcg-card.zoom.full-art .card-art-frame.card-full-art-bg::before {
+  height: 48px;
 }
 
-.tcg-card.mini.has-art .card-bottom-row {
-  margin-top: 1px;
+.tcg-card.zoom.full-art .card-full-art-top {
+  padding: 8px 8px 0;
 }
 
-.tcg-card.mini.has-art .power-badge {
+.tcg-card.zoom.full-art .cost-orb {
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+
+.tcg-card.zoom.full-art .card-type-pill,
+.tcg-card.zoom.full-art .rarity-badge {
   font-size: 10px;
-  padding: 1px 4px;
+  padding: 2px 6px;
 }
 
-.tcg-card.zoom.has-art {
-  padding: 7px;
+.tcg-card.zoom.full-art .card-full-art-corner-tags {
+  top: 41px;
+  left: 8px;
+  gap: 3px;
 }
 
-.tcg-card.zoom.has-art .cost-orb {
-  width: 26px;
-  height: 26px;
+.tcg-card.zoom.full-art .card-owned-pill {
+  font-size: 10px;
+  padding: 2px 7px;
+}
+
+.tcg-card.zoom.full-art .keyword-chip {
+  font-size: 9.5px;
+  padding: 1.5px 6px;
+}
+
+.tcg-card.zoom.full-art .card-full-art-footer {
+  padding: 24px 9px 8px;
+  gap: 4px;
+}
+
+.tcg-card.zoom.full-art .card-name {
   font-size: 14px;
+  line-height: 1.2;
 }
 
-.tcg-card.zoom.has-art .card-name {
-  font-size: 13px;
-  line-height: 1.18;
-  margin-top: 3px;
+.tcg-card.zoom.full-art .soul-pip {
+  font-size: 10px;
+  padding: 1.5px 6px;
 }
 
-.tcg-card.zoom.has-art .card-art-frame {
-  flex: 0 0 128px;
-  margin-top: 4px;
-  border-radius: 8px;
+.tcg-card.zoom.full-art .card-class-pill {
+  font-size: 9.5px;
+  padding: 1.5px 6px;
 }
 
-.tcg-card.zoom.has-art .card-text-box {
+.tcg-card.zoom.full-art .power-badge {
+  font-size: 15px;
+  padding: 3px 9px;
+}
+
+/* =========================================================================
+   UNIVERSAL SHADOWVERSE-STYLE CARD INSPECTOR MODAL
+   ========================================================================= */
+.card-inspector-backdrop {
+  z-index: 260;
+  background: rgba(2, 6, 18, 0.82);
+  backdrop-filter: blur(8px);
+  padding: 16px;
+}
+
+.card-inspector-card {
+  width: min(720px, calc(100vw - 24px));
+  max-width: 720px;
+  max-height: min(90vh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px 20px 14px;
+  background: linear-gradient(155deg, rgba(13, 20, 38, 0.98) 0%, rgba(7, 11, 24, 0.98) 100%);
+  border: 1.5px solid color-mix(in srgb, var(--inspector-accent, #38bdf8) 55%, rgba(148, 163, 184, 0.35));
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.85),
+    0 0 36px color-mix(in srgb, var(--inspector-accent, #38bdf8) 22%, transparent);
+}
+
+.card-inspector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  flex-shrink: 0;
+}
+
+.card-inspector-header-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.card-inspector-context-pill {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(30, 41, 59, 0.78);
+  color: #e2e8f0;
+}
+
+.card-inspector-context-pill.tone-ally {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.7);
+  color: #7dd3fc;
+}
+
+.card-inspector-context-pill.tone-enemy {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(251, 113, 133, 0.7);
+  color: #fda4af;
+}
+
+.card-inspector-context-pill.tone-new {
+  background: rgba(250, 204, 21, 0.2);
+  border-color: rgba(250, 204, 21, 0.72);
+  color: #fef08a;
+}
+
+.card-inspector-class-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+
+.card-inspector-layout {
+  display: grid;
+  grid-template-columns: 214px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  overflow-y: auto;
   flex: 1;
   min-height: 0;
-  margin-top: 4px;
-  padding: 4px 6px;
-  font-size: 9.5px;
-  line-height: 1.24;
-  -webkit-line-clamp: 4;
+  padding: 14px 2px 10px;
 }
 
-.tcg-card.zoom.has-art .card-bottom-row {
-  margin-top: 4px;
+.card-inspector-showcase {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px;
 }
 
-.tcg-card.zoom.has-art .power-badge {
+.card-inspector-showcase-glow {
+  position: absolute;
+  inset: 12px;
+  border-radius: 18px;
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--inspector-accent, #38bdf8) 32%, transparent) 0%,
+    transparent 72%
+  );
+  filter: blur(14px);
+  pointer-events: none;
+}
+
+.card-inspector-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.card-inspector-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.25;
+  color: #f8fafc;
+}
+
+.card-inspector-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-inspector-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 12.5px;
+  color: #e2e8f0;
+}
+
+.card-inspector-stat-chip.is-power {
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+}
+
+.card-inspector-stat-chip.is-buffed {
+  border-color: rgba(52, 211, 153, 0.72);
+  color: #6ee7b7;
+}
+
+.card-inspector-stat-chip.is-debuffed {
+  border-color: rgba(244, 63, 94, 0.72);
+  color: #fda4af;
+}
+
+.stat-chip-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.stat-chip-value {
   font-size: 14px;
-  padding: 2px 8px;
+  font-weight: 900;
+}
+
+.stat-chip-base {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.stat-chip-soul-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.card-inspector-power-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.card-inspector-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.card-inspector-badges .keyword-chip,
+.card-inspector-badges .status-tag {
+  font-size: 11px;
+  padding: 2.5px 8px;
+}
+
+.status-tag.untapped-tag {
+  color: #6ee7b7;
+  border-color: #34d399;
+}
+
+.card-inspector-effect-panel {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(5, 9, 20, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.card-inspector-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #38bdf8;
+  margin-bottom: 6px;
+}
+
+.card-inspector-effect-text {
+  font-size: 14px;
+  line-height: 1.72;
+  color: #f8fafc;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.card-inspector-flavor {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid color-mix(in srgb, var(--inspector-accent, #38bdf8) 55%, transparent);
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 0 8px 8px 0;
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.55;
+  color: #94a3b8;
+}
+
+.card-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.card-inspector-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  flex-shrink: 0;
+}
+
+.card-inspector-hint {
+  font-size: 11.5px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .card-inspector-card {
+    padding: 14px 14px 12px;
+    max-height: 92vh;
+  }
+
+  .card-inspector-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    justify-items: stretch;
+  }
+
+  .card-inspector-title {
+    font-size: 19px;
+  }
+
+  .card-inspector-effect-text {
+    font-size: 13.5px;
+  }
+}
+
+.long-pressable {
+  touch-action: pan-x pan-y;
+  -webkit-touch-callout: none;
 }
 
 /* Sidebar Inspector & Battlefield Mini Art Backdrops */
@@ -8173,6 +8622,14 @@ button.table-pile:hover .pile-count-badge {
   border-radius: 6px;
   background: rgba(15, 23, 42, 0.56);
   font-size: 11.5px;
+  cursor: pointer;
+  touch-action: pan-x pan-y;
+  -webkit-touch-callout: none;
+  transition: background 0.14s ease;
+}
+
+.pack-rate-card-row:hover {
+  background: rgba(30, 41, 59, 0.85);
 }
 
 .pack-rate-card-info {
@@ -11223,6 +11680,17 @@ button.ticket-pill:hover {
 .home-picker-item.is-selected {
   border-color: #facc15;
   box-shadow: 0 0 18px rgba(250, 204, 21, 0.45);
+}
+
+.home-picker-locked-wrap {
+  display: inline-flex;
+  border-radius: 14px;
+  cursor: help;
+}
+
+.home-picker-locked-wrap .home-picker-item.is-locked,
+.home-picker-locked-wrap .home-picker-item.is-locked:disabled {
+  pointer-events: none;
 }
 
 .home-picker-item.is-locked,

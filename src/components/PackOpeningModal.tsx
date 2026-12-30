@@ -10,12 +10,12 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getEffectiveSoulReq } from '../../shared/engine';
 import { BASE_COLORS, COLOR_META, Rarity } from '../../shared/types';
 import { soundEngine } from '../audio/sound';
 import { PackResultCard, PackType } from '../store/collection';
 import { loadSettings } from '../store/settings';
 import { CardBack } from './CardBack';
+import { useCardInspector } from './CardInspectorContext';
 import { CardView } from './CardView';
 import {
   determinePackIntroPlan,
@@ -384,12 +384,6 @@ export interface PackOpeningModalProps {
   initialPackIndex?: number;
 }
 
-const TYPE_LABEL = {
-  unit: 'ユニット',
-  spell: 'スペル',
-  field: 'フィールド',
-} as const;
-
 export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   packs,
   onClose,
@@ -448,7 +442,19 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
     return prepared;
   });
 
-  const [zoomedItem, setZoomedItem] = useState<PackResultCard | null>(null);
+  const { inspectCard } = useCardInspector();
+  const openPackCardInspector = useCallback(
+    (item: PackResultCard, fromLongPress = false) => {
+      inspectCard({
+        card: item.card,
+        ownedCount: item.newCount,
+        isNew: item.isNew,
+        fromLongPress,
+      });
+    },
+    [inspectCard]
+  );
+
   const [slashProgress, setSlashProgress] = useState<number>(0);
   const [slashDirection, setSlashDirection] = useState<PackSweepDirection>('ltr');
   const [isDraggingPack, setIsDraggingPack] = useState<boolean>(false);
@@ -522,18 +528,6 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
       setIsSwipingCards(false);
     }
   }, [stage, currentPackIndex]);
-
-  // Escape key closes zoom overlay cleanly
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && zoomedItem) {
-        setZoomedItem(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [zoomedItem]);
 
   const currentPack = packs[currentPackIndex];
   const remainingPacks = Math.max(0, packs.length - 1 - currentPackIndex);
@@ -1064,7 +1058,6 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
     }
     clearAllTimers();
     setIsRevealingAll(false);
-    setZoomedItem(null);
     setSlashProgress(0);
     setSlashDirection('ltr');
     setIsSwipingCards(false);
@@ -1924,14 +1917,18 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                         <CardView
                           card={slot.item.card}
                           ownedBadge={`所持 ${slot.item.newCount}`}
+                          inspectRequest={{
+                            ownedCount: slot.item.newCount,
+                            isNew: slot.item.isNew,
+                          }}
                           onClick={() => {
                             if (suppressNextCardClickRef.current) {
                               suppressNextCardClickRef.current = false;
                               return;
                             }
-                            setZoomedItem(slot.item);
+                            openPackCardInspector(slot.item, false);
                           }}
-                          onZoom={() => setZoomedItem(slot.item)}
+                          onZoom={() => openPackCardInspector(slot.item, false)}
                         />
                       </div>
                     </div>
@@ -2104,8 +2101,12 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                         card={item.card}
                         size="compact"
                         ownedBadge={`所持 ${item.newCount}`}
-                        onClick={() => setZoomedItem(item)}
-                        onZoom={() => setZoomedItem(item)}
+                        inspectRequest={{
+                          ownedCount: item.newCount,
+                          isNew: item.isNew,
+                        }}
+                        onClick={() => openPackCardInspector(item, false)}
+                        onZoom={() => openPackCardInspector(item, false)}
                       />
                       <div className="pack-slot-badges-row" style={{ marginTop: 5 }}>
                         <span className={`rarity-badge rarity-${item.card.rarity}`}>
@@ -2138,123 +2139,6 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
             <button type="button" className="btn btn-primary" onClick={onClose}>
               閉じる
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* =================================================================
-          ZOOMED CARD INSPECTION OVERLAY
-         ================================================================= */}
-      {zoomedItem && (
-        <div
-          className="modal-backdrop pack-zoom-backdrop"
-          onClick={() => setZoomedItem(null)}
-        >
-          <div
-            className="modal-card zoom-modal-card pack-zoom-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-header-bar" style={{ marginBottom: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className={`rarity-badge rarity-${zoomedItem.card.rarity}`}>
-                  {zoomedItem.card.rarity}
-                </span>
-                <strong style={{ fontSize: 17 }}>{zoomedItem.card.name}</strong>
-                {zoomedItem.isNew && <span className="pack-new-badge">★ NEW!</span>}
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setZoomedItem(null)}
-              >
-                閉じる
-              </button>
-            </div>
-
-            <div className="zoom-modal-layout">
-              <div className="zoom-card-showcase">
-                <div className="zoom-card-scale">
-                  <CardView
-                    card={zoomedItem.card}
-                    size="zoom"
-                    ownedBadge={`所持 ${zoomedItem.newCount}`}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
-                  <span className="card-type-pill">{TYPE_LABEL[zoomedItem.card.type]}</span>
-                  <span
-                    className="card-type-pill"
-                    style={{ color: COLOR_META[zoomedItem.card.color].hex }}
-                  >
-                    {COLOR_META[zoomedItem.card.color].className}（
-                    {COLOR_META[zoomedItem.card.color].jpColor}）
-                  </span>
-                  <span className="card-type-pill">コスト {zoomedItem.card.cost}</span>
-                  {zoomedItem.card.type === 'unit' && (
-                    <span className="card-type-pill" style={{ color: '#fde68a' }}>
-                      パワー {zoomedItem.card.power ?? 0}
-                    </span>
-                  )}
-                  <span className="card-type-pill" style={{ color: '#38bdf8' }}>
-                    所持 {zoomedItem.newCount}枚
-                  </span>
-                </div>
-
-                {/* Soul Requirements */}
-                {(() => {
-                  const req = getEffectiveSoulReq(zoomedItem.card);
-                  const entries = BASE_COLORS.filter((c) => (req[c] ?? 0) > 0);
-                  if (entries.length === 0 && zoomedItem.card.color !== 'rainbow') return null;
-                  return (
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <span style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 700 }}>
-                        必要ソウル:
-                      </span>
-                      {zoomedItem.card.color === 'rainbow' && (
-                        <span className="colorless-pip">無色（ソウル加算なし）</span>
-                      )}
-                      {entries.map((c) => (
-                        <span key={c} className="soul-pip">
-                          <span className="soul-dot" style={{ background: COLOR_META[c].hex }} />
-                          {COLOR_META[c].jpColor} {req[c]}
-                        </span>
-                      ))}
-                    </div>
-                  );
-                })()}
-
-                <div
-                  style={{
-                    padding: 12,
-                    borderRadius: 10,
-                    background: 'rgba(15, 23, 42, 0.85)',
-                    border: '1px solid rgba(148, 163, 184, 0.25)',
-                    fontSize: 13.5,
-                    lineHeight: 1.65,
-                    color: '#f1f5f9',
-                  }}
-                >
-                  {zoomedItem.card.text}
-                </div>
-
-                {zoomedItem.card.flavor && (
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: 12,
-                      fontStyle: 'italic',
-                      color: '#94a3b8',
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    「{zoomedItem.card.flavor}」
-                  </p>
-                )}
-              </div>
-            </div>
           </div>
         </div>
       )}

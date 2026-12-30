@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Coins, Info, Layers, PackageOpen, Sparkles, Ticket, X } from 'lucide-react';
-import { COLOR_META, Rarity } from '../../shared/types';
+import { CardDef, COLOR_META, Rarity } from '../../shared/types';
 import {
   buyPackWithTicketOrCoins,
   formatDropRatePercent,
@@ -16,6 +16,7 @@ import {
   PackType,
   PlayerProfile,
 } from '../store/collection';
+import { useCardInspectGestures, useCardInspector } from './CardInspectorContext';
 import { OpeningPackItem, PackOpeningModal } from './PackOpeningModal';
 
 interface ShopViewProps {
@@ -32,6 +33,70 @@ interface ShopOpeningSession {
   packs: OpeningPackItem[];
 }
 
+interface DropRateCardRowProps {
+  card: CardDef;
+  perCardNormalRate: number;
+  perCardGuaranteedRate: number;
+}
+
+const DropRateCardRow: React.FC<DropRateCardRowProps> = ({
+  card,
+  perCardNormalRate,
+  perCardGuaranteedRate,
+}) => {
+  const { inspectCard } = useCardInspector();
+  const inspectGestures = useCardInspectGestures({
+    getRequest: (fromLongPress) => ({
+      card,
+      fromLongPress,
+    }),
+  });
+
+  return (
+    <div
+      className="pack-rate-card-row"
+      data-inspectable="true"
+      title={`${card.name} の効果詳細を見る（クリック・長押し・右クリック）`}
+      onClick={(e) => {
+        if (inspectGestures.consumeSuppressedClick()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        inspectCard({ card, fromLongPress: false });
+      }}
+      onPointerDown={inspectGestures.onPointerDown}
+      onPointerMove={inspectGestures.onPointerMove}
+      onPointerUp={inspectGestures.onPointerUp}
+      onPointerCancel={inspectGestures.onPointerCancel}
+      onPointerLeave={inspectGestures.onPointerLeave}
+      onContextMenu={inspectGestures.onContextMenu}
+    >
+      <div className="pack-rate-card-info">
+        <span
+          className="soul-dot"
+          style={{
+            background:
+              card.color === 'rainbow'
+                ? COLOR_META[card.color].bgGrad
+                : COLOR_META[card.color].hex,
+            flexShrink: 0,
+          }}
+        />
+        <span className="pack-rate-card-cost">C{card.cost}</span>
+        <span className="pack-rate-card-name">{card.name}</span>
+      </div>
+      <div className="pack-rate-card-odds">
+        <span>通常 {perCardNormalRate.toFixed(3)}%</span>
+        <span>
+          確定{' '}
+          {perCardGuaranteedRate > 0 ? `${perCardGuaranteedRate.toFixed(3)}%` : '—'}
+        </span>
+      </div>
+    </div>
+  );
+};
+
 export const ShopView: React.FC<ShopViewProps> = ({
   profile,
   onUpdateProfile,
@@ -41,6 +106,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [openingSession, setOpeningSession] = useState<ShopOpeningSession | null>(null);
   const [rateModalPack, setRateModalPack] = useState<PackType | null>(initialRateModalPack);
   const [rateRarityFilter, setRateRarityFilter] = useState<'ALL' | Rarity>('ALL');
+  const { isOpen: isInspectorOpen } = useCardInspector();
 
   const stats = getCollectionStats(profile);
   const totalTickets = getTotalPackTickets(profile);
@@ -56,13 +122,13 @@ export const ShopView: React.FC<ShopViewProps> = ({
   useEffect(() => {
     if (!rateModalPack) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !isInspectorOpen) {
         setRateModalPack(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [rateModalPack]);
+  }, [rateModalPack, isInspectorOpen]);
 
   const handleBuyPacks = (packId: PackType, count: number) => {
     const res = buyPackWithTicketOrCoins(profile, packId, count);
@@ -490,31 +556,12 @@ export const ShopView: React.FC<ShopViewProps> = ({
                         </div>
                         <div className="pack-rate-card-list">
                           {group.cards.map((card) => (
-                            <div key={card.id} className="pack-rate-card-row">
-                              <div className="pack-rate-card-info">
-                                <span
-                                  className="soul-dot"
-                                  style={{
-                                    background:
-                                      card.color === 'rainbow'
-                                        ? COLOR_META[card.color].bgGrad
-                                        : COLOR_META[card.color].hex,
-                                    flexShrink: 0,
-                                  }}
-                                />
-                                <span className="pack-rate-card-cost">C{card.cost}</span>
-                                <span className="pack-rate-card-name">{card.name}</span>
-                              </div>
-                              <div className="pack-rate-card-odds">
-                                <span>通常 {group.perCardNormalRate.toFixed(3)}%</span>
-                                <span>
-                                  確定{' '}
-                                  {group.perCardGuaranteedRate > 0
-                                    ? `${group.perCardGuaranteedRate.toFixed(3)}%`
-                                    : '—'}
-                                </span>
-                              </div>
-                            </div>
+                            <DropRateCardRow
+                              key={card.id}
+                              card={card}
+                              perCardNormalRate={group.perCardNormalRate}
+                              perCardGuaranteedRate={group.perCardGuaranteedRate}
+                            />
                           ))}
                         </div>
                       </div>

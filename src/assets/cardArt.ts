@@ -18,7 +18,7 @@ export interface CardArtEntry {
  */
 export const CARD_ART_REGISTRY: Readonly<Record<string, CardArtEntry>> = {
   // Batch 1 — All 6 Class Trump URs
-  red_u05: { src: '/cards/red_u05.jpg', objectPosition: '50% 24%' }, // 剣豪武蔵
+  red_u05: { src: '/cards/red_u05.jpg', objectPosition: '50% 24%' }, // 剣豪・武蔵
   blue_u12: { src: '/cards/blue_u12.jpg', objectPosition: '56% 42%' }, // 星詠みの大賢者
   green_u12: { src: '/cards/green_u12.jpg', objectPosition: '50% 30%' }, // 世界樹の創世獣ユグドラ
   pink_u12: { src: '/cards/pink_u12.jpg', objectPosition: '50% 48%' }, // 瞬姫カルメン

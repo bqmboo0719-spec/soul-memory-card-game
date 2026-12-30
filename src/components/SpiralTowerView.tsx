@@ -689,6 +689,10 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                                 card={item.card}
                                 size="compact"
                                 ownedBadge={`所持 ${item.newCount}`}
+                                inspectRequest={{
+                                  ownedCount: item.newCount,
+                                  isNew: item.isNew,
+                                }}
                               />
                               <div
                                 style={{

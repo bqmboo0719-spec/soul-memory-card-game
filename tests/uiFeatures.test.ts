@@ -7,6 +7,13 @@ import { ALL_CARDS } from '../shared/cards';
 import { applyAction, createInitialGameState } from '../shared/engine';
 import { CardDef, Rarity } from '../shared/types';
 import { BattleBoard } from '../src/components/BattleBoard';
+import {
+  CardInspectorProvider,
+  createLongPressController,
+  LONG_PRESS_DELAY_MS,
+  LONG_PRESS_MOVE_THRESHOLD_PX,
+} from '../src/components/CardInspectorContext';
+import { CardInspectorModal } from '../src/components/CardInspectorModal';
 import { CardView } from '../src/components/CardView';
 import {
   CARD_RARITY_ORDER,
@@ -15,6 +22,7 @@ import {
   isCardInCurrentDeck,
   sortCards,
 } from '../src/components/DeckBuilder';
+import { HomeLobby } from '../src/components/HomeLobby';
 import { OpeningPackItem, PackOpeningModal } from '../src/components/PackOpeningModal';
 import { ShopView } from '../src/components/ShopView';
 import {
@@ -23,6 +31,8 @@ import {
   PACK_INFO_MAP,
   PlayerProfile,
 } from '../src/store/collection';
+import { createDefaultOnboardingState } from '../src/store/onboarding';
+import { createDefaultPvpProfile } from '../src/store/pvpProfile';
 
 const INDEX_CSS = fs.readFileSync(
   path.resolve(__dirname, '../src/index.css'),
@@ -524,5 +534,176 @@ describe('ShopView Drop Rate Details Modal Unclipped Scroll Layout', () => {
     expect(groupBlock).toContain('flex-shrink: 0');
     expect(groupBlock).toContain('height: auto');
     expect(groupBlock).toContain('overflow: visible');
+  });
+});
+
+describe('Shadowverse Full-Art CSS & Universal Long-Press Card Inspector Across All Screens', () => {
+  it('defines edge-to-edge full-art backdrop and high-z-index CardInspectorModal rules in src/index.css', () => {
+    expect(INDEX_CSS).toContain('.card-art-frame.card-full-art-bg');
+    expect(INDEX_CSS).toContain('.card-full-art-top');
+    expect(INDEX_CSS).toContain('.card-full-art-footer');
+    expect(INDEX_CSS).toContain('.card-inspector-backdrop');
+    expect(INDEX_CSS).toContain('.card-inspector-card');
+    expect(INDEX_CSS).toContain('.card-inspector-layout');
+
+    const bgBlock = INDEX_CSS.match(/\.card-art-frame\.card-full-art-bg\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(bgBlock).toContain('position: absolute');
+    expect(bgBlock).toContain('inset: 0');
+    expect(bgBlock).toContain('width: 100%');
+    expect(bgBlock).toContain('height: 100%');
+
+    const backdropBlock = INDEX_CSS.match(/\.card-inspector-backdrop\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(backdropBlock).toContain('z-index: 260');
+  });
+
+  it('enforces 360ms long-press threshold, 10px move cancel, and one-shot click suppression', () => {
+    expect(LONG_PRESS_DELAY_MS).toBe(360);
+    expect(LONG_PRESS_MOVE_THRESHOLD_PX).toBe(10);
+
+    let timerSeq = 1;
+    const pending = new Map<number, { fn: () => void; ms: number }>();
+    const setTimer = (fn: () => void, ms: number) => {
+      const id = timerSeq++;
+      pending.set(id, { fn, ms });
+      return id as unknown as ReturnType<typeof setTimeout>;
+    };
+    const clearTimer = (id: ReturnType<typeof setTimeout>) => {
+      pending.delete(id as unknown as number);
+    };
+
+    let fired = 0;
+    const ctrl = createLongPressController({
+      onLongPress: () => {
+        fired += 1;
+      },
+      setTimer,
+      clearTimer,
+    });
+
+    // Stationary hold fires at 360ms and suppresses trailing click
+    ctrl.onPointerDown({ pointerId: 1, pointerType: 'touch', button: 0, clientX: 50, clientY: 50 });
+    ctrl.onPointerMove({ pointerId: 1, clientX: 55, clientY: 55 }); // ~7.1px < 10px
+    expect(pending.size).toBe(1);
+    for (const [id, item] of [...pending.entries()]) {
+      if (item.ms === 360) {
+        pending.delete(id);
+        item.fn();
+      }
+    }
+    expect(fired).toBe(1);
+    ctrl.onPointerEnd({ pointerId: 1 });
+    expect(ctrl.consumeSuppressedClick()).toBe(true);
+    expect(ctrl.consumeSuppressedClick()).toBe(false);
+
+    // Drag >= 10px cancels long-press cleanly (protects scroll & pack swipe)
+    ctrl.onPointerDown({ pointerId: 2, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100 });
+    ctrl.onPointerMove({ pointerId: 2, clientX: 111, clientY: 100 }); // 11px >= 10px
+    expect(pending.size).toBe(0);
+    expect(fired).toBe(1);
+    ctrl.dispose();
+  });
+
+  it('wires universal inspectable hooks across HomeLobby (including locked cards), DeckBuilder, BattleBoard, and CardInspectorModal', () => {
+    const profile = createDefaultProfile();
+
+    // 1. HomeLobby Favorite Showcase + Picker (all mode including locked unowned cards)
+    const homeHtml = renderToStaticMarkup(
+      React.createElement(
+        CardInspectorProvider,
+        null,
+        React.createElement(HomeLobby, {
+          profile,
+          pvpProfile: createDefaultPvpProfile('p_insp'),
+          onboarding: createDefaultOnboardingState(),
+          welcomeGiftClaimed: true,
+          favoriteCardId: 'red_u12',
+          onChangeFavoriteCard: () => {},
+          onNavigate: () => {},
+          onStartTutorial: () => {},
+          onOpenGiftBox: () => {},
+          onDismissBeginnerGuide: () => {},
+          onReturnToTitle: () => {},
+          initialPickerOpen: true,
+          initialPickerOwnershipFilter: 'all',
+        }),
+        React.createElement(CardInspectorModal)
+      )
+    );
+    expect(homeHtml).toContain('home-picker-locked-wrap');
+    expect(homeHtml).toContain('data-inspectable="true"');
+    expect(homeHtml).not.toContain('SOUL MEMORY');
+    expect(homeHtml).not.toContain('メモリー');
+
+    // 2. DeckBuilder catalog & sidebar deck list rows are universally inspectable
+    const deckHtml = renderToStaticMarkup(
+      React.createElement(
+        CardInspectorProvider,
+        null,
+        React.createElement(DeckBuilder, {
+          profile,
+          onUpdateProfile: () => {},
+        }),
+        React.createElement(CardInspectorModal)
+      )
+    );
+    expect(deckHtml).toContain('deck-list-row');
+    expect(deckHtml).toContain('data-inspectable="true"');
+    expect(deckHtml).toContain('長押し／右クリックで効果詳細');
+
+    // 3. BattleBoard opponent units, active fields, graveyard top card, and player hand are all inspectable
+    const urUnit = ALL_CARDS.find((c) => c.id === 'red_u05')!;
+    const urField = ALL_CARDS.find((c) => c.id === 'blue_f03')!;
+    let state = createInitialGameState({
+      player0Name: 'ユウキ',
+      player1Name: 'ライバル',
+      player0Deck: Array.from({ length: 40 }, () => urUnit.id),
+      player1Deck: Array.from({ length: 40 }, () => urUnit.id),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = applyAction(state, { type: 'MULLIGAN', playerId: 0, returnInstanceIds: [] }).state;
+    state = applyAction(state, { type: 'MULLIGAN', playerId: 1, returnInstanceIds: [] }).state;
+    state.players[1].battlefield.push({
+      instanceId: 'opp_musashi',
+      cardId: urUnit.id,
+      owner: 1,
+      tapped: false,
+      skipNextUntap: false,
+      summoningSick: false,
+      powerMod: 0,
+      turnPowerMod: 0,
+      grantedKeywords: [],
+    });
+    state.players[1].fieldZone.push({
+      instanceId: 'opp_field_1',
+      cardId: urField.id,
+      owner: 1,
+    });
+    state.players[0].graveyard.push({
+      instanceId: 'my_grave_1',
+      cardId: urUnit.id,
+      owner: 0,
+    });
+
+    const battleHtml = renderToStaticMarkup(
+      React.createElement(
+        CardInspectorProvider,
+        null,
+        React.createElement(BattleBoard, {
+          state,
+          viewerId: 0,
+          mode: 'cpu',
+          onAction: () => {},
+          onExit: () => {},
+        }),
+        React.createElement(CardInspectorModal)
+      )
+    );
+    expect(battleHtml).toContain('data-full-art="true"');
+    expect(battleHtml).toContain('data-inspectable="true"');
+    expect(battleHtml).toContain('剣豪・武蔵');
+    expect(battleHtml).toContain('星辰の天文台');
+    expect(battleHtml).not.toContain('SOUL MEMORY');
+    expect(battleHtml).not.toContain('メモリー');
   });
 });

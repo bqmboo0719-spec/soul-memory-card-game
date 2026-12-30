@@ -57,6 +57,11 @@ import {
   detectBattleFeedback,
 } from './battleFeedback';
 import { CardBack } from './CardBack';
+import {
+  CardInspectionAction,
+  useCardInspectGestures,
+  useCardInspector,
+} from './CardInspectorContext';
 import { CardView } from './CardView';
 import { EnergyGaugeFeedback, MemoryGauge } from './MemoryGauge';
 import { TutorialOverlay } from './TutorialOverlay';
@@ -230,10 +235,202 @@ type PendingPassConfirm =
       antiCheatWarning: AntiCheatMetaWarning | null;
     };
 
-type ZoomedCardState =
-  | { kind: 'unit'; ownerId: PlayerId; unitInstanceId: string; card: CardDef }
-  | { kind: 'field'; ownerId: PlayerId; card: CardDef }
-  | { kind: 'card'; card: CardDef };
+interface InspectableFieldChipProps {
+  card: CardDef;
+  onInspect: (fromLongPress: boolean) => void;
+  onHover: () => void;
+}
+
+const InspectableFieldChip: React.FC<InspectableFieldChipProps> = ({
+  card,
+  onInspect,
+  onHover,
+}) => {
+  const fieldArt = getCardArt(card.id);
+  const inspectGestures = useCardInspectGestures({
+    onInspect: (fromLongPress) => onInspect(fromLongPress),
+  });
+
+  return (
+    <div
+      className={`field-chip card-rarity-${card.rarity.toLowerCase()}${
+        fieldArt ? ' has-art' : ''
+      } long-pressable`}
+      data-card-id={card.id}
+      data-rarity={card.rarity}
+      data-inspectable="true"
+      style={{ background: COLOR_META[card.color].bgGrad }}
+      onClick={(e) => {
+        if (inspectGestures.consumeSuppressedClick()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        onInspect(false);
+      }}
+      onPointerDown={inspectGestures.onPointerDown}
+      onPointerMove={inspectGestures.onPointerMove}
+      onPointerUp={inspectGestures.onPointerUp}
+      onPointerCancel={inspectGestures.onPointerCancel}
+      onPointerLeave={inspectGestures.onPointerLeave}
+      onContextMenu={inspectGestures.onContextMenu}
+      onMouseEnter={onHover}
+      title={`クリック・長押し・右クリックで詳細を拡大表示：${card.text}`}
+    >
+      {fieldArt && (
+        <img
+          className="field-chip-art"
+          src={fieldArt.src}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          style={
+            fieldArt.objectPosition
+              ? { objectPosition: fieldArt.objectPosition }
+              : undefined
+          }
+        />
+      )}
+      <div className="field-chip-title">{card.name}</div>
+      <span className="field-chip-zoom" aria-hidden="true">
+        🔍
+      </span>
+    </div>
+  );
+};
+
+interface InspectableGravePileButtonProps {
+  owner: 'me' | 'opp';
+  ownerLabel: string;
+  graveyard: CardInstance[];
+  topGraveDef: CardDef | null;
+  graveLayers: number;
+  onOpenGraveInspector: (e: React.MouseEvent) => void;
+  onInspectTopCard: (def: CardDef, fromLongPress: boolean) => void;
+  onHoverTopCard: (def: CardDef) => void;
+}
+
+const InspectableGravePileButton: React.FC<InspectableGravePileButtonProps> = ({
+  owner,
+  ownerLabel,
+  graveyard,
+  topGraveDef,
+  graveLayers,
+  onOpenGraveInspector,
+  onInspectTopCard,
+  onHoverTopCard,
+}) => {
+  const inspectGestures = useCardInspectGestures({
+    enabled: Boolean(topGraveDef),
+    onInspect: (fromLongPress) => {
+      if (topGraveDef) {
+        onInspectTopCard(topGraveDef, fromLongPress);
+      }
+    },
+  });
+
+  return (
+    <button
+      type="button"
+      className={`table-pile grave-pile ${graveyard.length > 0 ? 'has-cards' : 'is-empty'}${
+        topGraveDef ? ' long-pressable' : ''
+      }`}
+      data-zone="graveyard"
+      data-owner={owner}
+      data-count={graveyard.length}
+      data-inspectable={topGraveDef ? 'true' : undefined}
+      onClick={(e) => {
+        if (inspectGestures.consumeSuppressedClick()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        onOpenGraveInspector(e);
+      }}
+      onPointerDown={inspectGestures.onPointerDown}
+      onPointerMove={inspectGestures.onPointerMove}
+      onPointerUp={inspectGestures.onPointerUp}
+      onPointerCancel={inspectGestures.onPointerCancel}
+      onPointerLeave={inspectGestures.onPointerLeave}
+      onContextMenu={inspectGestures.onContextMenu}
+      onMouseEnter={() => {
+        if (topGraveDef) {
+          onHoverTopCard(topGraveDef);
+        }
+      }}
+      title={
+        topGraveDef
+          ? `${ownerLabel}の墓地を確認（${graveyard.length}枚／一番上：${topGraveDef.name}・長押しで詳細）`
+          : `${ownerLabel}の墓地を確認（0枚）`
+      }
+    >
+      <div className="pile-stack-stage">
+        {topGraveDef ? (
+          <>
+            {Array.from({ length: graveLayers }).map((_, idx) => (
+              <span
+                key={idx}
+                className="pile-depth-layer grave-depth"
+                style={{
+                  transform: `translate(${(graveLayers - idx) * 1.5}px, ${(graveLayers - idx) * 1.5}px)`,
+                }}
+                aria-hidden="true"
+              />
+            ))}
+            <div
+              className={`grave-top-card card-rarity-${topGraveDef.rarity.toLowerCase()}`}
+              data-rarity={topGraveDef.rarity}
+              style={{
+                background: COLOR_META[topGraveDef.color].bgGrad,
+                borderColor: COLOR_META[topGraveDef.color].hex,
+              }}
+            >
+              {(() => {
+                const topGraveArt = getCardArt(topGraveDef.id);
+                return topGraveArt ? (
+                  <img
+                    className="grave-top-art"
+                    src={topGraveArt.src}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    style={
+                      topGraveArt.objectPosition
+                        ? { objectPosition: topGraveArt.objectPosition }
+                        : undefined
+                    }
+                  />
+                ) : null;
+              })()}
+              <div className="grave-top-header">
+                <span className="grave-top-cost">{topGraveDef.cost}</span>
+                <Skull size={10} className="grave-top-skull" />
+              </div>
+              <div className="grave-top-name">{topGraveDef.name}</div>
+              <div className="grave-top-footer">
+                <span className="grave-top-type">{CARD_TYPE_LABEL[topGraveDef.type].slice(0, 2)}</span>
+                {topGraveDef.type === 'unit' && (
+                  <span className="grave-top-power">P{topGraveDef.power}</span>
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="pile-empty-slot grave-empty">
+            <Skull size={16} color="#c084fc" style={{ opacity: 0.48 }} />
+            <span>GRAVE</span>
+          </div>
+        )}
+      </div>
+      <div className="pile-count-badge grave-badge">
+        <Skull size={10} color="#d8b4fe" />
+        <span>墓地 {graveyard.length}</span>
+      </div>
+    </button>
+  );
+};
 
 export const BattleBoard: React.FC<BattleBoardProps> = ({
   state,
@@ -283,7 +480,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const [promptParked, setPromptParked] = useState(false);
   const [inspectZoneParked, setInspectZoneParked] = useState(false);
   const [confirmPassAction, setConfirmPassAction] = useState<PendingPassConfirm | null>(null);
-  const [zoomedCard, setZoomedCard] = useState<ZoomedCardState | null>(null);
+  const {
+    inspectCard,
+    closeInspector,
+    isOpen: isInspectorOpen,
+  } = useCardInspector();
   const [playCutIn, setPlayCutIn] = useState<PlayCutInState | null>(null);
   const [turnBanner, setTurnBanner] = useState<TurnBannerState | null>(null);
   const [drawVfx, setDrawVfx] = useState<{
@@ -313,7 +514,6 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   const vfxTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const sfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const vfxSeqRef = useRef(0);
-  const ignoreNextZoomBackdropClickRef = useRef(false);
 
   const scheduleVfxSlot = (slot: string, durationMs: number, onExpire: () => void) => {
     const existing = vfxTimersRef.current.get(slot);
@@ -630,20 +830,16 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     setConfirmPassAction(null);
   }, [state.phase, state.activePlayer, state.turnNumber, promptKey]);
 
-  // Escape key closes zoomed card modal or turn-pass confirmation
+  // Escape key closes turn-pass confirmation (CardInspectorProvider handles Escape for the inspector modal)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (confirmPassAction) {
-          setConfirmPassAction(null);
-        } else if (zoomedCard) {
-          setZoomedCard(null);
-        }
+      if (e.key === 'Escape' && !isInspectorOpen && confirmPassAction) {
+        setConfirmPassAction(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmPassAction, zoomedCard]);
+  }, [confirmPassAction, isInspectorOpen]);
 
   // Validate selections still exist
   const selectedHandCard = useMemo(
@@ -788,40 +984,76 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     }
   };
 
-  const openZoomUnit = (ownerId: PlayerId, unit: UnitInstance) => {
+  const openZoomUnit = (ownerId: PlayerId, unit: UnitInstance, fromLongPress = false) => {
     const def = getCardDef(unit.cardId);
-    soundEngine.playSe('select');
     setHoveredCard(def);
     setHoveredUnitRef({ ownerId, unitInstanceId: unit.instanceId });
-    ignoreNextZoomBackdropClickRef.current = false;
-    setZoomedCard({
-      kind: 'unit',
-      ownerId,
-      unitInstanceId: unit.instanceId,
+    const basePower = def.power ?? 0;
+    const effPower = getUnitEffectivePower(state, ownerId, unit);
+    const effKeywords = getUnitKeywords(state, ownerId, unit);
+    const effCost = getEffectivePlayCost(state, ownerId, def);
+    const permMod = unit.powerMod ?? 0;
+    const turnMod = unit.turnPowerMod ?? 0;
+    const passiveMod = effPower - basePower - permMod - turnMod;
+    const canAttackFromZoom = Boolean(
+      ownerId === viewerId && isMyTurn && !prompt && canUnitAttack(state, viewerId, unit)
+    );
+    const actions: CardInspectionAction[] = canAttackFromZoom
+      ? [
+          {
+            label: '⚔ このユニットで攻撃する',
+            tone: 'primary',
+            onClick: () => {
+              soundEngine.playSe('select');
+              setSelectedHandId(null);
+              setSelectedAttackerId(unit.instanceId);
+              closeInspector();
+            },
+          },
+        ]
+      : [];
+    inspectCard({
       card: def,
+      unit,
+      effectiveCost: effCost,
+      effectivePower: effPower,
+      effectiveKeywords: effKeywords,
+      powerBreakdown: {
+        base: basePower,
+        permMod,
+        turnMod,
+        passiveMod,
+      },
+      contextBadge: {
+        label: ownerId === viewerId ? '自分のバトル場' : '相手のバトル場',
+        tone: ownerId === viewerId ? 'ally' : 'enemy',
+      },
+      actions,
+      fromLongPress,
     });
   };
 
-  const openZoomField = (ownerId: PlayerId, def: CardDef) => {
-    soundEngine.playSe('select');
+  const openZoomField = (ownerId: PlayerId, def: CardDef, fromLongPress = false) => {
     setHoveredCard(def);
     setHoveredUnitRef(null);
-    ignoreNextZoomBackdropClickRef.current = false;
-    setZoomedCard({
-      kind: 'field',
-      ownerId,
+    inspectCard({
       card: def,
+      effectiveCost: getEffectivePlayCost(state, ownerId, def),
+      contextBadge: {
+        label: ownerId === viewerId ? '自分のフィールド' : '相手のフィールド',
+        tone: ownerId === viewerId ? 'ally' : 'enemy',
+      },
+      fromLongPress,
     });
   };
 
   const openZoomCard = (def: CardDef, fromLongPress = false) => {
-    soundEngine.playSe('select');
     setHoveredCard(def);
     setHoveredUnitRef(null);
-    ignoreNextZoomBackdropClickRef.current = fromLongPress;
-    setZoomedCard({
-      kind: 'card',
+    inspectCard({
       card: def,
+      effectiveCost: getEffectivePlayCost(state, viewerId, def),
+      fromLongPress,
     });
   };
 
@@ -1031,89 +1263,19 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           </button>
 
           {/* 2. GRAVEYARD PILE */}
-          <button
-            type="button"
-            className={`table-pile grave-pile ${graveyard.length > 0 ? 'has-cards' : 'is-empty'}`}
-            data-zone="graveyard"
-            data-owner={owner}
-            data-count={graveyard.length}
-            onClick={openGraveInspector}
-            onMouseEnter={() => {
-              if (topGraveDef) {
-                setHoveredCard(topGraveDef);
-                setHoveredUnitRef(null);
-              }
+          <InspectableGravePileButton
+            owner={owner}
+            ownerLabel={ownerLabel}
+            graveyard={graveyard}
+            topGraveDef={topGraveDef}
+            graveLayers={graveLayers}
+            onOpenGraveInspector={openGraveInspector}
+            onInspectTopCard={(def, fromLongPress) => openZoomCard(def, fromLongPress)}
+            onHoverTopCard={(def) => {
+              setHoveredCard(def);
+              setHoveredUnitRef(null);
             }}
-            title={
-              topGraveDef
-                ? `${ownerLabel}の墓地を確認（${graveyard.length}枚／一番上：${topGraveDef.name}）`
-                : `${ownerLabel}の墓地を確認（0枚）`
-            }
-          >
-            <div className="pile-stack-stage">
-              {topGraveDef ? (
-                <>
-                  {Array.from({ length: graveLayers }).map((_, idx) => (
-                    <span
-                      key={idx}
-                      className="pile-depth-layer grave-depth"
-                      style={{
-                        transform: `translate(${(graveLayers - idx) * 1.5}px, ${(graveLayers - idx) * 1.5}px)`,
-                      }}
-                      aria-hidden="true"
-                    />
-                  ))}
-                  <div
-                    className={`grave-top-card card-rarity-${topGraveDef.rarity.toLowerCase()}`}
-                    data-rarity={topGraveDef.rarity}
-                    style={{
-                      background: COLOR_META[topGraveDef.color].bgGrad,
-                      borderColor: COLOR_META[topGraveDef.color].hex,
-                    }}
-                  >
-                    {(() => {
-                      const topGraveArt = getCardArt(topGraveDef.id);
-                      return topGraveArt ? (
-                        <img
-                          className="grave-top-art"
-                          src={topGraveArt.src}
-                          alt=""
-                          aria-hidden="true"
-                          loading="lazy"
-                          decoding="async"
-                          style={
-                            topGraveArt.objectPosition
-                              ? { objectPosition: topGraveArt.objectPosition }
-                              : undefined
-                          }
-                        />
-                      ) : null;
-                    })()}
-                    <div className="grave-top-header">
-                      <span className="grave-top-cost">{topGraveDef.cost}</span>
-                      <Skull size={10} className="grave-top-skull" />
-                    </div>
-                    <div className="grave-top-name">{topGraveDef.name}</div>
-                    <div className="grave-top-footer">
-                      <span className="grave-top-type">{CARD_TYPE_LABEL[topGraveDef.type].slice(0, 2)}</span>
-                      {topGraveDef.type === 'unit' && (
-                        <span className="grave-top-power">P{topGraveDef.power}</span>
-                      )}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="pile-empty-slot grave-empty">
-                  <Skull size={16} color="#c084fc" style={{ opacity: 0.48 }} />
-                  <span>GRAVE</span>
-                </div>
-              )}
-            </div>
-            <div className="pile-count-badge grave-badge">
-              <Skull size={10} color="#d8b4fe" />
-              <span>墓地 {graveyard.length}</span>
-            </div>
-          </button>
+          />
 
           {/* 3. DECK STACK */}
           <div
@@ -1546,39 +1708,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   <div className="table-field-list">
                     {opp.fieldZone.map((f) => {
                       const def = getCardDef(f.cardId);
-                      const fieldArt = getCardArt(def.id);
                       return (
-                        <div
+                        <InspectableFieldChip
                           key={f.instanceId}
-                          className={`field-chip card-rarity-${def.rarity.toLowerCase()}${
-                            fieldArt ? ' has-art' : ''
-                          }`}
-                          data-rarity={def.rarity}
-                          style={{ background: COLOR_META[def.color].bgGrad }}
-                          onClick={() => openZoomField(oppId, def)}
-                          onMouseEnter={() => setHoveredCard(def)}
-                          title={`クリックで詳細を拡大表示：${def.text}`}
-                        >
-                          {fieldArt && (
-                            <img
-                              className="field-chip-art"
-                              src={fieldArt.src}
-                              alt=""
-                              aria-hidden="true"
-                              loading="lazy"
-                              decoding="async"
-                              style={
-                                fieldArt.objectPosition
-                                  ? { objectPosition: fieldArt.objectPosition }
-                                  : undefined
-                              }
-                            />
-                          )}
-                          <div className="field-chip-title">{def.name}</div>
-                          <span className="field-chip-zoom" aria-hidden="true">
-                            🔍
-                          </span>
-                        </div>
+                          card={def}
+                          onInspect={(fromLongPress) => openZoomField(oppId, def, fromLongPress)}
+                          onHover={() => setHoveredCard(def)}
+                        />
                       );
                     })}
                   </div>
@@ -1627,7 +1763,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                         size="compact"
                         targetable={isSelectTarget || isAttackTarget}
                         onClick={() => handleClickUnit(oppId, u.instanceId)}
-                        onZoom={() => openZoomUnit(oppId, u)}
+                        onLongPress={() => openZoomUnit(oppId, u, true)}
+                        onZoom={() => openZoomUnit(oppId, u, false)}
                         onMouseEnter={() => {
                           setHoveredCard(def);
                           setHoveredUnitRef({ ownerId: oppId, unitInstanceId: u.instanceId });
@@ -1842,39 +1979,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   <div className="table-field-list">
                     {me.fieldZone.map((f) => {
                       const def = getCardDef(f.cardId);
-                      const fieldArt = getCardArt(def.id);
                       return (
-                        <div
+                        <InspectableFieldChip
                           key={f.instanceId}
-                          className={`field-chip card-rarity-${def.rarity.toLowerCase()}${
-                            fieldArt ? ' has-art' : ''
-                          }`}
-                          data-rarity={def.rarity}
-                          style={{ background: COLOR_META[def.color].bgGrad }}
-                          onClick={() => openZoomField(viewerId, def)}
-                          onMouseEnter={() => setHoveredCard(def)}
-                          title={`クリックで詳細を拡大表示：${def.text}`}
-                        >
-                          {fieldArt && (
-                            <img
-                              className="field-chip-art"
-                              src={fieldArt.src}
-                              alt=""
-                              aria-hidden="true"
-                              loading="lazy"
-                              decoding="async"
-                              style={
-                                fieldArt.objectPosition
-                                  ? { objectPosition: fieldArt.objectPosition }
-                                  : undefined
-                              }
-                            />
-                          )}
-                          <div className="field-chip-title">{def.name}</div>
-                          <span className="field-chip-zoom" aria-hidden="true">
-                            🔍
-                          </span>
-                        </div>
+                          card={def}
+                          onInspect={(fromLongPress) => openZoomField(viewerId, def, fromLongPress)}
+                          onHover={() => setHoveredCard(def)}
+                        />
                       );
                     })}
                   </div>
@@ -1931,7 +2042,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                         targetable={isSelectTarget}
                         blockerHighlight={isBlockerOpt}
                         onClick={() => handleClickUnit(viewerId, u.instanceId)}
-                        onZoom={() => openZoomUnit(viewerId, u)}
+                        onLongPress={() => openZoomUnit(viewerId, u, true)}
+                        onZoom={() => openZoomUnit(viewerId, u, false)}
                         onMouseEnter={() => {
                           setHoveredCard(def);
                           setHoveredUnitRef({ ownerId: viewerId, unitInstanceId: u.instanceId });
@@ -2408,6 +2520,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                 card={playCutIn.card}
                 effectiveKeywords={cutInKeywords}
                 overflowReady={playCutIn.viaOverflow}
+                disableInspector
               />
             </div>
           </div>
@@ -2580,7 +2693,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     effectivePower={getUnitEffectivePower(state, viewerId, u)}
                     effectiveKeywords={getUnitKeywords(state, viewerId, u)}
                     blockerHighlight
-                    onZoom={() => openZoomUnit(viewerId, u)}
+                    onLongPress={() => openZoomUnit(viewerId, u, true)}
+                    onZoom={() => openZoomUnit(viewerId, u, false)}
                     onClick={() =>
                       onAction({
                         type: 'RESPOND_BLOCKER',
@@ -2645,8 +2759,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     key={cid}
                     card={def}
                     playable
-                    onZoom={() => openZoomCard(def)}
                     onLongPress={() => openZoomCard(def, true)}
+                    onZoom={() => openZoomCard(def, false)}
                     onClick={() =>
                       onAction({
                         type: 'RESPOND_SELECT_HAND',
@@ -2718,7 +2832,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     card={def}
                     selected={isSel}
                     playable={!isSel && graveSelected.length < prompt.maxSelect}
-                    onZoom={() => openZoomCard(def)}
+                    onLongPress={() => openZoomCard(def, true)}
+                    onZoom={() => openZoomCard(def, false)}
                     onMouseEnter={() => setHoveredCard(def)}
                     onClick={() => {
                       if (prompt.maxSelect === 1) {
@@ -2824,7 +2939,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     key={cid}
                     card={def}
                     playable
-                    onZoom={() => openZoomCard(def)}
+                    onLongPress={() => openZoomCard(def, true)}
+                    onZoom={() => openZoomCard(def, false)}
                     onMouseEnter={() => setHoveredCard(def)}
                     onClick={() =>
                       onAction({
@@ -2895,7 +3011,8 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     card={def}
                     selected={isSel}
                     playable={!isSel && deckSelected.length < prompt.maxSelect}
-                    onZoom={() => openZoomCard(def)}
+                    onLongPress={() => openZoomCard(def, true)}
+                    onZoom={() => openZoomCard(def, false)}
                     onMouseEnter={() => setHoveredCard(def)}
                     onClick={() => {
                       soundEngine.playSe('select');
@@ -3006,8 +3123,9 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       key={c.instanceId}
                       card={def}
                       size="compact"
-                      onClick={() => openZoomCard(def)}
-                      onZoom={() => openZoomCard(def)}
+                      onClick={() => openZoomCard(def, false)}
+                      onLongPress={() => openZoomCard(def, true)}
+                      onZoom={() => openZoomCard(def, false)}
                       onMouseEnter={() => setHoveredCard(def)}
                     />
                   );
@@ -3224,322 +3342,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         </div>
       )}
 
-      {/* 8. ZOOMED CARD DETAIL MODAL (Battlefield Units, Fields, and Inspected Cards) */}
-      {zoomedCard &&
-        (() => {
-          const liveUnit =
-            zoomedCard.kind === 'unit'
-              ? state.players[zoomedCard.ownerId].battlefield.find(
-                  (u) => u.instanceId === zoomedCard.unitInstanceId
-                ) ?? null
-              : null;
-          const card = zoomedCard.card;
-          const meta = COLOR_META[card.color];
-          const basePower = card.power ?? 0;
-          const effPower =
-            zoomedCard.kind === 'unit' && liveUnit
-              ? getUnitEffectivePower(state, zoomedCard.ownerId, liveUnit)
-              : basePower;
-          const effKeywords =
-            zoomedCard.kind === 'unit' && liveUnit
-              ? getUnitKeywords(state, zoomedCard.ownerId, liveUnit)
-              : card.keywords;
-          const effCost = getEffectivePlayCost(
-            state,
-            zoomedCard.kind === 'card' ? viewerId : zoomedCard.ownerId,
-            card
-          );
-          const req = getEffectiveSoulReq(card);
-          const reqCols = BASE_COLORS.filter((c) => (req[c] ?? 0) > 0);
-          const permMod = liveUnit?.powerMod ?? 0;
-          const turnMod = liveUnit?.turnPowerMod ?? 0;
-          const passiveMod = liveUnit ? effPower - basePower - permMod - turnMod : 0;
-          const canAttackFromZoom = Boolean(
-            zoomedCard.kind === 'unit' &&
-              zoomedCard.ownerId === viewerId &&
-              liveUnit &&
-              isMyTurn &&
-              !prompt &&
-              canUnitAttack(state, viewerId, liveUnit)
-          );
-
-          return (
-            <div
-              className="modal-backdrop zoom-modal-backdrop"
-              onPointerDown={(e) => {
-                if (e.target === e.currentTarget) {
-                  ignoreNextZoomBackdropClickRef.current = false;
-                }
-              }}
-              onClick={() => {
-                if (ignoreNextZoomBackdropClickRef.current) {
-                  ignoreNextZoomBackdropClickRef.current = false;
-                  return;
-                }
-                setZoomedCard(null);
-              }}
-            >
-              <div
-                className="modal-card zoom-modal-card"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="modal-header-bar">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {zoomedCard.kind !== 'card' && (
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 900,
-                          padding: '2px 8px',
-                          borderRadius: 6,
-                          background:
-                            zoomedCard.ownerId === viewerId
-                              ? 'rgba(56, 189, 248, 0.2)'
-                              : 'rgba(244, 63, 94, 0.2)',
-                          border: `1px solid ${
-                            zoomedCard.ownerId === viewerId ? '#38bdf8' : '#fb7185'
-                          }`,
-                          color: zoomedCard.ownerId === viewerId ? '#7dd3fc' : '#fda4af',
-                        }}
-                      >
-                        {zoomedCard.ownerId === viewerId ? '自分のバトル場' : '相手のバトル場'}
-                      </span>
-                    )}
-                    <span style={{ fontSize: 12, fontWeight: 800, color: meta.hex }}>
-                      {card.cardClass} / {meta.label}
-                    </span>
-                    <span className="card-type-pill">{CARD_TYPE_LABEL[card.type]}</span>
-                    <span className={`rarity-badge rarity-${card.rarity}`}>{card.rarity}</span>
-                  </div>
-                  <button className="btn btn-sm" onClick={() => setZoomedCard(null)}>
-                    <X size={14} /> 閉じる
-                  </button>
-                </div>
-
-                <div className="zoom-modal-layout">
-                  <div className="zoom-card-showcase">
-                    <div className="zoom-card-scale">
-                      <CardView
-                        card={card}
-                        unit={liveUnit ?? undefined}
-                        size="zoom"
-                        effectiveCost={effCost}
-                        effectivePower={card.type === 'unit' ? effPower : undefined}
-                        effectiveKeywords={effKeywords}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <h2 style={{ margin: '0 0 8px', fontSize: 22, lineHeight: 1.25 }}>
-                      {card.name}
-                    </h2>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                        fontSize: 13,
-                        fontWeight: 800,
-                        color: '#e2e8f0',
-                      }}
-                    >
-                      <span>
-                        コスト: {card.cost}
-                        {effCost !== card.cost && (
-                          <strong
-                            style={{
-                              marginLeft: 5,
-                              color: effCost < card.cost ? '#34d399' : '#fda4af',
-                            }}
-                          >
-                            (現在 {effCost})
-                          </strong>
-                        )}
-                      </span>
-                      {reqCols.length > 0 && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                          必要ソウル:
-                          {reqCols.map((c) => (
-                            <span
-                              key={c}
-                              className="soul-pip"
-                              style={{ borderColor: COLOR_META[c].hex, fontSize: 11 }}
-                            >
-                              <span
-                                className="soul-dot"
-                                style={{ background: COLOR_META[c].hex }}
-                              />
-                              {COLOR_META[c].jpColor}
-                              {req[c]}
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Power & Breakdown for Units */}
-                    {card.type === 'unit' && (
-                      <div className="zoom-power-breakdown">
-                        <span
-                          className={`power-badge ${
-                            liveUnit && effPower > basePower
-                              ? 'buffed'
-                              : liveUnit && effPower < basePower
-                              ? 'debuffed'
-                              : ''
-                          }`}
-                          style={{ marginLeft: 0, fontSize: 16, padding: '4px 10px' }}
-                        >
-                          現在パワー {effPower}
-                        </span>
-                        <span style={{ color: '#cbd5e1', fontWeight: 700 }}>
-                          基本 {basePower}
-                          {liveUnit && permMod !== 0 && (
-                            <span style={{ color: permMod > 0 ? '#6ee7b7' : '#fda4af' }}>
-                              {' '}
-                              / 永続 {permMod > 0 ? `+${permMod}` : permMod}
-                            </span>
-                          )}
-                          {liveUnit && turnMod !== 0 && (
-                            <span style={{ color: turnMod > 0 ? '#fde047' : '#fda4af' }}>
-                              {' '}
-                              / ターン中 {turnMod > 0 ? `+${turnMod}` : turnMod}
-                            </span>
-                          )}
-                          {liveUnit && passiveMod !== 0 && (
-                            <span style={{ color: passiveMod > 0 ? '#7dd3fc' : '#fda4af' }}>
-                              {' '}
-                              / パッシブ {passiveMod > 0 ? `+${passiveMod}` : passiveMod}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Keywords & Active Unit Statuses */}
-                    {(effKeywords.length > 0 || liveUnit) && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: 6,
-                          flexWrap: 'wrap',
-                          marginTop: 10,
-                          alignItems: 'center',
-                        }}
-                      >
-                        {effKeywords.map((kw) => (
-                          <span
-                            key={kw}
-                            className={`keyword-chip ${
-                              kw === 'ブロッカー'
-                                ? 'blocker'
-                                : kw === '速攻'
-                                ? 'haste'
-                                : kw === 'オーバーフロー'
-                                ? 'overflow'
-                                : ''
-                            }`}
-                            style={{ fontSize: 11, padding: '2px 7px' }}
-                          >
-                            {kw === 'ブロッカー'
-                              ? '🛡ブロッカー'
-                              : kw === '速攻'
-                              ? '⚡速攻'
-                              : '✦オーバーフロー'}
-                          </span>
-                        ))}
-                        {liveUnit && (
-                          <>
-                            <span
-                              className={`status-tag ${liveUnit.tapped ? 'tapped-tag' : ''}`}
-                              style={{
-                                fontSize: 11,
-                                padding: '2px 7px',
-                                color: liveUnit.tapped ? '#f87171' : '#6ee7b7',
-                                borderColor: liveUnit.tapped ? '#ef4444' : '#34d399',
-                              }}
-                            >
-                              {liveUnit.tapped ? 'タップ中' : 'アンタップ'}
-                            </span>
-                            {liveUnit.summoningSick && !effKeywords.includes('速攻') && (
-                              <span
-                                className="status-tag sick"
-                                style={{ fontSize: 11, padding: '2px 7px' }}
-                              >
-                                召喚酔い
-                              </span>
-                            )}
-                            {liveUnit.skipNextUntap && (
-                              <span
-                                className="status-tag frozen-tag"
-                                style={{ fontSize: 11, padding: '2px 7px' }}
-                              >
-                                ❄ 凍結中（次ターン開始時アンタップ不可）
-                              </span>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Full Effect Text */}
-                    <div
-                      style={{
-                        marginTop: 12,
-                        padding: 12,
-                        borderRadius: 10,
-                        background: 'rgba(5, 8, 18, 0.78)',
-                        border: '1px solid rgba(148, 163, 184, 0.25)',
-                        fontSize: 13.5,
-                        lineHeight: 1.65,
-                        color: '#f1f5f9',
-                      }}
-                    >
-                      {card.text}
-                    </div>
-
-                    {card.flavor && (
-                      <div
-                        style={{
-                          marginTop: 8,
-                          fontSize: 12,
-                          fontStyle: 'italic',
-                          color: '#94a3b8',
-                        }}
-                      >
-                        “{card.flavor}”
-                      </div>
-                    )}
-
-                    {/* Quick Attack Action inside Zoom Modal for attackable friendly units */}
-                    <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-                      {canAttackFromZoom && liveUnit && (
-                        <button
-                          className="btn btn-primary"
-                          onClick={() => {
-                            soundEngine.playSe('select');
-                            setSelectedHandId(null);
-                            setSelectedAttackerId(liveUnit.instanceId);
-                            setZoomedCard(null);
-                          }}
-                        >
-                          <Swords size={15} /> ⚔ このユニットで攻撃する
-                        </button>
-                      )}
-                      <button className="btn" onClick={() => setZoomedCard(null)}>
-                        閉じる
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-      {/* 9. GAMEOVER RESULT MODAL */}
+      {/* 8. GAMEOVER RESULT MODAL */}
       {state.phase === 'gameover' && (
         <div className="modal-backdrop">
           <div className="modal-card" style={{ maxWidth: 480, textAlign: 'center' }}>

@@ -32,13 +32,14 @@ import {
 import { OnboardingState } from '../store/onboarding';
 import { PvpProfile } from '../store/pvpProfile';
 import { SPIRAL_TOWER_FLOORS } from '../store/spiralTower';
+import { useCardInspectGestures } from './CardInspectorContext';
 import { CardView } from './CardView';
 
 export const FAVORITE_CARD_STORAGE_KEY = 'soul_energy_favorite_card_v1';
 export const DEFAULT_FAVORITE_CARD_ID = 'red_u05';
 
 export const CLASS_TRUMP_CARD_IDS: readonly string[] = [
-  'red_u05', // 剣豪武蔵 (ファイター)
+  'red_u05', // 剣豪・武蔵 (ファイター)
   'blue_u12', // 星詠みの大賢者 (マジシャン)
   'green_u12', // 世界樹の創世獣ユグドラ (サモナー)
   'pink_u12', // 瞬姫カルメン (ダンサー)
@@ -268,6 +269,51 @@ const ACE_MOTES: readonly AceMote[] = [
 ];
 
 export type FavoritePickerOwnershipFilter = 'owned' | 'all';
+
+interface LockedFavoriteOptionProps {
+  card: CardDef;
+}
+
+const LockedFavoriteOption: React.FC<LockedFavoriteOptionProps> = ({ card }) => {
+  const inspectGestures = useCardInspectGestures({
+    getRequest: (fromLongPress) => ({
+      card,
+      ownedCount: 0,
+      contextBadge: { label: '未所持（ロック中）', tone: 'neutral' },
+      fromLongPress,
+    }),
+  });
+
+  return (
+    <div
+      className="home-picker-locked-wrap long-pressable"
+      data-inspectable="true"
+      title="未所持のため選択できません（長押し・右クリックでカード効果を確認できます）"
+      onPointerDown={inspectGestures.onPointerDown}
+      onPointerMove={inspectGestures.onPointerMove}
+      onPointerUp={inspectGestures.onPointerUp}
+      onPointerCancel={inspectGestures.onPointerCancel}
+      onPointerLeave={inspectGestures.onPointerLeave}
+      onContextMenu={inspectGestures.onContextMenu}
+    >
+      <button
+        type="button"
+        disabled
+        aria-disabled="true"
+        className="home-picker-item is-locked"
+        data-testid={`favorite-option-${card.id}`}
+        data-owned="false"
+        title="未所持のため選択できません（パック開封で入手できます）"
+        aria-label={`${card.name}（未所持のため選択不可）`}
+      >
+        <span className="home-picker-locked-tag">
+          <Lock size={10} /> 未所持
+        </span>
+        <CardView card={card} size="compact" dimmed disableInspector />
+      </button>
+    </div>
+  );
+};
 
 export interface HomeLobbyProps {
   profile: PlayerProfile;
@@ -515,6 +561,10 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                     <CardView
                       card={favoriteCard}
                       size="zoom"
+                      inspectRequest={{
+                        contextBadge: { label: '推しカード', tone: 'ally' },
+                        ownedCount: effectiveCollection[favoriteCard.id] ?? 0,
+                      }}
                       onClick={() => setPickerOpen(true)}
                     />
                   </div>
@@ -833,7 +883,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                 </div>
                 <h2 className="home-picker-title">推しカードを変更</h2>
                 <p className="home-picker-desc" data-testid="favorite-picker-owned-summary">
-                  所持カードから選択（{stats.uniqueOwned} / {stats.totalCards}種）· 未所持のカードは選択できません
+                  所持カードから選択（{stats.uniqueOwned} / {stats.totalCards}種）· 未所持のカードは選択できません（長押し・右クリックで全カードの効果確認可）
                 </p>
               </div>
               <button
@@ -938,7 +988,11 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                           {isCurrent && (
                             <span className="home-picker-selected-tag">★ 設定中</span>
                           )}
-                          <CardView card={card} size="compact" />
+                          <CardView
+                            card={card}
+                            size="compact"
+                            inspectRequest={{ ownedCount }}
+                          />
                         </button>
                       );
                     })}
@@ -971,22 +1025,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                   </h3>
                   <div className="home-picker-grid">
                     {filteredUnowned.map((card) => (
-                      <button
-                        key={card.id}
-                        type="button"
-                        disabled
-                        aria-disabled="true"
-                        className="home-picker-item is-locked"
-                        data-testid={`favorite-option-${card.id}`}
-                        data-owned="false"
-                        title="未所持のため選択できません（パック開封で入手できます）"
-                        aria-label={`${card.name}（未所持のため選択不可）`}
-                      >
-                        <span className="home-picker-locked-tag">
-                          <Lock size={10} /> 未所持
-                        </span>
-                        <CardView card={card} size="compact" dimmed />
-                      </button>
+                      <LockedFavoriteOption key={card.id} card={card} />
                     ))}
                   </div>
                 </div>

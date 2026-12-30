@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ALL_CARDS, CARD_MAP } from '../shared/cards';
-import { applyAction, createInitialGameState } from '../shared/engine';
+import { applyAction, canPlayCard, createInitialGameState } from '../shared/engine';
 import {
   CARD_ART_REGISTRY,
   getCardArt,
@@ -12,6 +12,8 @@ import {
   hasCardArt,
 } from '../src/assets/cardArt';
 import { BattleBoard } from '../src/components/BattleBoard';
+import { CardInspectorProvider } from '../src/components/CardInspectorContext';
+import { CardInspectorModal } from '../src/components/CardInspectorModal';
 import { CardView } from '../src/components/CardView';
 import { HomeLobby } from '../src/components/HomeLobby';
 import { createDefaultProfile } from '../src/store/collection';
@@ -38,19 +40,19 @@ const BATCH_2_UR_IDS = [
 
 const ALL_UR_IDS = [...BATCH_1_TRUMP_UR_IDS, ...BATCH_2_UR_IDS] as const;
 
-describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (12/12 UR)', () => {
-  it('renames red_u05 to 剣豪武蔵 while keeping all stats intact and leaving zero スカーレット references', () => {
+describe('Card Rename (red_u05 -> 剣豪・武蔵), Red Soul Buffs & Shadowverse Full-Art Card System (12/12 UR)', () => {
+  it('renames red_u05 to 剣豪・武蔵 (soulReq red:5) and buffs red_u04 (soulReq red:4) with zero stale 剣豪武蔵/スカーレット references', () => {
     const musashi = CARD_MAP['red_u05'];
     expect(musashi).toBeDefined();
     expect(musashi).toMatchObject({
       id: 'red_u05',
-      name: '剣豪武蔵',
+      name: '剣豪・武蔵',
       color: 'red',
       cardClass: 'ファイター',
       type: 'unit',
       cost: 5,
       power: 30,
-      soulReq: { red: 7 },
+      soulReq: { red: 5 },
       rarity: 'UR',
       text: '能力なし',
       keywords: [],
@@ -58,12 +60,34 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (1
       passives: [],
     });
     expect(musashi.flavor).toContain('剣豪');
+
+    const berserker = CARD_MAP['red_u04'];
+    expect(berserker).toBeDefined();
+    expect(berserker).toMatchObject({
+      id: 'red_u04',
+      name: '覇王の狂戦士',
+      color: 'red',
+      cardClass: 'ファイター',
+      type: 'unit',
+      cost: 4,
+      power: 20,
+      soulReq: { red: 4 },
+      rarity: 'R',
+      text: '能力なし',
+      keywords: [],
+      effects: [],
+      passives: [],
+    });
+
     expect(ALL_CARDS.length).toBe(120);
 
     for (const card of ALL_CARDS) {
       expect(card.name).not.toContain('スカーレット');
+      expect(card.name).not.toContain('剣豪武蔵');
       expect(card.text).not.toContain('スカーレット');
+      expect(card.text).not.toContain('剣豪武蔵');
       expect(card.flavor ?? '').not.toContain('スカーレット');
+      expect(card.flavor ?? '').not.toContain('剣豪武蔵');
     }
 
     const cardsTs = fs.readFileSync(
@@ -72,6 +96,41 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (1
     );
     expect(cardsTs).not.toContain('スカーレット');
     expect(cardsTs).not.toContain('剣豪スカーレット');
+    expect(cardsTs).not.toContain('剣豪武蔵');
+
+    // Gameplay soul threshold verification:
+    // red_u04 blocked at Red 3, playable at Red 4; red_u05 blocked at Red 4, playable at Red 5
+    let state = createInitialGameState({
+      player0Name: 'P0',
+      player1Name: 'P1',
+      player0Deck: ['red_u04', 'red_u05', ...Array.from({ length: 38 }, () => 'red_u01')],
+      player1Deck: Array.from({ length: 40 }, () => 'red_u01'),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = applyAction(state, { type: 'MULLIGAN', playerId: 0, returnInstanceIds: [] }).state;
+    state = applyAction(state, { type: 'MULLIGAN', playerId: 1, returnInstanceIds: [] }).state;
+    state.memory = 5;
+
+    const u04Id = state.players[0].hand.find((c) => c.cardId === 'red_u04')!.instanceId;
+    const u05Id = state.players[0].hand.find((c) => c.cardId === 'red_u05')!.instanceId;
+
+    // 3 Red souls -> both blocked
+    for (let i = 0; i < 3; i++) {
+      state.players[0].soulZone.push({ instanceId: `rs_${i}`, cardId: 'red_u01', owner: 0 });
+    }
+    expect(canPlayCard(state, 0, u04Id).ok).toBe(false);
+    expect(canPlayCard(state, 0, u05Id).ok).toBe(false);
+
+    // 4 Red souls -> red_u04 playable, red_u05 still blocked
+    state.players[0].soulZone.push({ instanceId: 'rs_3', cardId: 'red_u01', owner: 0 });
+    expect(canPlayCard(state, 0, u04Id).ok).toBe(true);
+    expect(canPlayCard(state, 0, u05Id).ok).toBe(false);
+
+    // 5 Red souls -> both playable!
+    state.players[0].soulZone.push({ instanceId: 'rs_4', cardId: 'red_u01', owner: 0 });
+    expect(canPlayCard(state, 0, u04Id).ok).toBe(true);
+    expect(canPlayCard(state, 0, u05Id).ok).toBe(true);
   });
 
   it('registers all 12 UR cards (Batch 1 + Batch 2) with valid physical files in public/cards/ and supports SEC fallback', () => {
@@ -117,7 +176,7 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (1
     expect(getCardArt('non_existent_card')).toBeNull();
   });
 
-  it('renders CardView SSR with <img> for all 12 UR cards across unit, spell, and field types, and without <img> for unillustrated cards', () => {
+  it('renders Shadowverse-style Full-Art CardView SSR for all 12 UR cards (omitting inline ability text box) and readable fallback for unillustrated cards', () => {
     const musashi = CARD_MAP['red_u05'];
     const sizes = ['normal', 'compact', 'mini', 'zoom'] as const;
 
@@ -129,32 +188,47 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (1
         })
       );
       expect(html).toContain('has-art');
+      expect(html).toContain('full-art');
       expect(html).toContain('data-has-art="true"');
-      expect(html).toContain('card-art-frame');
+      expect(html).toContain('data-full-art="true"');
+      expect(html).toContain('data-inspectable="true"');
+      expect(html).toContain('card-art-frame card-full-art-bg');
+      expect(html).toContain('card-full-art-top');
+      expect(html).toContain('card-full-art-footer');
       expect(html).toContain('<img');
       expect(html).toContain('src="/cards/red_u05.jpg"');
-      expect(html).toContain('alt="剣豪武蔵"');
+      expect(html).toContain('alt="剣豪・武蔵"');
       expect(html).toContain('object-position:50% 24%');
       expect(html).toContain('card-rarity-ur');
+      expect(html).toContain('cost-orb');
+      expect(html).toContain('soul-pip');
+      expect(html).toContain('赤5');
+      expect(html).toContain('ファイター');
+      expect(html).toContain('P 30');
+      // Shadowverse full-art face omits inline ability text box!
+      expect(html).not.toContain('card-text-box');
       expect(html).not.toContain('card-in-current-deck');
       if (size !== 'normal') {
         expect(html).toContain(size);
       }
     }
 
-    // All 12 UR cards (Batch 1 + Batch 2) render their respective image paths and framing
+    // All 12 UR cards (Batch 1 + Batch 2) render full-art edge-to-edge without inline ability text box
     for (const id of ALL_UR_IDS) {
       const card = CARD_MAP[id];
       const art = getCardArt(id)!;
       const html = renderToStaticMarkup(React.createElement(CardView, { card }));
       expect(html).toContain('has-art');
+      expect(html).toContain('full-art');
       expect(html).toContain('data-has-art="true"');
-      expect(html).toContain('card-art-frame');
+      expect(html).toContain('data-full-art="true"');
+      expect(html).toContain('card-art-frame card-full-art-bg');
       expect(html).toContain('<img');
       expect(html).toContain(`src="/cards/${id}.jpg"`);
       expect(html).toContain(`alt="${card.name}"`);
       expect(html).toContain(`object-position:${art.objectPosition}`);
       expect(html).toContain('card-rarity-ur');
+      expect(html).not.toContain('card-text-box');
     }
 
     // Explicit SSR verification across unit, spell, and field illustrated cards in all sizes
@@ -178,6 +252,8 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (1
         expect(html).toContain(`alt="${card.name}"`);
         expect(html).toContain(sample.typeLabel);
         expect(html).toContain('has-art');
+        expect(html).toContain('full-art');
+        expect(html).not.toContain('card-text-box');
         if (sample.expectPower) {
           expect(html).toContain('power-badge');
         } else {
@@ -186,15 +262,67 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (1
       }
     }
 
-    // Unillustrated card renders cleanly without <img> or card-art-frame
+    // Unillustrated card renders readable fallback with .card-text-box, no <img>, and universal long-press support
     const apprentice = CARD_MAP['red_u01'];
     const unillustratedHtml = renderToStaticMarkup(
       React.createElement(CardView, { card: apprentice })
     );
     expect(unillustratedHtml).toContain('紅蓮の徒弟');
+    expect(unillustratedHtml).toContain('card-text-box');
+    expect(unillustratedHtml).toContain('data-inspectable="true"');
+    expect(unillustratedHtml).toContain('long-pressable');
     expect(unillustratedHtml).not.toContain('<img');
     expect(unillustratedHtml).not.toContain('card-art-frame');
     expect(unillustratedHtml).not.toContain('data-has-art');
+    expect(unillustratedHtml).not.toContain('data-full-art');
+  });
+
+  it('renders CardInspectorModal with full-art showcase, full ability text, flavor, live battle stats, and status badges', () => {
+    const sage = CARD_MAP['blue_u12'];
+    const inspectorHtml = renderToStaticMarkup(
+      React.createElement(
+        CardInspectorProvider,
+        {
+          initialInspected: {
+            card: sage,
+            unit: {
+              instanceId: 'u_sage_live',
+              cardId: 'blue_u12',
+              owner: 1,
+              tapped: true,
+              skipNextUntap: true,
+              summoningSick: false,
+              powerMod: 4,
+              turnPowerMod: -2,
+              grantedKeywords: ['ブロッカー'],
+            },
+            effectiveCost: 4,
+            effectivePower: 22,
+            effectiveKeywords: ['オーバーフロー', 'ブロッカー'],
+            powerBreakdown: { base: 20, permMod: 4, turnMod: -2, passiveMod: 0 },
+            contextBadge: { label: '相手のバトル場', tone: 'enemy' },
+          },
+        },
+        React.createElement(CardInspectorModal)
+      )
+    );
+
+    expect(inspectorHtml).toContain('data-testid="card-inspector-modal"');
+    expect(inspectorHtml).toContain('data-inspected-card-id="blue_u12"');
+    expect(inspectorHtml).toContain('相手のバトル場');
+    expect(inspectorHtml).toContain(sage.name);
+    expect(inspectorHtml).toContain(sage.text);
+    expect(inspectorHtml).toContain(sage.flavor!);
+    expect(inspectorHtml).toContain('src="/cards/blue_u12.jpg"');
+    expect(inspectorHtml).toContain('full-art');
+    expect(inspectorHtml).toContain('能力・効果');
+    expect(inspectorHtml).toContain('ブロッカー');
+    expect(inspectorHtml).toContain('オーバーフロー');
+    expect(inspectorHtml).toContain('タップ中');
+    expect(inspectorHtml).toContain('❄ 凍結中');
+    expect(inspectorHtml).toContain('画面外クリック・ESC・×ボタンで閉じる');
+    expect(inspectorHtml).not.toContain('SOUL MEMORY');
+    expect(inspectorHtml).not.toContain('メモリー');
   });
 
   it('renders artwork cleanly in HomeLobby Favorite Ace Showcase and BattleBoard (hand, battlefield, graveyard)', () => {
@@ -219,9 +347,9 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (1
         onReturnToTitle: () => {},
       })
     );
-    expect(homeHtml).toContain('剣豪武蔵');
+    expect(homeHtml).toContain('剣豪・武蔵');
     expect(homeHtml).toContain('src="/cards/red_u05.jpg"');
-    expect(homeHtml).toContain('tcg-card card-rarity-ur zoom has-art');
+    expect(homeHtml).toContain('tcg-card card-rarity-ur zoom has-art full-art');
 
     // BattleBoard with illustrated units in hand, battlefield, and graveyard
     let state = createInitialGameState({

@@ -25,6 +25,8 @@ import { BASE_COLORS, COLOR_META, GameAction, GameState, MAX_LIFE, STARTING_LIFE
 import { AudioSettings, soundEngine } from './audio/sound';
 import { BattleBoard } from './components/BattleBoard';
 import { computeCpuStepDelayMs } from './components/battleFeedback';
+import { CardInspectorProvider } from './components/CardInspectorContext';
+import { CardInspectorModal } from './components/CardInspectorModal';
 import { CpuLobby } from './components/CpuLobby';
 import { DeckBuilder } from './components/DeckBuilder';
 import { GameLogo } from './components/GameLogo';
@@ -529,11 +531,12 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
   const displayPlayerName = settings.playerName || profile.playerName || DEFAULT_PLAYER_NAME;
 
   return (
-    <div
-      className={`app-shell${settings.reducedMotion ? ' reduced-motion' : ''}`}
-      data-reduced-motion={settings.reducedMotion ? 'true' : 'false'}
-      onClick={handleUiClickDelegation}
-    >
+    <CardInspectorProvider>
+      <div
+        className={`app-shell${settings.reducedMotion ? ' reduced-motion' : ''}`}
+        data-reduced-motion={settings.reducedMotion ? 'true' : 'false'}
+        onClick={handleUiClickDelegation}
+      >
       {mode === 'title' ? (
         <TitleScreen
           onStart={handleStartFromTitle}
@@ -939,7 +942,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
                 <h3>4. ソウルゾーン・最低ソウル1条件 ＆ 墓地</h3>
                 <ul>
                   <li><strong>ソウルチャージ（1ターンに1回）</strong>：手札のカード1枚をソウルゾーンに置き、<strong>1枚ドロー</strong>します。</li>
-                  <li><strong>【重要】6色クラスカードの最低ソウル1条件</strong>：赤・青・緑・桃・白・黒の6クラスに属する全てのユニット・スペル・フィールドは、通常プレイ時に<strong>自色のソウルが最低1枚以上</strong>必要です（例：赤コスト1ユニットでも赤ソウル1以上が必要）。高コストカードは「赤2」「青5」「赤7」などさらに多くのソウルを要求します。</li>
+                  <li><strong>【重要】6色クラスカードの最低ソウル1条件</strong>：赤・青・緑・桃・白・黒の6クラスに属する全てのユニット・スペル・フィールドは、通常プレイ時に<strong>自色のソウルが最低1枚以上</strong>必要です（例：赤コスト1ユニットでも赤ソウル1以上が必要）。高コストカードは「赤2」「赤5」「青7」などさらに多くのソウルを要求します。</li>
                   <li><strong>例外</strong>：キーワード能力<strong>「オーバーフロー (OF)」</strong>による登場や、サモナー（緑）の<strong>ソウルゾーンからの踏み倒し召喚</strong>、ダンサー（桃）の<strong>山札からのリクルート召喚</strong>、ウィザード（黒）の<strong>墓地蘇生</strong>などのカード効果による登場ではコストやソウル条件を無視できます。</li>
                   <li>破壊されたユニットや使用済みスペルは<strong>墓地</strong>へ送られ、ウィザード（黒）の蘇生・参照効果に利用されます。</li>
                 </ul>
@@ -1029,6 +1032,10 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
           onClose={() => setSettingsOpen(false)}
         />
       )}
-    </div>
+
+      {/* UNIVERSAL SHADOWVERSE-STYLE CARD EFFECT INSPECTOR MODAL */}
+      <CardInspectorModal />
+      </div>
+    </CardInspectorProvider>
   );
 };

@@ -20,7 +20,7 @@ import {
   decodeDeckCode,
   encodeDeckCode,
 } from '../../shared/deckCode';
-import { getEffectiveSoulReq, validateDeck } from '../../shared/engine';
+import { validateDeck } from '../../shared/engine';
 import {
   BASE_COLORS,
   CardDef,
@@ -35,6 +35,7 @@ import {
   PlayerProfile,
   SavedDeck,
 } from '../store/collection';
+import { useCardInspectGestures, useCardInspector } from './CardInspectorContext';
 import { CardView } from './CardView';
 
 interface DeckBuilderProps {
@@ -164,12 +165,6 @@ export function sortCards(cards: readonly CardDef[], sortBy: CardSortOption): Ca
   return [...cards].sort((a, b) => compareCards(a, b, sortBy));
 }
 
-const CARD_TYPE_LABEL: Record<CardType, string> = {
-  unit: 'ユニット',
-  spell: 'スペル',
-  field: 'フィールド',
-};
-
 export function getCurrentDeckCardCounts(
   deck: Pick<SavedDeck, 'cards'> | undefined
 ): Record<string, number> {
@@ -186,6 +181,130 @@ export function isCardInCurrentDeck(
 ): boolean {
   return (deckCounts[cardId] ?? 0) > 0;
 }
+
+interface DeckListCardRowProps {
+  card: CardDef;
+  count: number;
+  owned: number;
+  canAddMore: boolean;
+  onInspect: (card: CardDef, fromLongPress: boolean) => void;
+  onRemove: () => void;
+  onAdd: () => void;
+}
+
+const DeckListCardRow: React.FC<DeckListCardRowProps> = ({
+  card,
+  count,
+  owned,
+  canAddMore,
+  onInspect,
+  onRemove,
+  onAdd,
+}) => {
+  const inspectGestures = useCardInspectGestures({
+    ignoreTarget: (target) =>
+      Boolean((target as HTMLElement | null)?.closest?.('.deck-list-qty-btn')),
+    onInspect: (fromLongPress) => onInspect(card, fromLongPress),
+  });
+
+  return (
+    <div
+      className="deck-list-row long-pressable"
+      data-card-id={card.id}
+      data-inspectable="true"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        padding: '6px 9px',
+        borderRadius: 8,
+        background: 'rgba(15, 23, 42, 0.85)',
+        borderLeft: `4px solid ${COLOR_META[card.color].hex}`,
+        fontSize: 12,
+      }}
+      onPointerDown={inspectGestures.onPointerDown}
+      onPointerMove={inspectGestures.onPointerMove}
+      onPointerUp={inspectGestures.onPointerUp}
+      onPointerCancel={inspectGestures.onPointerCancel}
+      onPointerLeave={inspectGestures.onPointerLeave}
+      onContextMenu={inspectGestures.onContextMenu}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 7,
+          minWidth: 0,
+          cursor: 'pointer',
+          flex: 1,
+        }}
+        onClick={(e) => {
+          if (inspectGestures.consumeSuppressedClick()) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          onInspect(card, false);
+        }}
+        title={`${card.name} の詳細を見る（長押し・右クリックでも可）`}
+      >
+        <span
+          style={{
+            width: 20,
+            height: 20,
+            borderRadius: '50%',
+            background: '#1e3a8a',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontWeight: 900,
+            fontSize: 11,
+            flexShrink: 0,
+          }}
+        >
+          {card.cost}
+        </span>
+        <span className={`rarity-badge rarity-${card.rarity}`} style={{ flexShrink: 0 }}>
+          {card.rarity}
+        </span>
+        <span
+          style={{
+            fontWeight: 700,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {card.name}
+        </span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+        <button
+          type="button"
+          className="btn btn-sm deck-list-qty-btn"
+          style={{ padding: '2px 7px' }}
+          title={`1枚減らす（所持${owned}）`}
+          onClick={onRemove}
+        >
+          −
+        </button>
+        <span style={{ fontWeight: 900, width: 18, textAlign: 'center' }}>
+          {count}
+        </span>
+        <button
+          type="button"
+          className="btn btn-sm deck-list-qty-btn"
+          style={{ padding: '2px 7px' }}
+          disabled={!canAddMore}
+          onClick={onAdd}
+        >
+          ＋
+        </button>
+      </div>
+    </div>
+  );
+};
 
 export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   profile,
@@ -220,7 +339,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   const [deckSort, setDeckSort] = useState<CardSortOption>(initialDeckSort);
   const [searchText, setSearchText] = useState('');
   const [onlyOwned, setOnlyOwned] = useState(false);
-  const [zoomedCard, setZoomedCard] = useState<CardDef | null>(null);
+  const { inspectCard, isOpen: isInspectorOpen } = useCardInspector();
 
   // Deck Code export/import state
   const [exportedCode, setExportedCode] = useState<string | null>(null);
@@ -233,16 +352,15 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   } | null>(null);
 
   useEffect(() => {
-    if (!zoomedCard && !importModalOpen) return;
+    if (!importModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setZoomedCard(null);
+      if (e.key === 'Escape' && !isInspectorOpen) {
         setImportModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [zoomedCard, importModalOpen]);
+  }, [importModalOpen, isInspectorOpen]);
 
   const currentDeck: SavedDeck | undefined =
     profile.decks.find((d) => d.id === selectedDeckId) ?? profile.decks[0];
@@ -428,6 +546,18 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     });
   };
 
+  const inspectDeckCard = (card: CardDef, fromLongPress = false) => {
+    const owned = getOwnedCount(profile, card.id);
+    const inDeckCount = deckCounts[card.id] ?? 0;
+    inspectCard({
+      card,
+      ownedCount: owned,
+      inDeckCount,
+      inDeck: inDeckCount > 0,
+      fromLongPress,
+    });
+  };
+
   const handleAddStarterDecks = () => {
     const { nextProfile, addedCount } = addMissingStarterDecks(profile);
     if (addedCount === 0) {
@@ -566,8 +696,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 12, color: '#94a3b8' }}>
             {viewMode === 'overview'
-              ? '現在選択中のデッキ内カードを一覧表示中。カードクリックで詳細拡大、下の「−」「＋」で枚数調整ができます。'
-              : '6色すべて自由に混色可能。同一カードは最大4枚まで。カードをクリックするとデッキに追加できます。'}
+              ? '現在選択中のデッキ内カードを一覧表示中。カードクリック／長押し・右クリックで効果詳細、下の「−」「＋」で枚数調整ができます。'
+              : '6色すべて自由に混色可能。同一カードは最大4枚まで。クリックでデッキに追加、長押し／右クリックで効果詳細を確認できます。'}
           </p>
         </div>
 
@@ -922,8 +1052,14 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                       <CardView
                         card={card}
                         inDeck={count > 0}
-                        onClick={() => setZoomedCard(card)}
-                        onZoom={() => setZoomedCard(card)}
+                        inspectRequest={{
+                          ownedCount: owned,
+                          inDeckCount: count,
+                          inDeck: count > 0,
+                        }}
+                        onClick={() => inspectDeckCard(card, false)}
+                        onLongPress={() => inspectDeckCard(card, true)}
+                        onZoom={() => inspectDeckCard(card, false)}
                       />
                     </div>
                     <div className="deck-overview-controls">
@@ -1112,10 +1248,16 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                       dimmed={owned === 0}
                       inDeck={inCurrentDeck}
                       ownedBadge={`所持${owned} / 採用${inDeckCount}`}
+                      inspectRequest={{
+                        ownedCount: owned,
+                        inDeckCount,
+                        inDeck: inCurrentDeck,
+                      }}
                       onClick={() => {
                         if (canAdd) addCardToDeck(card);
                       }}
-                      onZoom={() => setZoomedCard(card)}
+                      onLongPress={() => inspectDeckCard(card, true)}
+                      onZoom={() => inspectDeckCard(card, false)}
                     />
                   </div>
                 );
@@ -1313,91 +1455,23 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                       左のカード一覧をクリックしてデッキに追加してください
                     </div>
                   ) : (
-                    groupedDeckEntries.map(({ card, count }) => (
-                      <div
-                        key={card.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          padding: '6px 9px',
-                          borderRadius: 8,
-                          background: 'rgba(15, 23, 42, 0.85)',
-                          borderLeft: `4px solid ${COLOR_META[card.color].hex}`,
-                          fontSize: 12,
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 7,
-                            minWidth: 0,
-                            cursor: 'pointer',
-                            flex: 1,
-                          }}
-                          onClick={() => setZoomedCard(card)}
-                          title={`${card.name} の詳細を見る`}
-                        >
-                          <span
-                            style={{
-                              width: 20,
-                              height: 20,
-                              borderRadius: '50%',
-                              background: '#1e3a8a',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: 900,
-                              fontSize: 11,
-                              flexShrink: 0,
-                            }}
-                          >
-                            {card.cost}
-                          </span>
-                          <span className={`rarity-badge rarity-${card.rarity}`} style={{ flexShrink: 0 }}>
-                            {card.rarity}
-                          </span>
-                          <span
-                            style={{
-                              fontWeight: 700,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {card.name}
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            style={{ padding: '2px 7px' }}
-                            onClick={() => removeCardFromDeck(card.id)}
-                          >
-                            −
-                          </button>
-                          <span style={{ fontWeight: 900, width: 18, textAlign: 'center' }}>
-                            {count}
-                          </span>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            style={{ padding: '2px 7px' }}
-                            disabled={
-                              count >= 4 ||
-                              count >= getOwnedCount(profile, card.id) ||
-                              deckTotalCount >= 40
-                            }
-                            onClick={() => addCardToDeck(card)}
-                          >
-                            ＋
-                          </button>
-                        </div>
-                      </div>
-                    ))
+                    groupedDeckEntries.map(({ card, count }) => {
+                      const owned = getOwnedCount(profile, card.id);
+                      const canAddMore =
+                        count < 4 && count < owned && deckTotalCount < 40;
+                      return (
+                        <DeckListCardRow
+                          key={card.id}
+                          card={card}
+                          count={count}
+                          owned={owned}
+                          canAddMore={canAddMore}
+                          onInspect={(c, fromLongPress) => inspectDeckCard(c, fromLongPress)}
+                          onRemove={() => removeCardFromDeck(card.id)}
+                          onAdd={() => addCardToDeck(card)}
+                        />
+                      );
+                    })
                   )}
                 </div>
               </>
@@ -1561,198 +1635,6 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
           </div>
         </div>
       )}
-
-      {/* ================= ZOOMED CARD DETAIL MODAL ================= */}
-      {zoomedCard &&
-        (() => {
-          const meta = COLOR_META[zoomedCard.color];
-          const req = getEffectiveSoulReq(zoomedCard);
-          const reqCols = BASE_COLORS.filter((c) => (req[c] ?? 0) > 0);
-          const owned = getOwnedCount(profile, zoomedCard.id);
-          const inDeck = deckCounts[zoomedCard.id] ?? 0;
-          const canAddMore =
-            inDeck < 4 && inDeck < owned && deckTotalCount < 40;
-
-          return (
-            <div
-              className="modal-backdrop zoom-modal-backdrop"
-              onClick={() => setZoomedCard(null)}
-            >
-              <div
-                className="modal-card zoom-modal-card"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="modal-header-bar">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 12, fontWeight: 800, color: meta.hex }}>
-                      {zoomedCard.cardClass === meta.label
-                        ? meta.label
-                        : `${zoomedCard.cardClass} / ${meta.label}`}
-                    </span>
-                    <span className="card-type-pill">{CARD_TYPE_LABEL[zoomedCard.type]}</span>
-                    <span className={`rarity-badge rarity-${zoomedCard.rarity}`}>
-                      {zoomedCard.rarity}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setZoomedCard(null)}
-                  >
-                    <X size={14} /> 閉じる
-                  </button>
-                </div>
-
-                <div className="zoom-modal-layout">
-                  <div className="zoom-card-showcase">
-                    <div className="zoom-card-scale">
-                      <CardView
-                        card={zoomedCard}
-                        size="zoom"
-                        inDeck={isCardInCurrentDeck(deckCounts, zoomedCard.id)}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <h2 style={{ margin: '0 0 8px', fontSize: 22, lineHeight: 1.25 }}>
-                      {zoomedCard.name}
-                    </h2>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                        fontSize: 13,
-                        fontWeight: 800,
-                        color: '#e2e8f0',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <span>コスト: {zoomedCard.cost}</span>
-                      {zoomedCard.type === 'unit' && (
-                        <span className="power-badge" style={{ marginLeft: 0 }}>
-                          P {zoomedCard.power ?? 0}
-                        </span>
-                      )}
-                      {reqCols.length > 0 && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                          必要ソウル:
-                          {reqCols.map((c) => (
-                            <span
-                              key={c}
-                              className="soul-pip"
-                              style={{ borderColor: COLOR_META[c].hex, fontSize: 11 }}
-                            >
-                              <span
-                                className="soul-dot"
-                                style={{ background: COLOR_META[c].hex }}
-                              />
-                              {COLOR_META[c].jpColor}
-                              {req[c]}
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </div>
-
-                    {zoomedCard.keywords.length > 0 && (
-                      <div className="keyword-chips" style={{ marginTop: 10 }}>
-                        {zoomedCard.keywords.map((kw) => (
-                          <span
-                            key={kw}
-                            className={`keyword-chip ${
-                              kw === 'ブロッカー'
-                                ? 'blocker'
-                                : kw === '速攻'
-                                ? 'haste'
-                                : kw === 'オーバーフロー'
-                                ? 'overflow'
-                                : ''
-                            }`}
-                            style={{ fontSize: 11, padding: '2px 7px' }}
-                          >
-                            {kw === 'ブロッカー'
-                              ? '🛡ブロッカー'
-                              : kw === '速攻'
-                              ? '⚡速攻'
-                              : '✦オーバーフロー'}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <div
-                      style={{
-                        marginTop: 12,
-                        padding: 12,
-                        borderRadius: 10,
-                        background: 'rgba(5, 8, 18, 0.78)',
-                        border: '1px solid rgba(148, 163, 184, 0.25)',
-                        fontSize: 13.5,
-                        lineHeight: 1.65,
-                        color: '#f1f5f9',
-                      }}
-                    >
-                      {zoomedCard.text}
-                    </div>
-
-                    {zoomedCard.flavor && (
-                      <div
-                        style={{
-                          marginTop: 8,
-                          fontSize: 12,
-                          fontStyle: 'italic',
-                          color: '#94a3b8',
-                        }}
-                      >
-                        “{zoomedCard.flavor}”
-                      </div>
-                    )}
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                        flexWrap: 'wrap',
-                        marginTop: 14,
-                        padding: '10px 12px',
-                        borderRadius: 10,
-                        background: 'rgba(15, 23, 42, 0.85)',
-                        border: '1px solid rgba(148, 163, 184, 0.22)',
-                      }}
-                    >
-                      <span style={{ fontSize: 12.5, fontWeight: 800, color: '#cbd5e1' }}>
-                        所持: {owned}枚 ／ デッキ採用: {inDeck}枚
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={inDeck <= 0}
-                          onClick={() => removeCardFromDeck(zoomedCard.id)}
-                        >
-                          − 1枚減らす
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          disabled={!canAddMore}
-                          onClick={() => addCardToDeck(zoomedCard)}
-                        >
-                          ＋ 1枚追加
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
     </div>
   );
 };

@@ -389,16 +389,16 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       name: '覇王の狂戦士',
       type: 'unit',
       cost: 4,
-      soulReq: { red: 5 },
+      soulReq: { red: 4 },
       power: 20,
       effects: [],
       passives: [],
     });
     expect(CARD_MAP['red_u05']).toMatchObject({
-      name: '剣豪武蔵',
+      name: '剣豪・武蔵',
       type: 'unit',
       cost: 5,
-      soulReq: { red: 7 },
+      soulReq: { red: 5 },
       power: 30,
       effects: [],
       passives: [],
@@ -3582,7 +3582,7 @@ describe('Core Rules Engine', () => {
     expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['opp_p12']);
     expect(state.players[1].graveyard.some((c) => c.instanceId === 'opp_p8')).toBe(true);
 
-    // 3. Play freshly summoned Red units (剣豪武蔵 red_u05 & 紅蓮の徒弟 red_u01) AND a Blue unit (blue_u01)
+    // 3. Play freshly summoned Red units (剣豪・武蔵 red_u05 & 紅蓮の徒弟 red_u01) AND a Blue unit (blue_u01)
     state.memory = 5;
     const musashiHandId = state.players[0].hand.find((c) => c.cardId === 'red_u05')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: musashiHandId }).state;
@@ -3626,7 +3626,7 @@ describe('Core Rules Engine', () => {
     expect(boardHtml).toContain('haste-lightning-overlay');
     expect(boardHtml).toContain('haste-lightning-emblem');
 
-    // Freshly summoned 剣豪武蔵 attacks immediately for 34 damage! (Life 40 -> 6)
+    // Freshly summoned 剣豪・武蔵 attacks immediately for 34 damage! (Life 40 -> 6)
     state = applyAction(state, {
       type: 'ATTACK',
       playerId: 0,
@@ -3903,7 +3903,7 @@ describe('Core Rules Engine', () => {
     addSoulCards(state, 1, ['blue_u01']);
     state.players[0].graveyard.push({
       instanceId: 'grave_top_me',
-      cardId: 'red_u05', // 剣豪武蔵 (Power 30)
+      cardId: 'red_u05', // 剣豪・武蔵 (Power 30)
       owner: 0,
     });
     // Trim player 0 deck to 4 cards (low-deck warning <=5) and player 1 deck to 0 (empty deck frame)
@@ -3934,10 +3934,10 @@ describe('Core Rules Engine', () => {
     expect(html).toContain('山札 0');
     expect(html).toContain('deck-empty');
 
-    // Graveyard pile shows top card face-up mini preview (剣豪武蔵)
+    // Graveyard pile shows top card face-up mini preview (剣豪・武蔵)
     expect(html).toContain('data-zone="graveyard"');
     expect(html).toContain('grave-top-card');
-    expect(html).toContain('剣豪武蔵');
+    expect(html).toContain('剣豪・武蔵');
     expect(html).toContain('墓地 1');
 
     // Soul Zone piles show physical stack + total soul + prominent color-coded pips

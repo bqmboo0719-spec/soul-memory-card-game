@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId } from 'react';
 import { getEffectiveSoulReq } from '../../shared/engine';
 import {
   BASE_COLORS,
@@ -8,111 +8,24 @@ import {
   UnitInstance,
 } from '../../shared/types';
 import { CardArtVariant, getCardArt } from '../assets/cardArt';
+import {
+  CardInspectionRequest,
+  createLongPressController,
+  LONG_PRESS_DELAY_MS,
+  LONG_PRESS_MOVE_THRESHOLD_PX,
+  LongPressControllerOptions,
+  LongPressPointerEventLike,
+  useCardInspectGestures,
+} from './CardInspectorContext';
 
-export const LONG_PRESS_DELAY_MS = 380;
-export const LONG_PRESS_MOVE_THRESHOLD_PX = 10;
+export {
+  createLongPressController,
+  LONG_PRESS_DELAY_MS,
+  LONG_PRESS_MOVE_THRESHOLD_PX,
+};
+export type { LongPressControllerOptions, LongPressPointerEventLike };
 
-export interface LongPressPointerEventLike {
-  pointerId: number;
-  pointerType: string;
-  button: number;
-  clientX: number;
-  clientY: number;
-}
-
-export interface LongPressControllerOptions {
-  delayMs?: number;
-  moveThresholdPx?: number;
-  onLongPress: () => void;
-  setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
-  clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
-}
-
-export function createLongPressController(options: LongPressControllerOptions) {
-  const delayMs = options.delayMs ?? LONG_PRESS_DELAY_MS;
-  const moveThresholdPx = options.moveThresholdPx ?? LONG_PRESS_MOVE_THRESHOLD_PX;
-  const setTimerFn = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-  const clearTimerFn = options.clearTimer ?? ((id) => clearTimeout(id));
-
-  let activePointer: { pointerId: number; startX: number; startY: number } | null = null;
-  let timerId: ReturnType<typeof setTimeout> | null = null;
-  let resetSuppressTimerId: ReturnType<typeof setTimeout> | null = null;
-  let suppressNextClick = false;
-
-  const clearPendingTimer = () => {
-    if (timerId !== null) {
-      clearTimerFn(timerId);
-      timerId = null;
-    }
-    activePointer = null;
-  };
-
-  const clearResetSuppressTimer = () => {
-    if (resetSuppressTimerId !== null) {
-      clearTimerFn(resetSuppressTimerId);
-      resetSuppressTimerId = null;
-    }
-  };
-
-  return {
-    onPointerDown(e: LongPressPointerEventLike) {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      clearPendingTimer();
-      clearResetSuppressTimer();
-      suppressNextClick = false;
-      activePointer = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-      };
-      timerId = setTimerFn(() => {
-        timerId = null;
-        activePointer = null;
-        suppressNextClick = true;
-        options.onLongPress();
-      }, delayMs);
-    },
-
-    onPointerMove(e: Pick<LongPressPointerEventLike, 'pointerId' | 'clientX' | 'clientY'>) {
-      if (!activePointer || activePointer.pointerId !== e.pointerId) return;
-      const dx = e.clientX - activePointer.startX;
-      const dy = e.clientY - activePointer.startY;
-      if (dx * dx + dy * dy >= moveThresholdPx * moveThresholdPx) {
-        clearPendingTimer();
-      }
-    },
-
-    onPointerEnd(e?: Pick<LongPressPointerEventLike, 'pointerId'>) {
-      if (activePointer && (!e || activePointer.pointerId === e.pointerId)) {
-        clearPendingTimer();
-      }
-      if (suppressNextClick) {
-        clearResetSuppressTimer();
-        resetSuppressTimerId = setTimerFn(() => {
-          resetSuppressTimerId = null;
-          suppressNextClick = false;
-        }, 400);
-      }
-    },
-
-    consumeSuppressedClick(): boolean {
-      if (suppressNextClick) {
-        suppressNextClick = false;
-        clearResetSuppressTimer();
-        return true;
-      }
-      return false;
-    },
-
-    dispose() {
-      clearPendingTimer();
-      clearResetSuppressTimer();
-      suppressNextClick = false;
-    },
-  };
-}
-
-interface CardViewProps {
+export interface CardViewProps {
   card: CardDef;
   unit?: UnitInstance;
   effectiveCost?: number;
@@ -120,6 +33,7 @@ interface CardViewProps {
   effectiveKeywords?: Keyword[];
   overflowReady?: boolean;
   size?: 'normal' | 'compact' | 'mini' | 'zoom';
+  variant?: 'default' | 'detail';
   artVariant?: CardArtVariant;
   playable?: boolean;
   inDeck?: boolean;
@@ -128,6 +42,8 @@ interface CardViewProps {
   blockerHighlight?: boolean;
   dimmed?: boolean;
   ownedBadge?: string;
+  disableInspector?: boolean;
+  inspectRequest?: Partial<Omit<CardInspectionRequest, 'card'>>;
   onClick?: () => void;
   onZoom?: () => void;
   onLongPress?: () => void;
@@ -139,7 +55,7 @@ const TYPE_LABEL = {
   unit: 'ユニット',
   spell: 'スペル',
   field: 'フィールド',
-};
+} as const;
 
 export const CardView: React.FC<CardViewProps> = ({
   card,
@@ -149,6 +65,7 @@ export const CardView: React.FC<CardViewProps> = ({
   effectiveKeywords,
   overflowReady = false,
   size = 'normal',
+  variant = 'default',
   artVariant = 'normal',
   playable = false,
   inDeck = false,
@@ -157,6 +74,8 @@ export const CardView: React.FC<CardViewProps> = ({
   blockerHighlight = false,
   dimmed = false,
   ownedBadge,
+  disableInspector = false,
+  inspectRequest,
   onClick,
   onZoom,
   onLongPress,
@@ -164,41 +83,6 @@ export const CardView: React.FC<CardViewProps> = ({
   onMouseLeave,
 }) => {
   const svgUid = useId().replace(/:/g, '');
-  const onLongPressRef = useRef(onLongPress);
-  onLongPressRef.current = onLongPress;
-  const globalCleanupRef = useRef<(() => void) | null>(null);
-  const longPressControllerRef = useRef<ReturnType<typeof createLongPressController> | null>(null);
-
-  if (!longPressControllerRef.current) {
-    longPressControllerRef.current = createLongPressController({
-      onLongPress: () => {
-        onLongPressRef.current?.();
-        if (typeof window !== 'undefined') {
-          globalCleanupRef.current?.();
-          const handleGlobalPointerEnd = () => {
-            longPressControllerRef.current?.onPointerEnd();
-            window.removeEventListener('pointerup', handleGlobalPointerEnd);
-            window.removeEventListener('pointercancel', handleGlobalPointerEnd);
-            globalCleanupRef.current = null;
-          };
-          globalCleanupRef.current = () => {
-            window.removeEventListener('pointerup', handleGlobalPointerEnd);
-            window.removeEventListener('pointercancel', handleGlobalPointerEnd);
-          };
-          window.addEventListener('pointerup', handleGlobalPointerEnd);
-          window.addEventListener('pointercancel', handleGlobalPointerEnd);
-        }
-      },
-    });
-  }
-
-  useEffect(() => {
-    return () => {
-      globalCleanupRef.current?.();
-      globalCleanupRef.current = null;
-      longPressControllerRef.current?.dispose();
-    };
-  }, []);
 
   const meta = COLOR_META[card.color];
   const keywords = effectiveKeywords ?? card.keywords;
@@ -220,6 +104,34 @@ export const CardView: React.FC<CardViewProps> = ({
 
   const rarityClass = `card-rarity-${card.rarity.toLowerCase()}`;
   const art = getCardArt(card.id, artVariant);
+  const isFullArt = Boolean(art);
+
+  const inspectEnabled = !disableInspector;
+  const inspectGestures = useCardInspectGestures({
+    enabled: inspectEnabled,
+    ignoreTarget: (target) =>
+      Boolean((target as HTMLElement | null)?.closest?.('.card-zoom-btn')),
+    onInspect: onLongPress
+      ? (fromLongPress) => {
+          if (!fromLongPress && onZoom) {
+            onZoom();
+          } else {
+            onLongPress();
+          }
+        }
+      : undefined,
+    getRequest: (fromLongPress) => ({
+      card,
+      unit: unit ?? undefined,
+      effectiveCost,
+      effectivePower: card.type === 'unit' ? dispPower : undefined,
+      effectiveKeywords: keywords,
+      artVariant,
+      inDeck,
+      ...inspectRequest,
+      fromLongPress,
+    }),
+  });
 
   const classes = [
     'tcg-card',
@@ -232,13 +144,15 @@ export const CardView: React.FC<CardViewProps> = ({
       ? 'zoom'
       : '',
     art ? 'has-art' : '',
+    isFullArt ? 'full-art' : '',
+    variant === 'detail' ? 'variant-detail' : '',
     isBlocker ? 'is-blocker' : '',
     isHaste ? 'is-haste' : '',
     isOverflow ? 'is-overflow' : '',
     overflowReady ? 'overflow-ready' : '',
     keywordOverlayCount > 1 ? 'has-multi-keyword-overlay' : '',
-    onClick || onLongPress ? 'clickable' : '',
-    onLongPress ? 'long-pressable' : '',
+    onClick || inspectEnabled ? 'clickable' : '',
+    inspectEnabled ? 'long-pressable' : '',
     playable ? 'playable' : '',
     inDeck ? 'card-in-current-deck' : '',
     selected ? 'selected' : '',
@@ -260,85 +174,8 @@ export const CardView: React.FC<CardViewProps> = ({
         : 'power-badge'
       : 'power-badge';
 
-  return (
-    <div
-      className={classes}
-      data-card-id={card.id}
-      data-rarity={card.rarity}
-      data-has-art={art ? 'true' : undefined}
-      data-art-variant={art ? artVariant : undefined}
-      data-in-current-deck={inDeck ? 'true' : undefined}
-      data-blocker={isBlocker ? 'true' : undefined}
-      data-haste={isHaste ? 'true' : undefined}
-      data-overflow={isOverflow ? 'true' : undefined}
-      style={{
-        background: meta.bgGrad,
-        opacity: dimmed ? 0.52 : 1,
-      }}
-      onClick={(e) => {
-        if (onLongPress && longPressControllerRef.current?.consumeSuppressedClick()) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-        onClick?.();
-      }}
-      onPointerDown={
-        onLongPress
-          ? (e) => {
-              if ((e.target as HTMLElement | null)?.closest('.card-zoom-btn')) return;
-              longPressControllerRef.current?.onPointerDown({
-                pointerId: e.pointerId,
-                pointerType: e.pointerType,
-                button: e.button,
-                clientX: e.clientX,
-                clientY: e.clientY,
-              });
-            }
-          : undefined
-      }
-      onPointerMove={
-        onLongPress
-          ? (e) => {
-              longPressControllerRef.current?.onPointerMove({
-                pointerId: e.pointerId,
-                clientX: e.clientX,
-                clientY: e.clientY,
-              });
-            }
-          : undefined
-      }
-      onPointerUp={
-        onLongPress
-          ? (e) => {
-              longPressControllerRef.current?.onPointerEnd({ pointerId: e.pointerId });
-            }
-          : undefined
-      }
-      onPointerCancel={
-        onLongPress
-          ? (e) => {
-              longPressControllerRef.current?.onPointerEnd({ pointerId: e.pointerId });
-            }
-          : undefined
-      }
-      onPointerLeave={
-        onLongPress
-          ? (e) => {
-              longPressControllerRef.current?.onPointerEnd({ pointerId: e.pointerId });
-            }
-          : undefined
-      }
-      onContextMenu={
-        onLongPress
-          ? (e) => {
-              e.preventDefault();
-            }
-          : undefined
-      }
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-    >
+  const keywordOverlayNodes = (
+    <>
       {/* Overflow (OF) minimal circular magic-circle visual layers (non-blocking) */}
       {isOverflow && (
         <>
@@ -351,12 +188,7 @@ export const CardView: React.FC<CardViewProps> = ({
               xmlns="http://www.w3.org/2000/svg"
             >
               <defs>
-                <radialGradient
-                  id={`of-fill-${svgUid}`}
-                  cx="50%"
-                  cy="50%"
-                  r="50%"
-                >
+                <radialGradient id={`of-fill-${svgUid}`} cx="50%" cy="50%" r="50%">
                   <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.16" />
                   <stop offset="55%" stopColor="#a855f7" stopOpacity="0.08" />
                   <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
@@ -542,159 +374,344 @@ export const CardView: React.FC<CardViewProps> = ({
           </div>
         </>
       )}
+    </>
+  );
 
-      {/* Unit battlefield status tags */}
-      {unit && (
-        <div className="unit-status-strip">
-          {unit.summoningSick && !keywords.includes('速攻') && (
-            <span className="status-tag sick">召喚酔い</span>
-          )}
-          {unit.skipNextUntap && (
-            <span
-              className="status-tag frozen-tag"
-              title="凍結中：次のターン開始時にアンタップできません"
-            >
-              ❄ 凍結
-            </span>
-          )}
-          {unit.tapped && <span className="status-tag tapped-tag">タップ</span>}
-        </div>
+  const unitStatusNode = unit ? (
+    <div className="unit-status-strip">
+      {unit.summoningSick && !keywords.includes('速攻') && (
+        <span className="status-tag sick">召喚酔い</span>
       )}
-
-      {/* Zoom inspect icon button */}
-      {onZoom && (
-        <button
-          type="button"
-          className="card-zoom-btn"
-          title={`「${card.name}」の詳細を拡大表示`}
-          aria-label={`${card.name}の詳細を拡大表示`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onZoom();
-          }}
+      {unit.skipNextUntap && (
+        <span
+          className="status-tag frozen-tag"
+          title="凍結中：次のターン開始時にアンタップできません"
         >
-          🔍
-        </button>
+          ❄ 凍結
+        </span>
       )}
+      {unit.tapped && <span className="status-tag tapped-tag">タップ</span>}
+    </div>
+  ) : null;
 
-      {/* Top row: Cost, Type, Rarity */}
-      <div className="card-header-section">
-        <div className="card-top-row">
-          <span
-            className={`cost-orb ${
-              isCostReduced ? 'cost-reduced' : isCostIncreased ? 'cost-increased' : ''
-            }`}
-            title={
-              isCostReduced
-                ? `コスト軽減中: 基本コスト ${card.cost} → ${dispCost}`
-                : isCostIncreased
-                ? `コスト増加中: 基本コスト ${card.cost} → ${dispCost}`
-                : `コスト: ${card.cost}`
-            }
-          >
-            {dispCost}
-          </span>
-          <span className="card-type-pill">{TYPE_LABEL[card.type]}</span>
-          <span className={`rarity-badge rarity-${card.rarity}`}>{card.rarity}</span>
-        </div>
-
-        <div className="card-name" title={card.name}>
-          {card.name}
-        </div>
-
-        {/* Soul requirements & Colorless indicator */}
-        {(soulEntries.length > 0 || card.color === 'rainbow') && (
-          <div className="card-soul-row">
-            {card.color === 'rainbow' && (
-              <span
-                className="colorless-pip"
-                title="無色カード：ソウルゾーンに置いてもソウルはたまりません"
-              >
-                無色(加算なし)
-              </span>
-            )}
-            {soulEntries.map(({ color, count }) => (
-              <span key={color} className="soul-pip" title={`必要ソウル: ${COLOR_META[color].label} ${count}`}>
-                <span
-                  className="soul-dot"
-                  style={{ background: COLOR_META[color].hex }}
-                />
-                {COLOR_META[color].jpColor}
-                {count}
-              </span>
-            ))}
+  return (
+    <div
+      className={classes}
+      data-card-id={card.id}
+      data-rarity={card.rarity}
+      data-has-art={art ? 'true' : undefined}
+      data-full-art={isFullArt ? 'true' : undefined}
+      data-art-variant={art ? artVariant : undefined}
+      data-inspectable={inspectEnabled ? 'true' : undefined}
+      data-in-current-deck={inDeck ? 'true' : undefined}
+      data-blocker={isBlocker ? 'true' : undefined}
+      data-haste={isHaste ? 'true' : undefined}
+      data-overflow={isOverflow ? 'true' : undefined}
+      style={{
+        background: meta.bgGrad,
+        opacity: dimmed ? 0.52 : 1,
+      }}
+      onClick={(e) => {
+        if (inspectGestures.consumeSuppressedClick()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        onClick?.();
+      }}
+      onPointerDown={inspectGestures.onPointerDown}
+      onPointerMove={inspectGestures.onPointerMove}
+      onPointerUp={inspectGestures.onPointerUp}
+      onPointerCancel={inspectGestures.onPointerCancel}
+      onPointerLeave={inspectGestures.onPointerLeave}
+      onContextMenu={inspectGestures.onContextMenu}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+    >
+      {isFullArt && art ? (
+        /* ===============================================================
+           SHADOWVERSE-STYLE FULL-ART CARD FACE
+           Edge-to-edge artwork + crisp minimal HUD (Cost / Rarity / Name / Class & Soul / Power)
+           NO inline ability text box (full effect available via long-press / right-click everywhere!)
+           =============================================================== */
+        <>
+          <div className="card-art-frame card-full-art-bg">
+            <img
+              src={art.src}
+              alt={card.name}
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              style={art.objectPosition ? { objectPosition: art.objectPosition } : undefined}
+            />
           </div>
-        )}
-      </div>
 
-      {/* Dedicated Card Artwork Frame (rendered only when illustration is registered) */}
-      {art && (
-        <div className="card-art-frame">
-          <img
-            src={art.src}
-            alt={card.name}
-            loading="lazy"
-            decoding="async"
-            style={art.objectPosition ? { objectPosition: art.objectPosition } : undefined}
-          />
-        </div>
-      )}
+          {keywordOverlayNodes}
+          {unitStatusNode}
 
-      {/* Effect Text */}
-      <div className="card-text-box">{card.text}</div>
-
-      {/* Bottom row: Keywords & Power / Owned */}
-      <div className="card-bottom-row">
-        <div className="keyword-chips">
-          {keywords.map((kw) => (
-            <span
-              key={kw}
-              className={`keyword-chip ${
-                kw === 'ブロッカー'
-                  ? 'blocker'
-                  : kw === '速攻'
-                  ? 'haste'
-                  : kw === 'オーバーフロー'
-                  ? 'overflow'
-                  : ''
-              }`}
-              title={
-                kw === 'オーバーフロー'
-                  ? 'オーバーフロー(OF)：条件を満たすとコスト0・ソウル無視でバトル場へ登場できる'
-                  : undefined
-              }
-            >
-              {kw === 'ブロッカー' ? '🛡ブロッカー' : kw === '速攻' ? '⚡速攻' : '✦OF'}
-            </span>
-          ))}
-          {ownedBadge && (
-            <span
-              style={{
-                fontSize: 9.5,
-                fontWeight: 800,
-                padding: '1px 5px',
-                borderRadius: 4,
-                background: 'rgba(0,0,0,0.72)',
-                color: '#fde68a',
+          {/* Optional hover-reveal zoom icon button (non-cluttering on full-art) */}
+          {onZoom && (
+            <button
+              type="button"
+              className="card-zoom-btn"
+              title={`「${card.name}」の効果詳細を表示（長押し・右クリックでも可）`}
+              aria-label={`${card.name}の詳細を拡大表示`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onZoom();
               }}
             >
-              {ownedBadge}
-            </span>
+              🔍
+            </button>
           )}
-        </div>
-        {card.type === 'unit' && (
-          <span
-            className={powerClass}
-            title={`基本パワー: ${basePower}${
-              unit?.turnPowerMod
-                ? ` / このターン ${unit.turnPowerMod > 0 ? '+' : ''}${unit.turnPowerMod}`
-                : ''
-            }`}
-          >
-            P {dispPower}
-          </span>
-        )}
-      </div>
+
+          {/* Top Edge HUD: Cost Orb (left) & Type + Rarity Badge (right) */}
+          <div className="card-full-art-top">
+            <span
+              className={`cost-orb ${
+                isCostReduced ? 'cost-reduced' : isCostIncreased ? 'cost-increased' : ''
+              }`}
+              title={
+                isCostReduced
+                  ? `コスト軽減中: 基本コスト ${card.cost} → ${dispCost}`
+                  : isCostIncreased
+                  ? `コスト増加中: 基本コスト ${card.cost} → ${dispCost}`
+                  : `コスト: ${card.cost}`
+              }
+            >
+              {dispCost}
+            </span>
+
+            <div className="card-full-art-top-right">
+              <span className="card-type-pill">{TYPE_LABEL[card.type]}</span>
+              <span className={`rarity-badge rarity-${card.rarity}`}>{card.rarity}</span>
+            </div>
+          </div>
+
+          {/* Slim Corner Strip for Owned Count or Compact Keyword Icons (never crowds center art) */}
+          {(ownedBadge || keywords.length > 0) && (
+            <div className="card-full-art-corner-tags">
+              {ownedBadge && <span className="card-owned-pill">{ownedBadge}</span>}
+              {keywords.length > 0 && (
+                <div className="card-full-art-kw-row">
+                  {keywords.map((kw) => (
+                    <span
+                      key={kw}
+                      className={`keyword-chip ${
+                        kw === 'ブロッカー'
+                          ? 'blocker'
+                          : kw === '速攻'
+                          ? 'haste'
+                          : kw === 'オーバーフロー'
+                          ? 'overflow'
+                          : ''
+                      }`}
+                      title={
+                        kw === 'オーバーフロー'
+                          ? 'オーバーフロー(OF)：条件を満たすとコスト0・ソウル無視でバトル場へ登場できる'
+                          : kw
+                      }
+                    >
+                      {kw === 'ブロッカー'
+                        ? size === 'zoom'
+                          ? '🛡ブロッカー'
+                          : '🛡'
+                        : kw === '速攻'
+                        ? size === 'zoom'
+                          ? '⚡速攻'
+                          : '⚡'
+                        : '✦OF'}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Bottom Sleek Dark Gradient Footer: Name + Soul/Class + Power */}
+          <div className="card-full-art-footer">
+            <div className="card-name" title={card.name}>
+              {card.name}
+            </div>
+
+            <div className="card-full-art-meta-row">
+              <div className="card-full-art-pills">
+                {card.color === 'rainbow' && (
+                  <span
+                    className="colorless-pip"
+                    title="無色カード：ソウルゾーンに置いてもソウルはたまりません"
+                  >
+                    無色
+                  </span>
+                )}
+                {soulEntries.map(({ color, count }) => (
+                  <span
+                    key={color}
+                    className="soul-pip"
+                    title={`必要ソウル: ${COLOR_META[color].label} ${count}`}
+                  >
+                    <span
+                      className="soul-dot"
+                      style={{ background: COLOR_META[color].hex }}
+                    />
+                    {COLOR_META[color].jpColor}
+                    {count}
+                  </span>
+                ))}
+                {card.color !== 'rainbow' && (
+                  <span
+                    className="card-class-pill"
+                    style={{ borderColor: `${meta.hex}88` }}
+                    title={`クラス: ${card.cardClass}（${meta.label}）`}
+                  >
+                    {card.cardClass}
+                  </span>
+                )}
+              </div>
+
+              {card.type === 'unit' && (
+                <span
+                  className={powerClass}
+                  title={`基本パワー: ${basePower}${
+                    unit?.turnPowerMod
+                      ? ` / このターン ${unit.turnPowerMod > 0 ? '+' : ''}${unit.turnPowerMod}`
+                      : ''
+                  }`}
+                >
+                  P {dispPower}
+                </span>
+              )}
+            </div>
+
+            {variant === 'detail' && (
+              <div className="card-detail-inline-text">{card.text}</div>
+            )}
+          </div>
+        </>
+      ) : (
+        /* ===============================================================
+           UNILLUSTRATED CARD FALLBACK LAYOUT
+           Keeps clear readable layout until illustration batch arrives,
+           with the exact same universal long-press & right-click inspection!
+           =============================================================== */
+        <>
+          {keywordOverlayNodes}
+          {unitStatusNode}
+
+          {/* Zoom inspect icon button */}
+          {onZoom && (
+            <button
+              type="button"
+              className="card-zoom-btn"
+              title={`「${card.name}」の詳細を拡大表示`}
+              aria-label={`${card.name}の詳細を拡大表示`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onZoom();
+              }}
+            >
+              🔍
+            </button>
+          )}
+
+          {/* Top row: Cost, Type, Rarity */}
+          <div className="card-header-section">
+            <div className="card-top-row">
+              <span
+                className={`cost-orb ${
+                  isCostReduced ? 'cost-reduced' : isCostIncreased ? 'cost-increased' : ''
+                }`}
+                title={
+                  isCostReduced
+                    ? `コスト軽減中: 基本コスト ${card.cost} → ${dispCost}`
+                    : isCostIncreased
+                    ? `コスト増加中: 基本コスト ${card.cost} → ${dispCost}`
+                    : `コスト: ${card.cost}`
+                }
+              >
+                {dispCost}
+              </span>
+              <span className="card-type-pill">{TYPE_LABEL[card.type]}</span>
+              <span className={`rarity-badge rarity-${card.rarity}`}>{card.rarity}</span>
+            </div>
+
+            <div className="card-name" title={card.name}>
+              {card.name}
+            </div>
+
+            {/* Soul requirements & Colorless indicator */}
+            {(soulEntries.length > 0 || card.color === 'rainbow') && (
+              <div className="card-soul-row">
+                {card.color === 'rainbow' && (
+                  <span
+                    className="colorless-pip"
+                    title="無色カード：ソウルゾーンに置いてもソウルはたまりません"
+                  >
+                    無色(加算なし)
+                  </span>
+                )}
+                {soulEntries.map(({ color, count }) => (
+                  <span
+                    key={color}
+                    className="soul-pip"
+                    title={`必要ソウル: ${COLOR_META[color].label} ${count}`}
+                  >
+                    <span
+                      className="soul-dot"
+                      style={{ background: COLOR_META[color].hex }}
+                    />
+                    {COLOR_META[color].jpColor}
+                    {count}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Effect Text */}
+          <div className="card-text-box">{card.text}</div>
+
+          {/* Bottom row: Keywords & Power / Owned */}
+          <div className="card-bottom-row">
+            <div className="keyword-chips">
+              {keywords.map((kw) => (
+                <span
+                  key={kw}
+                  className={`keyword-chip ${
+                    kw === 'ブロッカー'
+                      ? 'blocker'
+                      : kw === '速攻'
+                      ? 'haste'
+                      : kw === 'オーバーフロー'
+                      ? 'overflow'
+                      : ''
+                  }`}
+                  title={
+                    kw === 'オーバーフロー'
+                      ? 'オーバーフロー(OF)：条件を満たすとコスト0・ソウル無視でバトル場へ登場できる'
+                      : undefined
+                  }
+                >
+                  {kw === 'ブロッカー' ? '🛡ブロッカー' : kw === '速攻' ? '⚡速攻' : '✦OF'}
+                </span>
+              ))}
+              {ownedBadge && <span className="card-owned-pill">{ownedBadge}</span>}
+            </div>
+            {card.type === 'unit' && (
+              <span
+                className={powerClass}
+                title={`基本パワー: ${basePower}${
+                  unit?.turnPowerMod
+                    ? ` / このターン ${unit.turnPowerMod > 0 ? '+' : ''}${unit.turnPowerMod}`
+                    : ''
+                }`}
+              >
+                P {dispPower}
+              </span>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 };

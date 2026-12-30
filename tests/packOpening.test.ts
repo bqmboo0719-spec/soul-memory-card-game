@@ -988,4 +988,30 @@ describe('ShopView & SpiralTowerView Integration SSR Checks', () => {
     expect(html).not.toContain('SOUL MEMORY');
     expect(html).not.toContain('メモリー');
   });
+
+  it('renders revealed illustrated UR cards in PackOpeningModal complete & batchSummary with Full-Art and universal inspectable hooks', () => {
+    const completeHtml = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [makeOpeningPack('standard')],
+        onClose: () => {},
+        initialStage: 'complete',
+      })
+    );
+    expect(completeHtml).toContain('data-full-art="true"');
+    expect(completeHtml).toContain('data-inspectable="true"');
+    expect(completeHtml).toContain('card-full-art-bg');
+    expect(completeHtml).not.toContain('SOUL MEMORY');
+    expect(completeHtml).not.toContain('メモリー');
+
+    const batchHtml = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [makeOpeningPack('standard'), makeOpeningPack('red_blue')],
+        onClose: () => {},
+        initialStage: 'batchSummary',
+      })
+    );
+    expect(batchHtml).toContain('data-full-art="true"');
+    expect(batchHtml).toContain('data-inspectable="true"');
+    expect(batchHtml).toContain('card-full-art-bg');
+  });
 });
