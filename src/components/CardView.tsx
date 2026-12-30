@@ -7,6 +7,7 @@ import {
   Keyword,
   UnitInstance,
 } from '../../shared/types';
+import { CardArtVariant, getCardArt } from '../assets/cardArt';
 
 export const LONG_PRESS_DELAY_MS = 380;
 export const LONG_PRESS_MOVE_THRESHOLD_PX = 10;
@@ -118,7 +119,8 @@ interface CardViewProps {
   effectivePower?: number;
   effectiveKeywords?: Keyword[];
   overflowReady?: boolean;
-  size?: 'normal' | 'compact' | 'mini';
+  size?: 'normal' | 'compact' | 'mini' | 'zoom';
+  artVariant?: CardArtVariant;
   playable?: boolean;
   inDeck?: boolean;
   selected?: boolean;
@@ -147,6 +149,7 @@ export const CardView: React.FC<CardViewProps> = ({
   effectiveKeywords,
   overflowReady = false,
   size = 'normal',
+  artVariant = 'normal',
   playable = false,
   inDeck = false,
   selected = false,
@@ -216,11 +219,19 @@ export const CardView: React.FC<CardViewProps> = ({
   }));
 
   const rarityClass = `card-rarity-${card.rarity.toLowerCase()}`;
+  const art = getCardArt(card.id, artVariant);
 
   const classes = [
     'tcg-card',
     rarityClass,
-    size === 'compact' ? 'compact' : size === 'mini' ? 'mini' : '',
+    size === 'compact'
+      ? 'compact'
+      : size === 'mini'
+      ? 'mini'
+      : size === 'zoom'
+      ? 'zoom'
+      : '',
+    art ? 'has-art' : '',
     isBlocker ? 'is-blocker' : '',
     isHaste ? 'is-haste' : '',
     isOverflow ? 'is-overflow' : '',
@@ -254,6 +265,8 @@ export const CardView: React.FC<CardViewProps> = ({
       className={classes}
       data-card-id={card.id}
       data-rarity={card.rarity}
+      data-has-art={art ? 'true' : undefined}
+      data-art-variant={art ? artVariant : undefined}
       data-in-current-deck={inDeck ? 'true' : undefined}
       data-blocker={isBlocker ? 'true' : undefined}
       data-haste={isHaste ? 'true' : undefined}
@@ -613,6 +626,19 @@ export const CardView: React.FC<CardViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Dedicated Card Artwork Frame (rendered only when illustration is registered) */}
+      {art && (
+        <div className="card-art-frame">
+          <img
+            src={art.src}
+            alt={card.name}
+            loading="lazy"
+            decoding="async"
+            style={art.objectPosition ? { objectPosition: art.objectPosition } : undefined}
+          />
+        </div>
+      )}
 
       {/* Effect Text */}
       <div className="card-text-box">{card.text}</div>

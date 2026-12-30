@@ -2176,6 +2176,7 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                 <div className="zoom-card-scale">
                   <CardView
                     card={zoomedItem.card}
+                    size="zoom"
                     ownedBadge={`所持 ${zoomedItem.newCount}`}
                   />
                 </div>

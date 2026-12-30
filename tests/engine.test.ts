@@ -395,7 +395,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       passives: [],
     });
     expect(CARD_MAP['red_u05']).toMatchObject({
-      name: '剣豪スカーレット',
+      name: '剣豪武蔵',
       type: 'unit',
       cost: 5,
       soulReq: { red: 7 },
@@ -3582,10 +3582,10 @@ describe('Core Rules Engine', () => {
     expect(state.players[1].battlefield.map((u) => u.instanceId)).toEqual(['opp_p12']);
     expect(state.players[1].graveyard.some((c) => c.instanceId === 'opp_p8')).toBe(true);
 
-    // 3. Play freshly summoned Red units (剣豪スカーレット red_u05 & 紅蓮の徒弟 red_u01) AND a Blue unit (blue_u01)
+    // 3. Play freshly summoned Red units (剣豪武蔵 red_u05 & 紅蓮の徒弟 red_u01) AND a Blue unit (blue_u01)
     state.memory = 5;
-    const scarletHandId = state.players[0].hand.find((c) => c.cardId === 'red_u05')!.instanceId;
-    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: scarletHandId }).state;
+    const musashiHandId = state.players[0].hand.find((c) => c.cardId === 'red_u05')!.instanceId;
+    state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: musashiHandId }).state;
 
     state.memory = 5;
     const apprenticeHandId = state.players[0].hand.find((c) => c.cardId === 'red_u01')!.instanceId;
@@ -3595,20 +3595,20 @@ describe('Core Rules Engine', () => {
     const blueHandId = state.players[0].hand.find((c) => c.cardId === 'blue_u01')!.instanceId;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: blueHandId }).state;
 
-    const scarletUnit = state.players[0].battlefield.find((u) => u.cardId === 'red_u05')!;
+    const musashiUnit = state.players[0].battlefield.find((u) => u.cardId === 'red_u05')!;
     const apprenticeUnit = state.players[0].battlefield.find((u) => u.cardId === 'red_u01')!;
     const blueUnit = state.players[0].battlefield.find((u) => u.cardId === 'blue_u01')!;
 
     // All friendly units get +4 power!
-    expect(getUnitEffectivePower(state, 0, scarletUnit)).toBe(34); // 30 + 4
+    expect(getUnitEffectivePower(state, 0, musashiUnit)).toBe(34); // 30 + 4
     expect(getUnitEffectivePower(state, 0, apprenticeUnit)).toBe(9); // 5 + 4
     expect(getUnitEffectivePower(state, 0, blueUnit)).toBe(7); // 3 + 4
 
     // Friendly Red units gain 速攻 and can attack immediately, while non-Red unit does NOT gain 速攻!
-    expect(getUnitKeywords(state, 0, scarletUnit)).toContain('速攻');
+    expect(getUnitKeywords(state, 0, musashiUnit)).toContain('速攻');
     expect(getUnitKeywords(state, 0, apprenticeUnit)).toContain('速攻');
     expect(getUnitKeywords(state, 0, blueUnit)).not.toContain('速攻');
-    expect(canUnitAttack(state, 0, scarletUnit)).toBe(true);
+    expect(canUnitAttack(state, 0, musashiUnit)).toBe(true);
     expect(canUnitAttack(state, 0, apprenticeUnit)).toBe(true);
     expect(canUnitAttack(state, 0, blueUnit)).toBe(false);
 
@@ -3626,11 +3626,11 @@ describe('Core Rules Engine', () => {
     expect(boardHtml).toContain('haste-lightning-overlay');
     expect(boardHtml).toContain('haste-lightning-emblem');
 
-    // Freshly summoned 剣豪スカーレット attacks immediately for 34 damage! (Life 40 -> 6)
+    // Freshly summoned 剣豪武蔵 attacks immediately for 34 damage! (Life 40 -> 6)
     state = applyAction(state, {
       type: 'ATTACK',
       playerId: 0,
-      attackerInstanceId: scarletUnit.instanceId,
+      attackerInstanceId: musashiUnit.instanceId,
       target: { kind: 'player' },
     }).state;
     expect(state.players[1].life).toBe(6);
@@ -3903,7 +3903,7 @@ describe('Core Rules Engine', () => {
     addSoulCards(state, 1, ['blue_u01']);
     state.players[0].graveyard.push({
       instanceId: 'grave_top_me',
-      cardId: 'red_u05', // 剣豪スカーレット (Power 30)
+      cardId: 'red_u05', // 剣豪武蔵 (Power 30)
       owner: 0,
     });
     // Trim player 0 deck to 4 cards (low-deck warning <=5) and player 1 deck to 0 (empty deck frame)
@@ -3934,10 +3934,10 @@ describe('Core Rules Engine', () => {
     expect(html).toContain('山札 0');
     expect(html).toContain('deck-empty');
 
-    // Graveyard pile shows top card face-up mini preview (剣豪スカーレット)
+    // Graveyard pile shows top card face-up mini preview (剣豪武蔵)
     expect(html).toContain('data-zone="graveyard"');
     expect(html).toContain('grave-top-card');
-    expect(html).toContain('剣豪スカーレット');
+    expect(html).toContain('剣豪武蔵');
     expect(html).toContain('墓地 1');
 
     // Soul Zone piles show physical stack + total soul + prominent color-coded pips

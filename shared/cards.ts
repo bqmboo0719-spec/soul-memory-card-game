@@ -70,7 +70,7 @@ export const ALL_CARDS: CardDef[] = [
   },
   {
     id: 'red_u05',
-    name: '剣豪スカーレット',
+    name: '剣豪武蔵',
     color: 'red',
     cardClass: 'ファイター',
     type: 'unit',
@@ -82,7 +82,7 @@ export const ALL_CARDS: CardDef[] = [
     passives: [],
     rarity: 'UR',
     text: '能力なし',
-    flavor: '紅蓮のマフラーを翻し、ただ強者を求めて放浪する最強の剣豪。',
+    flavor: '深紅の具足と大太刀を携え、ただ強者を求めて放浪する最強の剣豪。',
   },
   {
     id: 'red_u06',

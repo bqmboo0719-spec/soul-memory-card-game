@@ -38,7 +38,7 @@ export const FAVORITE_CARD_STORAGE_KEY = 'soul_energy_favorite_card_v1';
 export const DEFAULT_FAVORITE_CARD_ID = 'red_u05';
 
 export const CLASS_TRUMP_CARD_IDS: readonly string[] = [
-  'red_u05', // 剣豪スカーレット (ファイター)
+  'red_u05', // 剣豪武蔵 (ファイター)
   'blue_u12', // 星詠みの大賢者 (マジシャン)
   'green_u12', // 世界樹の創世獣ユグドラ (サモナー)
   'pink_u12', // 瞬姫カルメン (ダンサー)
@@ -514,6 +514,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                   <div className="home-ace-card-scale">
                     <CardView
                       card={favoriteCard}
+                      size="zoom"
                       onClick={() => setPickerOpen(true)}
                     />
                   </div>

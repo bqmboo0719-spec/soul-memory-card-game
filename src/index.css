@@ -297,6 +297,374 @@ button:disabled {
   padding: 4px;
 }
 
+.tcg-card.zoom {
+  width: 196px;
+  min-width: 196px;
+  height: 274px;
+  padding: 8px;
+  border-radius: 14px;
+}
+
+.tcg-card.zoom .cost-orb {
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+
+.tcg-card.zoom .card-type-pill,
+.tcg-card.zoom .rarity-badge {
+  font-size: 10px;
+}
+
+.tcg-card.zoom .card-name {
+  font-size: 13.5px;
+  margin-top: 4px;
+}
+
+.tcg-card.zoom .soul-pip {
+  font-size: 10px;
+  padding: 1.5px 6px;
+}
+
+.tcg-card.zoom .card-text-box {
+  font-size: 10.5px;
+  line-height: 1.32;
+  padding: 5px 7px;
+  -webkit-line-clamp: 5;
+}
+
+.tcg-card.zoom .power-badge {
+  font-size: 15px;
+  padding: 3px 9px;
+}
+
+.tcg-card.zoom .keyword-chip {
+  font-size: 9.5px;
+  padding: 1.5px 6px;
+}
+
+/* --- Card Illustration Artwork Frame & Size-Tuned Layouts --- */
+.card-art-frame {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  flex: 0 0 74px;
+  margin-top: 3px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(5, 8, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.34),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.card-art-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    transparent 24%,
+    transparent 74%,
+    rgba(4, 7, 16, 0.36) 100%
+  );
+  pointer-events: none;
+}
+
+.card-art-frame img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center 25%;
+  pointer-events: none;
+}
+
+.tcg-card.card-rarity-r .card-art-frame {
+  border-color: rgba(147, 197, 253, 0.56);
+}
+
+.tcg-card.card-rarity-sr .card-art-frame {
+  border-color: rgba(216, 180, 254, 0.66);
+}
+
+.tcg-card.card-rarity-ur .card-art-frame {
+  border-color: rgba(253, 224, 71, 0.78);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.34),
+    0 0 8px rgba(250, 204, 21, 0.26),
+    0 2px 6px rgba(0, 0, 0, 0.48);
+}
+
+.tcg-card.has-art {
+  padding: 5px;
+}
+
+.tcg-card.has-art .cost-orb {
+  width: 21px;
+  height: 21px;
+  font-size: 12px;
+}
+
+.tcg-card.has-art .card-name {
+  font-size: 10.5px;
+  line-height: 1.18;
+  margin-top: 2px;
+  -webkit-line-clamp: 1;
+}
+
+.tcg-card.has-art .card-soul-row {
+  margin-top: 2px;
+  gap: 2px;
+}
+
+.tcg-card.has-art .card-text-box {
+  margin-top: 3px;
+  padding: 3px 5px;
+  font-size: 8.5px;
+  line-height: 1.2;
+  min-height: 0;
+  -webkit-line-clamp: 3;
+}
+
+.tcg-card.has-art .card-bottom-row {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.tcg-card.has-art .power-badge {
+  font-size: 12px;
+  padding: 1.5px 6px;
+}
+
+.tcg-card.has-art .blocker-shield-emblem,
+.tcg-card.has-art .haste-lightning-emblem,
+.tcg-card.has-art .overflow-circle-emblem {
+  opacity: 0.2;
+}
+
+.tcg-card.has-art.is-overflow.overflow-ready .overflow-circle-emblem {
+  opacity: 0.3;
+}
+
+.tcg-card.compact.has-art {
+  padding: 4px;
+}
+
+.tcg-card.compact.has-art .cost-orb {
+  width: 18px;
+  height: 18px;
+  font-size: 10.5px;
+}
+
+.tcg-card.compact.has-art .card-type-pill,
+.tcg-card.compact.has-art .rarity-badge {
+  font-size: 8px;
+  padding: 1px 4px;
+}
+
+.tcg-card.compact.has-art .card-name {
+  font-size: 9.5px;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+
+.tcg-card.compact.has-art .soul-pip {
+  font-size: 8px;
+  padding: 0.5px 4px;
+}
+
+.tcg-card.compact.has-art .card-art-frame {
+  flex: 1 1 60px;
+  min-height: 52px;
+  margin-top: 2px;
+  border-radius: 5px;
+}
+
+.tcg-card.compact.has-art .card-text-box {
+  flex: 0 0 auto;
+  max-height: 24px;
+  margin-top: 2px;
+  padding: 2px 4px;
+  font-size: 7.5px;
+  line-height: 1.14;
+  -webkit-line-clamp: 2;
+}
+
+.tcg-card.compact.has-art .card-bottom-row {
+  margin-top: 2px;
+}
+
+.tcg-card.compact.has-art .power-badge {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+
+.tcg-card.compact.has-art .keyword-chip {
+  font-size: 7.5px;
+  padding: 0.5px 4px;
+}
+
+.tcg-card.mini.has-art {
+  padding: 3px;
+}
+
+.tcg-card.mini.has-art .cost-orb {
+  width: 16px;
+  height: 16px;
+  font-size: 9.5px;
+}
+
+.tcg-card.mini.has-art .card-type-pill {
+  display: none;
+}
+
+.tcg-card.mini.has-art .card-name {
+  font-size: 8.5px;
+  margin-top: 1px;
+}
+
+.tcg-card.mini.has-art .card-soul-row {
+  margin-top: 1px;
+}
+
+.tcg-card.mini.has-art .soul-pip {
+  font-size: 7.5px;
+  padding: 0 3px;
+}
+
+.tcg-card.mini.has-art .card-art-frame {
+  flex: 1 1 48px;
+  min-height: 44px;
+  margin-top: 2px;
+  border-radius: 4px;
+}
+
+.tcg-card.mini.has-art .card-text-box {
+  flex: 0 0 auto;
+  max-height: 14px;
+  margin-top: 1px;
+  padding: 1px 3px;
+  font-size: 7px;
+  line-height: 1.1;
+  -webkit-line-clamp: 1;
+}
+
+.tcg-card.mini.has-art .card-bottom-row {
+  margin-top: 1px;
+}
+
+.tcg-card.mini.has-art .power-badge {
+  font-size: 10px;
+  padding: 1px 4px;
+}
+
+.tcg-card.zoom.has-art {
+  padding: 7px;
+}
+
+.tcg-card.zoom.has-art .cost-orb {
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+
+.tcg-card.zoom.has-art .card-name {
+  font-size: 13px;
+  line-height: 1.18;
+  margin-top: 3px;
+}
+
+.tcg-card.zoom.has-art .card-art-frame {
+  flex: 0 0 128px;
+  margin-top: 4px;
+  border-radius: 8px;
+}
+
+.tcg-card.zoom.has-art .card-text-box {
+  flex: 1;
+  min-height: 0;
+  margin-top: 4px;
+  padding: 4px 6px;
+  font-size: 9.5px;
+  line-height: 1.24;
+  -webkit-line-clamp: 4;
+}
+
+.tcg-card.zoom.has-art .card-bottom-row {
+  margin-top: 4px;
+}
+
+.tcg-card.zoom.has-art .power-badge {
+  font-size: 14px;
+  padding: 2px 8px;
+}
+
+/* Sidebar Inspector & Battlefield Mini Art Backdrops */
+.inspector-art-preview {
+  position: relative;
+  width: 100%;
+  height: 136px;
+  margin-top: 8px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(5, 8, 18, 0.8);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.inspector-art-preview img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center 25%;
+}
+
+.grave-top-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.56;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.field-chip {
+  position: relative;
+  overflow: hidden;
+}
+
+.field-chip-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.34;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.field-chip.has-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(6, 10, 22, 0.72), rgba(6, 10, 22, 0.42));
+  pointer-events: none;
+  z-index: 0;
+}
+
+.field-chip .field-chip-title,
+.field-chip .field-chip-zoom {
+  position: relative;
+  z-index: 1;
+}
+
 .tcg-card.clickable {
   cursor: pointer;
 }
@@ -3794,13 +4162,13 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .zoom-modal-card {
-  max-width: 600px;
+  max-width: 640px;
   border: 1.5px solid rgba(56, 189, 248, 0.55);
 }
 
 .zoom-modal-layout {
   display: grid;
-  grid-template-columns: 184px 1fr;
+  grid-template-columns: 212px 1fr;
   gap: 18px;
   align-items: start;
 }
@@ -3815,11 +4183,11 @@ button.table-pile:hover .pile-count-badge {
 .zoom-card-showcase {
   display: flex;
   justify-content: center;
-  padding: 26px 18px;
+  padding: 8px 6px;
 }
 
 .zoom-card-scale {
-  transform: scale(1.22);
+  transform: none;
   transform-origin: center;
 }
 
@@ -10064,14 +10432,14 @@ button.ticket-pill:hover {
 }
 
 .home-ace-card-scale {
-  transform: scale(1.62) rotate(-1.5deg);
+  transform: scale(1.17) rotate(-1.5deg);
   transform-origin: center center;
   filter: drop-shadow(0 20px 30px rgba(2, 6, 23, 0.78));
   transition: transform 0.26s ease, filter 0.26s ease;
 }
 
 .home-ace-card-float:hover .home-ace-card-scale {
-  transform: scale(1.67) rotate(0deg);
+  transform: scale(1.22) rotate(0deg);
   filter: drop-shadow(0 24px 36px rgba(2, 6, 23, 0.85)) drop-shadow(0 0 22px var(--ace-glow));
 }
 
@@ -11102,11 +11470,11 @@ button.ticket-pill:hover {
   }
 
   .home-ace-card-scale {
-    transform: scale(1.42) rotate(-1deg);
+    transform: scale(1.02) rotate(-1deg);
   }
 
   .home-ace-card-float:hover .home-ace-card-scale {
-    transform: scale(1.47) rotate(0deg);
+    transform: scale(1.06) rotate(0deg);
   }
 }
 

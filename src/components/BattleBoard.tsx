@@ -50,6 +50,7 @@ import {
   UnitInstance,
 } from '../../shared/types';
 import { getRankTier, PVP_MODE_META, RANK_TIER_MAP } from '../../shared/rating';
+import { getCardArt } from '../assets/cardArt';
 import { BattleBgmVariant, soundEngine } from '../audio/sound';
 import {
   ActionToastPayload,
@@ -1070,6 +1071,24 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       borderColor: COLOR_META[topGraveDef.color].hex,
                     }}
                   >
+                    {(() => {
+                      const topGraveArt = getCardArt(topGraveDef.id);
+                      return topGraveArt ? (
+                        <img
+                          className="grave-top-art"
+                          src={topGraveArt.src}
+                          alt=""
+                          aria-hidden="true"
+                          loading="lazy"
+                          decoding="async"
+                          style={
+                            topGraveArt.objectPosition
+                              ? { objectPosition: topGraveArt.objectPosition }
+                              : undefined
+                          }
+                        />
+                      ) : null;
+                    })()}
                     <div className="grave-top-header">
                       <span className="grave-top-cost">{topGraveDef.cost}</span>
                       <Skull size={10} className="grave-top-skull" />
@@ -1527,16 +1546,34 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   <div className="table-field-list">
                     {opp.fieldZone.map((f) => {
                       const def = getCardDef(f.cardId);
+                      const fieldArt = getCardArt(def.id);
                       return (
                         <div
                           key={f.instanceId}
-                          className={`field-chip card-rarity-${def.rarity.toLowerCase()}`}
+                          className={`field-chip card-rarity-${def.rarity.toLowerCase()}${
+                            fieldArt ? ' has-art' : ''
+                          }`}
                           data-rarity={def.rarity}
                           style={{ background: COLOR_META[def.color].bgGrad }}
                           onClick={() => openZoomField(oppId, def)}
                           onMouseEnter={() => setHoveredCard(def)}
                           title={`クリックで詳細を拡大表示：${def.text}`}
                         >
+                          {fieldArt && (
+                            <img
+                              className="field-chip-art"
+                              src={fieldArt.src}
+                              alt=""
+                              aria-hidden="true"
+                              loading="lazy"
+                              decoding="async"
+                              style={
+                                fieldArt.objectPosition
+                                  ? { objectPosition: fieldArt.objectPosition }
+                                  : undefined
+                              }
+                            />
+                          )}
                           <div className="field-chip-title">{def.name}</div>
                           <span className="field-chip-zoom" aria-hidden="true">
                             🔍
@@ -1805,16 +1842,34 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                   <div className="table-field-list">
                     {me.fieldZone.map((f) => {
                       const def = getCardDef(f.cardId);
+                      const fieldArt = getCardArt(def.id);
                       return (
                         <div
                           key={f.instanceId}
-                          className={`field-chip card-rarity-${def.rarity.toLowerCase()}`}
+                          className={`field-chip card-rarity-${def.rarity.toLowerCase()}${
+                            fieldArt ? ' has-art' : ''
+                          }`}
                           data-rarity={def.rarity}
                           style={{ background: COLOR_META[def.color].bgGrad }}
                           onClick={() => openZoomField(viewerId, def)}
                           onMouseEnter={() => setHoveredCard(def)}
                           title={`クリックで詳細を拡大表示：${def.text}`}
                         >
+                          {fieldArt && (
+                            <img
+                              className="field-chip-art"
+                              src={fieldArt.src}
+                              alt=""
+                              aria-hidden="true"
+                              loading="lazy"
+                              decoding="async"
+                              style={
+                                fieldArt.objectPosition
+                                  ? { objectPosition: fieldArt.objectPosition }
+                                  : undefined
+                              }
+                            />
+                          )}
                           <div className="field-chip-title">{def.name}</div>
                           <span className="field-chip-zoom" aria-hidden="true">
                             🔍
@@ -2097,6 +2152,24 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               <div style={{ fontSize: 16, fontWeight: 900, marginTop: 4 }}>
                 {inspectedCard.name}
               </div>
+              {(() => {
+                const inspectedArt = getCardArt(inspectedCard.id);
+                return inspectedArt ? (
+                  <div className="inspector-art-preview">
+                    <img
+                      src={inspectedArt.src}
+                      alt={inspectedCard.name}
+                      loading="lazy"
+                      decoding="async"
+                      style={
+                        inspectedArt.objectPosition
+                          ? { objectPosition: inspectedArt.objectPosition }
+                          : undefined
+                      }
+                    />
+                  </div>
+                ) : null;
+              })()}
               {(() => {
                 const inspectedEffCost = getEffectivePlayCost(state, viewerId, inspectedCard);
                 const hasDiscount = inspectedEffCost < inspectedCard.cost;
@@ -3249,6 +3322,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                       <CardView
                         card={card}
                         unit={liveUnit ?? undefined}
+                        size="zoom"
                         effectiveCost={effCost}
                         effectivePower={card.type === 'unit' ? effPower : undefined}
                         effectiveKeywords={effKeywords}

@@ -1608,6 +1608,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                     <div className="zoom-card-scale">
                       <CardView
                         card={zoomedCard}
+                        size="zoom"
                         inDeck={isCardInCurrentDeck(deckCounts, zoomedCard.id)}
                       />
                     </div>

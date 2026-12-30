@@ -369,8 +369,9 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(homeHtml).toContain('data-testid="game-logo-compact"');
     expect(homeHtml).toContain('data-testid="home-lobby"');
     expect(homeHtml).toContain('data-testid="favorite-ace-showcase"');
-    // Default starter profile owns red_u12 (闘魂の連撃王) as its top card and does NOT own red_u05 (剣豪スカーレット)
+    // Default starter profile owns red_u12 (闘魂の連撃王) as its top card and does NOT own red_u05 (剣豪武蔵)
     expect(homeHtml).toContain('闘魂の連撃王');
+    expect(homeHtml).not.toContain('剣豪武蔵');
     expect(homeHtml).not.toContain('剣豪スカーレット');
     expect(homeHtml).not.toContain('data-testid="home-settings-btn"');
     expect(homeHtml).not.toContain('SOUL MEMORY');
@@ -522,8 +523,8 @@ describe('HomeLobby (Owned-Only Favorite Ace) & Persistence', () => {
     const baseProfile = grantGiftRewards(createDefaultProfile(), {
       packTickets: { standard: 30 },
     });
-    // Grant red_u05 so this profile explicitly owns 剣豪スカーレット
-    const profileOwningScarlet = {
+    // Grant red_u05 so this profile explicitly owns 剣豪武蔵
+    const profileOwningMusashi = {
       ...baseProfile,
       ownedCards: { ...baseProfile.ownedCards, red_u05: 2 },
       wins: 7,
@@ -543,7 +544,7 @@ describe('HomeLobby (Owned-Only Favorite Ace) & Persistence', () => {
 
     const html = renderToStaticMarkup(
       React.createElement(HomeLobby, {
-        profile: profileOwningScarlet,
+        profile: profileOwningMusashi,
         pvpProfile,
         onboarding,
         welcomeGiftClaimed: false,
@@ -560,7 +561,7 @@ describe('HomeLobby (Owned-Only Favorite Ace) & Persistence', () => {
     // Favorite Ace Showcase renders owned red_u05 cleanly with UR border and no in-deck rim leak
     expect(html).toContain('data-testid="favorite-ace-showcase"');
     expect(html).toContain('FAVORITE ACE');
-    expect(html).toContain('剣豪スカーレット');
+    expect(html).toContain('剣豪武蔵');
     expect(html).toContain('card-rarity-ur');
     expect(html).not.toContain('card-in-current-deck');
     expect(html).toContain('推しカード変更');
@@ -623,9 +624,9 @@ describe('HomeLobby (Owned-Only Favorite Ace) & Persistence', () => {
     );
     expect(pickerOwnedOnlyHtml).toContain('本気6色NPC連戦・5連勝で1200コイン＋4パック');
     expect(pickerOwnedOnlyHtml).toContain('150コイン / 10連1500コイン');
-    // Auto-resolved active favorite is owned SR red_u12 (闘魂の連撃王), NOT unowned red_u05 (剣豪スカーレット)
+    // Auto-resolved active favorite is owned SR red_u12 (闘魂の連撃王), NOT unowned red_u05 (剣豪武蔵)
     expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-ace-name">闘魂の連撃王');
-    expect(pickerOwnedOnlyHtml).not.toContain('剣豪スカーレット');
+    expect(pickerOwnedOnlyHtml).not.toContain('剣豪武蔵');
     expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-picker-modal"');
     expect(pickerOwnedOnlyHtml).toContain(
       `所持カードから選択（72 / ${ALL_CARDS.length}種）`
