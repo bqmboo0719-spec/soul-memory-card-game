@@ -41,7 +41,13 @@ import {
   LONG_PRESS_MOVE_THRESHOLD_PX,
 } from '../src/components/CardView';
 import { DeckBuilder } from '../src/components/DeckBuilder';
-import { loadProfile } from '../src/store/collection';
+import {
+  buildStarterOwnedCards,
+  createDefaultProfile,
+  getPackDropRates,
+  loadProfile,
+  PACK_CATALOG,
+} from '../src/store/collection';
 
 function makeDeckOf(cardId: string, count = 40): string[] {
   return Array.from({ length: count }, () => cardId);
@@ -89,6 +95,78 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       text: '無色（ソウルに置いても増えない）。唱えたとき、ゲームに勝利する。',
     });
     expect(ALL_CARDS.filter((c) => c.color === 'rainbow')).toHaveLength(1);
+  });
+
+  it('enforces exact rarity quota (48C / 36R / 24SR / 13UR) globally, per class, for trump cards, starter ownership, and pack drop rates', () => {
+    expect(ALL_CARDS.length).toBe(121);
+
+    // Global rarity counts across all 121 cards
+    expect(ALL_CARDS.filter((c) => c.rarity === 'C')).toHaveLength(48);
+    expect(ALL_CARDS.filter((c) => c.rarity === 'R')).toHaveLength(36);
+    expect(ALL_CARDS.filter((c) => c.rarity === 'SR')).toHaveLength(24);
+    expect(ALL_CARDS.filter((c) => c.rarity === 'UR')).toHaveLength(13);
+
+    // Per-color rarity counts for all 6 color classes (8C / 6R / 4SR / 2UR = 20 per class)
+    for (const color of BASE_COLORS) {
+      const classCards = ALL_CARDS.filter((c) => c.color === color);
+      expect(classCards, `${color} total cards`).toHaveLength(20);
+      expect(classCards.filter((c) => c.rarity === 'C'), `${color} C count`).toHaveLength(8);
+      expect(classCards.filter((c) => c.rarity === 'R'), `${color} R count`).toHaveLength(6);
+      expect(classCards.filter((c) => c.rarity === 'SR'), `${color} SR count`).toHaveLength(4);
+      expect(classCards.filter((c) => c.rarity === 'UR'), `${color} UR count`).toHaveLength(2);
+    }
+
+    // Colorless Final Flash & all 6 iconic class trump units remain UR
+    expect(CARD_MAP['rainbow_s01'].rarity).toBe('UR');
+    const signatureTrumps = [
+      'red_u05',
+      'blue_u12',
+      'green_u12',
+      'pink_u12',
+      'white_u12',
+      'black_u12',
+    ] as const;
+    for (const trumpId of signatureTrumps) {
+      expect(CARD_MAP[trumpId]?.rarity, `${trumpId} must remain UR`).toBe('UR');
+    }
+
+    // Every default starter deck remains 100% owned with zero missing cards
+    const starterOwned = buildStarterOwnedCards();
+    const defaultProfile = createDefaultProfile();
+    for (const preset of PREBUILT_DECKS) {
+      const needed: Record<string, number> = {};
+      for (const cardId of preset.cards) {
+        needed[cardId] = (needed[cardId] ?? 0) + 1;
+      }
+      for (const [cardId, count] of Object.entries(needed)) {
+        expect(
+          starterOwned[cardId] ?? 0,
+          `${preset.id} missing ${cardId} in starterOwned`
+        ).toBeGreaterThanOrEqual(count);
+        expect(
+          defaultProfile.ownedCards[cardId] ?? 0,
+          `${preset.id} missing ${cardId} in defaultProfile`
+        ).toBeGreaterThanOrEqual(count);
+      }
+    }
+
+    // Pack drop-rate helpers reflect the exact new counts and sum to 100% for every pack type
+    for (const pack of PACK_CATALOG) {
+      const rates = getPackDropRates(pack.id);
+      expect(rates.normalSlotTotal, `${pack.id} normalSlotTotal`).toBeCloseTo(100, 10);
+      expect(rates.guaranteedSlotTotal, `${pack.id} guaranteedSlotTotal`).toBeCloseTo(100, 10);
+      if (pack.id === 'standard') {
+        expect(rates.byRarity.C.cardCount).toBe(48);
+        expect(rates.byRarity.R.cardCount).toBe(36);
+        expect(rates.byRarity.SR.cardCount).toBe(24);
+        expect(rates.byRarity.UR.cardCount).toBe(13);
+      } else {
+        expect(rates.byRarity.C.cardCount).toBe(16);
+        expect(rates.byRarity.R.cardCount).toBe(12);
+        expect(rates.byRarity.SR.cardCount).toBe(8);
+        expect(rates.byRarity.UR.cardCount).toBe(4);
+      }
+    }
   });
 
   it('has zero remaining user-facing メモリー or マナサージ terminology in card texts or deck/CPU descriptions', () => {

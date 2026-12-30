@@ -277,7 +277,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [],
     passives: [{ type: 'allyPowerAura', amount: 2, colorFilter: 'red' }],
-    rarity: 'R',
+    rarity: 'C',
     text: 'パッシブ：自分の赤ユニット全てのパワーを+2する。',
   },
   {
@@ -291,7 +291,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [],
     passives: [{ type: 'effectDamageBonus', amount: 3 }],
-    rarity: 'SR',
+    rarity: 'R',
     text: 'パッシブ：自分のカードの相手プレイヤーにダメージを与える効果の数値を+3する。',
   },
   {
@@ -387,7 +387,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'bounceUnit', target: 'enemy', maxCost: 2, optional: true }],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '登場時：コスト2以下の相手ユニット1体を手札に戻す。',
   },
   {
@@ -420,7 +420,7 @@ export const ALL_CARDS: CardDef[] = [
       { type: 'draw', amount: 1 },
     ],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：エナジーを+2し、1ドローする。',
   },
   {
@@ -468,7 +468,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'memoryGain', amount: 3 }],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：エナジーを+3する。',
   },
   {
@@ -514,7 +514,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'memoryGain', amount: 1 }],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '自分のエナジーを+1する。',
   },
   {
@@ -559,7 +559,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'bounceUnit', target: 'enemy' }],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '相手ユニット1体を手札に戻す。',
   },
   {
@@ -604,7 +604,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [],
     passives: [{ type: 'startOfTurnMemory', amount: 1 }],
-    rarity: 'SR',
+    rarity: 'R',
     text: 'パッシブ：自分のターン開始時、エナジーを+1する。',
   },
   {
@@ -664,7 +664,7 @@ export const ALL_CARDS: CardDef[] = [
       },
     ],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '登場時：自分のソウルからコスト1以下の緑ユニット1体をバトル場に出す。',
   },
   {
@@ -712,7 +712,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'soulToHand', optional: true }],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '登場時：自分のソウルからカード1枚を手札に戻せる。',
   },
   {
@@ -736,7 +736,7 @@ export const ALL_CARDS: CardDef[] = [
       },
     ],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：自分のソウルからコスト2以下の緑ユニット1体をバトル場に出す。',
   },
   {
@@ -769,7 +769,7 @@ export const ALL_CARDS: CardDef[] = [
       { type: 'draw', amount: 1 },
     ],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：山札の上から2枚を自分のソウルに置き、1ドローする。',
   },
   {
@@ -862,7 +862,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'soulChargeFromDeck', amount: 1 }],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '山札の上から1枚を自分のソウルに置く。',
   },
   {
@@ -930,7 +930,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'sendUnitToDeckBottom', target: 'enemy' }],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: '相手ユニット1体を持ち主の山札の下に送る。',
   },
   {
@@ -944,7 +944,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'soulChargeFromDeck', amount: 1 }],
     passives: [{ type: 'startOfTurnSoulFromDeck', amount: 1 }],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：山札の上から1枚を自分のソウルに置く。パッシブ：自分のターン開始時、山札の上から1枚を自分のソウルに置く。',
   },
   {
@@ -958,7 +958,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'soulChargeFromDeck', amount: 1 }],
     passives: [{ type: 'allyPowerAura', amount: 3, colorFilter: 'green' }],
-    rarity: 'R',
+    rarity: 'C',
     text: '登場時：山札の上から1枚を自分のソウルに置く。パッシブ：自分の緑ユニット全てのパワーを+3する。',
   },
   {
@@ -1009,7 +1009,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [],
     passives: [{ type: 'onSummonBuff', amount: 1 }],
-    rarity: 'R',
+    rarity: 'C',
     text: 'パッシブ：自分がバトル場に出すユニットのパワーを+1する。',
   },
   {
@@ -1069,7 +1069,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'untapUnit', target: 'ally', optional: true }],
     passives: [{ type: 'allyPowerAura', amount: 1 }],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：自分のユニット1体をアンタップする。パッシブ：自分のユニット全てのパワーを+1する。',
   },
   {
@@ -1197,7 +1197,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'buffAllUnits', amount: 1, target: 'ally', duration: 'turn' }],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: 'このターン中、自分のユニット全体のパワーを+1する。',
   },
   {
@@ -1276,7 +1276,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [],
     passives: [{ type: 'onSummonBuff', amount: 2 }],
-    rarity: 'R',
+    rarity: 'C',
     text: 'パッシブ：自分がバトル場に出すユニットのパワーを+2する。',
   },
   {
@@ -1290,7 +1290,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [],
     passives: [{ type: 'startOfTurnBuffAll', amount: 2 }],
-    rarity: 'SR',
+    rarity: 'R',
     text: 'パッシブ：自分のターン開始時、自分のユニット全体のパワーを+2する。',
   },
   {
@@ -1307,7 +1307,7 @@ export const ALL_CARDS: CardDef[] = [
       { type: 'allyPowerAura', amount: 2 },
       { type: 'onSummonBuff', amount: 1 },
     ],
-    rarity: 'UR',
+    rarity: 'SR',
     text: 'パッシブ：自分のユニット全てのパワーを+2し、自分がバトル場に出すユニットのパワーをさらに+1する。',
   },
 
@@ -1386,7 +1386,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: ['ブロッカー'],
     effects: [],
     passives: [{ type: 'antiCheatSummonToDeckBottom' }],
-    rarity: 'SR',
+    rarity: 'R',
     text: 'ブロッカー。パッシブ：相手がコストを支払わずにユニットをバトル場に出したとき、そのユニットを持ち主の山札の下に送り、シャッフルする（登場時効果がある場合は解決後）。',
     flavor: '理を乱す召喚は許されない。白銀の法典が秩序を取り戻す。',
   },
@@ -1402,7 +1402,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: ['ブロッカー'],
     effects: [],
     passives: [{ type: 'allyPowerAura', amount: 1, keywordFilter: 'ブロッカー' }],
-    rarity: 'SR',
+    rarity: 'R',
     text: 'ブロッカー。パッシブ：自分のブロッカー全てのパワーを+1する。',
   },
   {
@@ -1417,7 +1417,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: ['ブロッカー'],
     effects: [],
     passives: [{ type: 'taxEnemySpellCost', amount: 1 }],
-    rarity: 'SR',
+    rarity: 'R',
     text: 'ブロッカー。パッシブ：相手がスペルをプレイするためのコストを+1する。',
     flavor: '静謐なる祈りの前では、いかなる詠唱も重く遅れる。',
   },
@@ -1448,7 +1448,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: ['ブロッカー'],
     effects: [{ type: 'healLife', amount: 4 }],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: 'ブロッカー。登場時：自分のライフを4回復する。',
   },
   {
@@ -1511,7 +1511,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'healLife', amount: 5 }],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '自分のライフを5回復する。',
   },
   {
@@ -1559,7 +1559,7 @@ export const ALL_CARDS: CardDef[] = [
       { type: 'draw', amount: 1 },
     ],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '自分のライフを6回復し、1ドローする。',
   },
   {
@@ -1590,7 +1590,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [],
     passives: [{ type: 'startOfTurnHeal', amount: 2 }],
-    rarity: 'R',
+    rarity: 'C',
     text: 'パッシブ：自分のターン開始時、自分のライフを2回復する。',
   },
   {
@@ -1655,7 +1655,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: ['ブロッカー'],
     effects: [],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: 'ブロッカー',
   },
   {
@@ -1721,7 +1721,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'reviveFromGrave', maxCost: 2, maxCount: 1, optional: true }],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：自分の墓地からコスト2以下のユニット1体を蘇生する。',
   },
   {
@@ -1736,7 +1736,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'debuffByGraveyard', perCard: 1, maxAmount: 12, optional: true }],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：相手ユニット1体のパワーを自分の墓地枚数分マイナスする（最大-12）。',
   },
   {
@@ -1781,7 +1781,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'buffSelfByGraveyard', perCard: 1, maxBonus: 12 }],
     passives: [],
-    rarity: 'SR',
+    rarity: 'R',
     text: '登場時：自分の墓地のカード1枚につき、このユニットのパワーを+1する（最大+12）。',
   },
   {
@@ -1828,7 +1828,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'reviveFromGrave', maxCost: 2, maxCount: 1 }],
     passives: [],
-    rarity: 'R',
+    rarity: 'C',
     text: '自分の墓地からコスト2以下のユニット1体を蘇生する。',
   },
   {
@@ -1904,7 +1904,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'millSelf', amount: 2 }],
     passives: [{ type: 'startOfTurnMill', amount: 2 }],
-    rarity: 'R',
+    rarity: 'C',
     text: '登場時：山札の上から2枚を墓地に落とす。パッシブ：自分のターン開始時、山札の上から2枚を墓地に落とす。',
   },
   {
@@ -1918,7 +1918,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [],
     passives: [{ type: 'enemyPowerAura', amount: 2 }],
-    rarity: 'SR',
+    rarity: 'R',
     text: 'パッシブ：相手ユニット全てのパワーを-2する。',
   },
   {
@@ -1932,7 +1932,7 @@ export const ALL_CARDS: CardDef[] = [
     keywords: [],
     effects: [{ type: 'millSelf', amount: 3 }],
     passives: [{ type: 'graveyardPowerBonus', perCard: 1, target: 'allAllies' }],
-    rarity: 'UR',
+    rarity: 'SR',
     text: '登場時：山札の上から3枚を墓地に落とす。パッシブ：自分の墓地のカード1枚につき、自分のユニット全てのパワーを+1する。',
   },
 
