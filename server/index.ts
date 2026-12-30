@@ -125,7 +125,7 @@ export function selectClosestRatingPair<T extends { rating: number; enqueuedAt: 
   return bestPair;
 }
 
-const MIME_TYPES: Record<string, string> = {
+export const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -136,18 +136,28 @@ const MIME_TYPES: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
 };
+
+export function getMimeType(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  return MIME_TYPES[ext] ?? 'application/octet-stream';
+}
 
 export interface PvpServerOptions {
   port?: number;
   serveStatic?: boolean;
+  staticDir?: string;
   heartbeatIntervalMs?: number;
   reconnectGraceMs?: number;
 }
 
 export function createPvpServer(options?: PvpServerOptions) {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const distDir = path.resolve(__dirname, '..', 'dist');
+  const distDir = path.resolve(options?.staticDir ?? path.resolve(__dirname, '..', 'dist'));
   const serveStatic = options?.serveStatic ?? true;
   const heartbeatIntervalMs = options?.heartbeatIntervalMs ?? 20_000;
   const reconnectGraceMs = options?.reconnectGraceMs ?? 60_000;
@@ -399,17 +409,84 @@ export function createPvpServer(options?: PvpServerOptions) {
     }
 
     if (serveStatic && fs.existsSync(distDir)) {
-      let filePath = path.join(distDir, reqUrl === '/' ? 'index.html' : reqUrl);
-      if (
-        !filePath.startsWith(distDir) ||
-        !fs.existsSync(filePath) ||
-        fs.statSync(filePath).isDirectory()
-      ) {
+      let decodedUrl = reqUrl;
+      try {
+        decodedUrl = decodeURIComponent(reqUrl);
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Bad Request');
+        return;
+      }
+
+      const relPath = decodedUrl === '/' ? 'index.html' : decodedUrl.replace(/^\/+/, '');
+      let filePath = path.resolve(distDir, relPath);
+      const isInsideDist = filePath === distDir || filePath.startsWith(distDir + path.sep);
+      const isExistingFile =
+        isInsideDist && fs.existsSync(filePath) && !fs.statSync(filePath).isDirectory();
+
+      if (!isExistingFile) {
+        if (decodedUrl.startsWith('/audio/')) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not Found');
+          return;
+        }
         filePath = path.join(distDir, 'index.html');
       }
-      if (fs.existsSync(filePath)) {
-        const ext = path.extname(filePath).toLowerCase();
-        res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream' });
+
+      if (fs.existsSync(filePath) && !fs.statSync(filePath).isDirectory()) {
+        const stat = fs.statSync(filePath);
+        const totalSize = stat.size;
+        const contentType = getMimeType(filePath);
+        const rangeHeader = req.headers.range;
+
+        if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
+          const [, rawStart, rawEnd] = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i) ?? [];
+          let start = rawStart ? Number.parseInt(rawStart, 10) : 0;
+          let end = rawEnd ? Number.parseInt(rawEnd, 10) : totalSize - 1;
+
+          if (!rawStart && rawEnd) {
+            const suffixLength = Number.parseInt(rawEnd, 10);
+            start = Math.max(0, totalSize - suffixLength);
+            end = totalSize - 1;
+          }
+
+          if (
+            !Number.isFinite(start) ||
+            !Number.isFinite(end) ||
+            start < 0 ||
+            end < start ||
+            start >= totalSize
+          ) {
+            res.writeHead(416, { 'Content-Range': `bytes */${totalSize}` });
+            res.end();
+            return;
+          }
+
+          end = Math.min(end, totalSize - 1);
+          const chunkSize = end - start + 1;
+          res.writeHead(206, {
+            'Content-Type': contentType,
+            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': chunkSize,
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          fs.createReadStream(filePath, { start, end }).pipe(res);
+          return;
+        }
+
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': totalSize,
+        });
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
         fs.createReadStream(filePath).pipe(res);
         return;
       }

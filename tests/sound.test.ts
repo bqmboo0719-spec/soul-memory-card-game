@@ -1,5 +1,10 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BGM_AUDIO_FILES, getBgmAudioUrl } from '../src/assets/bgmTracks';
 import { BGM_SCORES, SoundEngine, SoundEffect, soundEngine } from '../src/audio/sound';
+import { createPvpServer, getMimeType, MIME_TYPES } from '../server/index';
 
 // =========================================================================
 // Lightweight Mock Web Audio API for testing master chain, lookahead
@@ -493,5 +498,441 @@ describe('Rich Multi-Layer 3-Track BGM Compositions & Audio Engine', () => {
     expect(() => soundEngine.playPackIntroUrFanfare()).not.toThrow();
     expect(() => soundEngine.playPackLanding()).not.toThrow();
     expect(() => soundEngine.stopPackIntroAudio()).not.toThrow();
+  });
+});
+
+// =========================================================================
+// Lightweight Mock HTMLAudioElement for Studio BGM Audio File Engine Tests
+// =========================================================================
+class MockHtmlAudio {
+  src: string;
+  loop = false;
+  preload = '';
+  volume = 1;
+  currentTime = 0;
+  paused = true;
+  onerror: ((ev?: unknown) => void) | null = null;
+  private listeners = new Map<string, Set<() => void>>();
+
+  playImpl: () => Promise<void> = () => Promise.resolve();
+
+  play = vi.fn(() => {
+    this.paused = false;
+    return this.playImpl();
+  });
+
+  pause = vi.fn(() => {
+    this.paused = true;
+  });
+
+  addEventListener = vi.fn((type: string, fn: () => void) => {
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(fn);
+  });
+
+  removeEventListener = vi.fn((type: string, fn: () => void) => {
+    this.listeners.get(type)?.delete(fn);
+  });
+
+  constructor(src = '') {
+    this.src = src;
+  }
+
+  emit(type: string): void {
+    const handlers = this.listeners.get(type);
+    if (handlers) {
+      for (const fn of Array.from(handlers)) {
+        fn();
+      }
+    }
+    if (type === 'error' && this.onerror) {
+      this.onerror();
+    }
+  }
+}
+
+describe('Studio Audio File BGM Engine, Fallback & Server MIME Support', () => {
+  afterEach(() => {
+    soundEngine.setBgmMode('none');
+    soundEngine.setBgmAudioFilesForTest(null);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('resolves getBgmAudioUrl cleanly with empty defaults and custom track registries', () => {
+    // Default registry is empty until Suno files are dropped in
+    expect(BGM_AUDIO_FILES).toEqual({});
+    expect(getBgmAudioUrl('lobby')).toBeNull();
+    expect(getBgmAudioUrl('battle')).toBeNull();
+    expect(getBgmAudioUrl('tower')).toBeNull();
+
+    const customMap = {
+      lobby: '  /audio/home.mp3  ',
+      battle: '/audio/battle.ogg',
+      tower: '   ',
+    };
+    expect(getBgmAudioUrl('lobby', customMap)).toBe('/audio/home.mp3');
+    expect(getBgmAudioUrl('battle', customMap)).toBe('/audio/battle.ogg');
+    expect(getBgmAudioUrl('tower', customMap)).toBeNull();
+  });
+
+  it('plays registered HTMLAudio files with loop, smooth fade-in, and instant volume/mute sync', () => {
+    vi.useFakeTimers();
+    const createdAudios: MockHtmlAudio[] = [];
+    let createdCtx: MockAudioContext | null = null;
+
+    class StubAudio extends MockHtmlAudio {
+      constructor(src?: string) {
+        super(src);
+        createdAudios.push(this);
+      }
+    }
+
+    class StubAudioContext extends MockAudioContext {
+      constructor() {
+        super();
+        createdCtx = this;
+      }
+    }
+
+    vi.stubGlobal('Audio', StubAudio);
+    vi.stubGlobal('window', {
+      Audio: StubAudio,
+      AudioContext: StubAudioContext,
+      addEventListener: vi.fn(),
+      localStorage: {
+        getItem: vi.fn(() => null),
+        setItem: vi.fn(),
+      },
+    });
+
+    const engine = new SoundEngine({
+      bgmAudioFiles: {
+        lobby: '/audio/home.mp3',
+        battle: '/audio/battle.mp3',
+      },
+    });
+
+    engine.startBgm('lobby');
+    expect(createdAudios.length).toBe(1);
+    const lobbyAudio = createdAudios[0];
+    expect(lobbyAudio.src).toBe('/audio/home.mp3');
+    expect(lobbyAudio.loop).toBe(true);
+    expect(lobbyAudio.preload).toBe('auto');
+    expect(lobbyAudio.play).toHaveBeenCalledTimes(1);
+    expect(engine.getActiveAudioFileUrl()).toBe('/audio/home.mp3');
+    // Procedural Web Audio should NOT have been started for a file-backed track
+    expect(createdCtx).toBeNull();
+
+    // Smooth fade-in: starts at 0, increases mid-fade, settles at bgmVolume (0.75)
+    expect(lobbyAudio.volume).toBe(0);
+    vi.advanceTimersByTime(175);
+    expect(lobbyAudio.volume).toBeGreaterThan(0.1);
+    expect(lobbyAudio.volume).toBeLessThan(0.75);
+
+    vi.advanceTimersByTime(225);
+    expect(lobbyAudio.volume).toBeCloseTo(0.75, 4);
+
+    // Instant sync when SettingsModal slider changes volume
+    engine.setBgmVolume(0.4);
+    expect(lobbyAudio.volume).toBeCloseTo(0.4, 4);
+
+    engine.applySettings({ bgmVolume: 0.25 });
+    expect(lobbyAudio.volume).toBeCloseTo(0.25, 4);
+
+    // Instant mute silences & pauses immediately
+    engine.setBgmMuted(true);
+    expect(lobbyAudio.volume).toBe(0);
+    expect(lobbyAudio.pause).toHaveBeenCalled();
+    expect(engine.getActiveAudioFileUrl()).toBeNull();
+
+    // Unmute restarts cleanly and fades in to current bgmVolume (0.25)
+    engine.setBgmMuted(false);
+    expect(createdAudios.length).toBe(2);
+    const resumedAudio = createdAudios[1];
+    expect(resumedAudio.src).toBe('/audio/home.mp3');
+    expect(resumedAudio.loop).toBe(true);
+    vi.advanceTimersByTime(400);
+    expect(resumedAudio.volume).toBeCloseTo(0.25, 4);
+
+    engine.stopBgm();
+    vi.advanceTimersByTime(300);
+    expect(resumedAudio.pause).toHaveBeenCalled();
+    expect(resumedAudio.volume).toBe(0);
+  });
+
+  it('switches cleanly between file tracks and procedural tracks without overlap or leaks', () => {
+    vi.useFakeTimers();
+    const createdAudios: MockHtmlAudio[] = [];
+    let createdCtx: MockAudioContext | null = null;
+
+    class StubAudio extends MockHtmlAudio {
+      constructor(src?: string) {
+        super(src);
+        createdAudios.push(this);
+      }
+    }
+
+    class StubAudioContext extends MockAudioContext {
+      constructor() {
+        super();
+        createdCtx = this;
+      }
+    }
+
+    vi.stubGlobal('Audio', StubAudio);
+    vi.stubGlobal('window', {
+      Audio: StubAudio,
+      AudioContext: StubAudioContext,
+      addEventListener: vi.fn(),
+      localStorage: {
+        getItem: vi.fn(() => null),
+        setItem: vi.fn(),
+      },
+    });
+
+    const engine = new SoundEngine();
+    engine.setBgmAudioFilesForTest({
+      lobby: '/audio/home.mp3',
+      battle: '/audio/battle.mp3',
+      // tower intentionally unregistered -> uses procedural Web Audio BGM
+    });
+
+    // 1. Start lobby (file)
+    engine.setBgmMode('lobby');
+    vi.advanceTimersByTime(400);
+    const lobbyAudio = createdAudios[0];
+    expect(lobbyAudio.volume).toBeCloseTo(0.75, 4);
+
+    // 2. Switch to battle (file) -> lobby fades out & stops cleanly, battle fades in
+    engine.setBgmMode('battle');
+    expect(createdAudios.length).toBe(2);
+    const battleAudio = createdAudios[1];
+    expect(battleAudio.src).toBe('/audio/battle.mp3');
+
+    vi.advanceTimersByTime(400);
+    expect(lobbyAudio.pause).toHaveBeenCalled();
+    expect(lobbyAudio.volume).toBe(0);
+    expect(lobbyAudio.currentTime).toBe(0);
+    expect(battleAudio.volume).toBeCloseTo(0.75, 4);
+
+    // 3. Switch to tower (unregistered -> procedural Web Audio)
+    engine.setBgmMode('tower');
+    vi.advanceTimersByTime(300);
+    expect(battleAudio.pause).toHaveBeenCalled();
+    expect(battleAudio.volume).toBe(0);
+    expect(engine.getActiveAudioFileUrl()).toBeNull();
+    expect(createdCtx).not.toBeNull();
+    expect(createdCtx!.oscillators.length).toBeGreaterThan(4);
+
+    // 4. Switch back to lobby (file) -> procedural stops, new lobby file plays
+    const oscBeforeReturn = createdCtx!.oscillators.length;
+    engine.setBgmMode('lobby');
+    expect(createdAudios.length).toBe(3);
+    createdCtx!.currentTime += 0.3;
+    vi.advanceTimersByTime(400);
+    expect(createdCtx!.oscillators.length).toBe(oscBeforeReturn);
+    expect(createdAudios[2].volume).toBeCloseTo(0.75, 4);
+
+    engine.stopBgm();
+    vi.advanceTimersByTime(300);
+  });
+
+  it('handles browser autoplay rejection gracefully and retries on next user gesture', async () => {
+    vi.useFakeTimers();
+    const createdAudios: MockHtmlAudio[] = [];
+    const windowListeners = new Map<string, Array<() => void>>();
+    let allowAutoplay = false;
+
+    class StubAudio extends MockHtmlAudio {
+      constructor(src?: string) {
+        super(src);
+        this.playImpl = () =>
+          allowAutoplay
+            ? Promise.resolve()
+            : Promise.reject(Object.assign(new Error('Autoplay blocked'), { name: 'NotAllowedError' }));
+        createdAudios.push(this);
+      }
+    }
+
+    vi.stubGlobal('Audio', StubAudio);
+    vi.stubGlobal('window', {
+      Audio: StubAudio,
+      addEventListener: vi.fn((ev: string, fn: () => void) => {
+        const list = windowListeners.get(ev) ?? [];
+        list.push(fn);
+        windowListeners.set(ev, list);
+      }),
+      localStorage: {
+        getItem: vi.fn(() => null),
+        setItem: vi.fn(),
+      },
+    });
+
+    const engine = new SoundEngine({
+      bgmAudioFiles: { lobby: '/audio/home.mp3' },
+    });
+
+    engine.startLobbyBgm();
+    expect(createdAudios.length).toBe(1);
+    const audio = createdAudios[0];
+    expect(audio.play).toHaveBeenCalledTimes(1);
+
+    // Flush the rejected play() promise microtask -> no unhandled rejection, stays silent & armed
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(200);
+    expect(audio.volume).toBe(0);
+
+    // First user gesture unlocks autoplay and retries play() cleanly
+    allowAutoplay = true;
+    const pointerHandlers = windowListeners.get('pointerdown') ?? [];
+    expect(pointerHandlers.length).toBeGreaterThan(0);
+    pointerHandlers.forEach((fn) => fn());
+
+    await Promise.resolve();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(400);
+    expect(audio.volume).toBeCloseTo(0.75, 4);
+
+    engine.stopBgm();
+    vi.advanceTimersByTime(300);
+  });
+
+  it('falls back gracefully to procedural Web Audio BGM when an audio file emits a load error', () => {
+    vi.useFakeTimers();
+    const createdAudios: MockHtmlAudio[] = [];
+    let createdCtx: MockAudioContext | null = null;
+
+    class StubAudio extends MockHtmlAudio {
+      constructor(src?: string) {
+        super(src);
+        createdAudios.push(this);
+      }
+    }
+
+    class StubAudioContext extends MockAudioContext {
+      constructor() {
+        super();
+        createdCtx = this;
+      }
+    }
+
+    vi.stubGlobal('Audio', StubAudio);
+    vi.stubGlobal('window', {
+      Audio: StubAudio,
+      AudioContext: StubAudioContext,
+      addEventListener: vi.fn(),
+      localStorage: {
+        getItem: vi.fn(() => null),
+        setItem: vi.fn(),
+      },
+    });
+
+    const engine = new SoundEngine({
+      bgmAudioFiles: { battle: '/audio/missing-battle.mp3' },
+    });
+
+    engine.startBgm('battle');
+    expect(createdAudios.length).toBe(1);
+    expect(createdCtx).toBeNull();
+
+    // Simulate 404 / decode failure on the HTMLAudioElement
+    createdAudios[0].emit('error');
+    expect(createdAudios[0].pause).toHaveBeenCalled();
+    expect(engine.getActiveAudioFileUrl()).toBeNull();
+
+    // Procedural Web Audio BGM automatically takes over for 'battle'
+    expect(createdCtx).not.toBeNull();
+    expect(createdCtx!.oscillators.length).toBeGreaterThan(6);
+
+    // Subsequent syncs do not retry the broken URL infinitely
+    engine.unlockAudio();
+    expect(createdAudios.length).toBe(1);
+
+    engine.stopBgm();
+    vi.advanceTimersByTime(100);
+  });
+
+  it('remains 100% SSR/Node-safe when Audio and window are undefined even with registered BGM files', () => {
+    const engine = new SoundEngine({
+      bgmAudioFiles: {
+        lobby: '/audio/home.mp3',
+        battle: '/audio/battle.mp3',
+        tower: '/audio/tower.mp3',
+      },
+    });
+
+    expect(() => engine.startBgm('lobby')).not.toThrow();
+    expect(engine.getCurrentBgmTrack()).toBe('lobby');
+    expect(engine.getActiveAudioFileUrl()).toBeNull();
+    expect(() => engine.setBgmVolume(0.5)).not.toThrow();
+    expect(() => engine.setBgmMuted(true)).not.toThrow();
+    expect(() => engine.setBgmMuted(false)).not.toThrow();
+    expect(() => engine.setBgmMode('battle')).not.toThrow();
+    expect(() => engine.setBgmMode('tower')).not.toThrow();
+    expect(() => engine.unlockAudio()).not.toThrow();
+    expect(() => engine.stopBgm()).not.toThrow();
+    expect(engine.getCurrentBgmTrack()).toBe('none');
+  });
+
+  it('maps audio MIME types and serves static audio files with Accept-Ranges and 206 byte ranges', async () => {
+    expect(MIME_TYPES['.mp3']).toBe('audio/mpeg');
+    expect(MIME_TYPES['.ogg']).toBe('audio/ogg');
+    expect(MIME_TYPES['.wav']).toBe('audio/wav');
+    expect(MIME_TYPES['.m4a']).toBe('audio/mp4');
+    expect(getMimeType('/audio/home.mp3')).toBe('audio/mpeg');
+    expect(getMimeType('/audio/battle.ogg')).toBe('audio/ogg');
+    expect(getMimeType('/audio/tower.wav')).toBe('audio/wav');
+    expect(getMimeType('/audio/extra.m4a')).toBe('audio/mp4');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'soul-energy-audio-test-'));
+    const audioDir = path.join(tmpDir, 'audio');
+    fs.mkdirSync(audioDir, { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, 'index.html'), '<!doctype html><html></html>');
+    const mp3Bytes = Buffer.from('ID3FAKE_MP3_STREAM_DATA_1234567890');
+    fs.writeFileSync(path.join(audioDir, 'home.mp3'), mp3Bytes);
+
+    const srv = createPvpServer({
+      port: 0,
+      serveStatic: true,
+      staticDir: tmpDir,
+      heartbeatIntervalMs: 0,
+    });
+
+    try {
+      const port = await srv.start();
+      const base = `http://127.0.0.1:${port}`;
+
+      // Full static MP3 response
+      const fullRes = await fetch(`${base}/audio/home.mp3`);
+      expect(fullRes.status).toBe(200);
+      expect(fullRes.headers.get('content-type')).toBe('audio/mpeg');
+      expect(fullRes.headers.get('accept-ranges')).toBe('bytes');
+      const fullBuf = Buffer.from(await fullRes.arrayBuffer());
+      expect(fullBuf.equals(mp3Bytes)).toBe(true);
+
+      // HTTP Range streaming (206 Partial Content)
+      const rangeRes = await fetch(`${base}/audio/home.mp3`, {
+        headers: { Range: 'bytes=0-9' },
+      });
+      expect(rangeRes.status).toBe(206);
+      expect(rangeRes.headers.get('content-type')).toBe('audio/mpeg');
+      expect(rangeRes.headers.get('accept-ranges')).toBe('bytes');
+      expect(rangeRes.headers.get('content-range')).toBe(`bytes 0-9/${mp3Bytes.length}`);
+      const rangeBuf = Buffer.from(await rangeRes.arrayBuffer());
+      expect(rangeBuf.equals(mp3Bytes.subarray(0, 10))).toBe(true);
+
+      // Missing audio file returns 404 instead of SPA index.html
+      const missingRes = await fetch(`${base}/audio/not-found.mp3`);
+      expect(missingRes.status).toBe(404);
+    } finally {
+      await srv.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

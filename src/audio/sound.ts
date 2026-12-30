@@ -5,9 +5,22 @@ import {
   DrumPatternKind,
   ScoreBar,
 } from './bgmScores';
+import {
+  BGM_AUDIO_FILES,
+  BgmTrackFileMap,
+  BgmTrackMode,
+  getBgmAudioUrl,
+} from '../assets/bgmTracks';
 
-export { BGM_SCORES };
-export type { BgmSectionId, BgmTrackScore, DrumPatternKind, ScoreBar };
+export { BGM_AUDIO_FILES, BGM_SCORES, getBgmAudioUrl };
+export type {
+  BgmSectionId,
+  BgmTrackFileMap,
+  BgmTrackMode,
+  BgmTrackScore,
+  DrumPatternKind,
+  ScoreBar,
+};
 
 export type SoundEffect =
   | 'select'
@@ -59,6 +72,9 @@ const BGM_MASTER_GAIN = 0.28;
 const SE_MASTER_GAIN = 0.34;
 const LOOKAHEAD_SEC = 0.22;
 const SCHEDULER_INTERVAL_MS = 40;
+const FILE_BGM_FADE_IN_MS = 350;
+const FILE_BGM_FADE_OUT_MS = 220;
+const FILE_BGM_FADE_STEP_MS = 25;
 
 function clampUnitVolume(val: unknown, fallback: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
@@ -66,6 +82,18 @@ function clampUnitVolume(val: unknown, fallback: number): number {
 }
 
 type AudioContextCtor = typeof AudioContext;
+type HtmlAudioCtor = new (src?: string) => HTMLAudioElement;
+
+interface ActiveAudioFileSession {
+  track: BgmTrackMode;
+  url: string;
+  audio: HTMLAudioElement;
+  fadeTimer: ReturnType<typeof setInterval> | null;
+  fadeProgress: number;
+  pendingUnlock: boolean;
+  disposed: boolean;
+  onError: () => void;
+}
 
 function getAudioContextCtor(): AudioContextCtor | null {
   if (typeof window === 'undefined') return null;
@@ -74,6 +102,33 @@ function getAudioContextCtor(): AudioContextCtor | null {
     webkitAudioContext?: AudioContextCtor;
   };
   return w.AudioContext ?? w.webkitAudioContext ?? null;
+}
+
+function getHtmlAudioCtor(): HtmlAudioCtor | null {
+  if (typeof window !== 'undefined') {
+    const winAudio = (window as unknown as { Audio?: HtmlAudioCtor }).Audio;
+    if (typeof winAudio === 'function') return winAudio;
+  }
+  if (typeof Audio === 'function') {
+    return Audio;
+  }
+  return null;
+}
+
+function createHtmlAudioElement(src: string): HTMLAudioElement | null {
+  const AudioCtor = getHtmlAudioCtor();
+  if (!AudioCtor) return null;
+  try {
+    const audio = new AudioCtor(src);
+    if (!audio.src) {
+      audio.src = src;
+    }
+    audio.loop = true;
+    audio.preload = 'auto';
+    return audio;
+  } catch {
+    return null;
+  }
 }
 
 function loadAudioSettings(): AudioSettings {
@@ -154,8 +209,43 @@ export class SoundEngine {
   private unlockBound = false;
   private lastSeTimestampMs = 0;
 
-  constructor() {
+  private bgmAudioFilesOverride: BgmTrackFileMap | null = null;
+  private activeFileSession: ActiveAudioFileSession | null = null;
+  private fadingOutFileSessions = new Set<ActiveAudioFileSession>();
+  private failedBgmUrls = new Set<string>();
+
+  constructor(options?: { bgmAudioFiles?: BgmTrackFileMap }) {
+    if (options?.bgmAudioFiles) {
+      this.bgmAudioFilesOverride = { ...options.bgmAudioFiles };
+    }
     this.bindUserGestureUnlock();
+  }
+
+  /**
+   * Override registered BGM audio files at runtime (for automated tests).
+   * Pass `null` to restore the default `BGM_AUDIO_FILES` registry.
+   */
+  setBgmAudioFilesForTest(files: BgmTrackFileMap | null): void {
+    this.bgmAudioFilesOverride = files ? { ...files } : null;
+    this.failedBgmUrls.clear();
+    if (this.getDesiredTrack() !== 'none') {
+      this.syncBgmState();
+    } else {
+      this.stopAllFileBgmImmediate();
+    }
+  }
+
+  getActiveAudioFileUrl(): string | null {
+    if (!this.activeFileSession || this.activeFileSession.disposed) return null;
+    return this.activeFileSession.url;
+  }
+
+  private resolvePlayableBgmAudioUrl(mode: BgmTrackMode): string | null {
+    const url = this.bgmAudioFilesOverride
+      ? getBgmAudioUrl(mode, this.bgmAudioFilesOverride)
+      : getBgmAudioUrl(mode);
+    if (!url || this.failedBgmUrls.has(url)) return null;
+    return url;
   }
 
   private getDesiredTrack(): BgmTrack {
@@ -177,24 +267,36 @@ export class SoundEngine {
     return BGM_SCORES;
   }
 
+  unlockAudio(): void {
+    const desired = this.getDesiredTrack();
+    if (desired !== 'none' && !this.settings.bgmMuted) {
+      const audioUrl = this.resolvePlayableBgmAudioUrl(desired);
+      if (audioUrl) {
+        this.syncBgmState();
+      }
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx
+        .resume()
+        .then(() => {
+          this.syncBgmState();
+        })
+        .catch(() => {
+          // ignore autoplay rejections
+        });
+    } else {
+      this.syncBgmState();
+    }
+  }
+
   private bindUserGestureUnlock(): void {
     if (this.unlockBound || typeof window === 'undefined') return;
     this.unlockBound = true;
     const unlock = () => {
-      const ctx = this.ensureContext();
-      if (!ctx) return;
-      if (ctx.state === 'suspended') {
-        ctx
-          .resume()
-          .then(() => {
-            this.syncBgmState();
-          })
-          .catch(() => {
-            // ignore autoplay rejections
-          });
-      } else {
-        this.syncBgmState();
-      }
+      this.unlockAudio();
     };
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
@@ -323,6 +425,11 @@ export class SoundEngine {
     return BGM_MASTER_GAIN * clampUnitVolume(this.settings.bgmVolume, DEFAULT_BGM_VOLUME);
   }
 
+  private getEffectiveFileBgmVolume(): number {
+    if (this.settings.bgmMuted) return 0;
+    return clampUnitVolume(this.settings.bgmVolume, DEFAULT_BGM_VOLUME);
+  }
+
   private getEffectiveSeGain(): number {
     if (this.settings.seMuted) return 0;
     return SE_MASTER_GAIN * clampUnitVolume(this.settings.seVolume, DEFAULT_SE_VOLUME);
@@ -368,6 +475,7 @@ export class SoundEngine {
     if (this.bgmGain && this.ctx) {
       this.bgmGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), this.ctx.currentTime, 0.03);
     }
+    this.syncActiveFileVolume();
     this.emitSettings();
     return this.getSettings();
   }
@@ -406,6 +514,7 @@ export class SoundEngine {
     if (this.bgmGain && this.ctx) {
       this.bgmGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), this.ctx.currentTime, 0.03);
     }
+    this.syncActiveFileVolume();
     if (this.seGain && this.ctx) {
       this.seGain.gain.setTargetAtTime(this.getEffectiveSeGain(), this.ctx.currentTime, 0.02);
     }
@@ -413,6 +522,7 @@ export class SoundEngine {
       if (this.settings.bgmMuted) {
         this.stopBgmScheduler();
         this.teardownActiveTrackBus();
+        this.stopAllFileBgmImmediate();
         this.activeTrack = 'none';
       } else {
         this.syncBgmState();
@@ -434,6 +544,7 @@ export class SoundEngine {
     if (this.settings.bgmMuted) {
       this.stopBgmScheduler();
       this.teardownActiveTrackBus();
+      this.stopAllFileBgmImmediate();
       this.activeTrack = 'none';
     } else {
       this.syncBgmState();
@@ -478,6 +589,14 @@ export class SoundEngine {
     this.syncBgmState();
   }
 
+  startBgm(mode: BgmTrackMode): void {
+    this.setBgmMode(mode);
+  }
+
+  stopBgm(): void {
+    this.setBgmMode('none');
+  }
+
   startLobbyBgm(): void {
     this.lobbyBgmWanted = true;
     this.syncBgmState();
@@ -520,8 +639,42 @@ export class SoundEngine {
     if (this.settings.bgmMuted || desired === 'none') {
       this.stopBgmScheduler();
       this.teardownActiveTrackBus();
+      if (this.settings.bgmMuted) {
+        this.stopAllFileBgmImmediate();
+      } else {
+        this.fadeOutActiveFileBgm();
+      }
       this.activeTrack = 'none';
       return;
+    }
+
+    const audioUrl = this.resolvePlayableBgmAudioUrl(desired);
+    if (audioUrl) {
+      this.stopBgmScheduler();
+      this.teardownActiveTrackBus();
+
+      if (
+        this.activeFileSession &&
+        !this.activeFileSession.disposed &&
+        this.activeFileSession.track === desired &&
+        this.activeFileSession.url === audioUrl
+      ) {
+        this.activeTrack = desired;
+        if (this.activeFileSession.pendingUnlock) {
+          this.attemptFileSessionPlay(this.activeFileSession);
+        } else {
+          this.syncActiveFileVolume();
+        }
+        return;
+      }
+
+      if (this.startFileBgmTrack(desired, audioUrl)) {
+        this.activeTrack = desired;
+        return;
+      }
+      // If HTML5 Audio is unavailable in this environment (e.g., SSR/Node), fall through safely.
+    } else {
+      this.fadeOutActiveFileBgm();
     }
 
     if (this.activeTrack !== desired) {
@@ -534,6 +687,263 @@ export class SoundEngine {
     if (!ctx) return;
     if (ctx.state === 'running' && this.bgmTimer === null) {
       this.startBgmScheduler(desired);
+    }
+  }
+
+  private clearFileSessionFadeTimer(session: ActiveAudioFileSession): void {
+    if (session.fadeTimer !== null) {
+      clearInterval(session.fadeTimer);
+      session.fadeTimer = null;
+    }
+  }
+
+  private syncActiveFileVolume(): void {
+    const session = this.activeFileSession;
+    if (!session || session.disposed) return;
+    if (this.settings.bgmMuted) {
+      try {
+        session.audio.volume = 0;
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    if (session.pendingUnlock) return;
+    const target = this.getEffectiveFileBgmVolume();
+    try {
+      session.audio.volume = clampUnitVolume(target * session.fadeProgress, 0);
+    } catch {
+      // ignore
+    }
+  }
+
+  private startFileSessionFadeIn(session: ActiveAudioFileSession): void {
+    if (session.disposed || this.activeFileSession !== session) return;
+    this.clearFileSessionFadeTimer(session);
+    session.fadeProgress = 0;
+    try {
+      session.audio.volume = 0;
+    } catch {
+      // ignore
+    }
+
+    const totalSteps = Math.max(1, Math.round(FILE_BGM_FADE_IN_MS / FILE_BGM_FADE_STEP_MS));
+    let step = 0;
+    session.fadeTimer = setInterval(() => {
+      if (session.disposed || this.activeFileSession !== session || session.pendingUnlock) {
+        this.clearFileSessionFadeTimer(session);
+        return;
+      }
+      step += 1;
+      if (step >= totalSteps) {
+        session.fadeProgress = 1;
+        this.clearFileSessionFadeTimer(session);
+        this.syncActiveFileVolume();
+        return;
+      }
+      session.fadeProgress = step / totalSteps;
+      this.syncActiveFileVolume();
+    }, FILE_BGM_FADE_STEP_MS);
+  }
+
+  private handleFileSessionError(session: ActiveAudioFileSession): void {
+    if (session.disposed) return;
+    this.failedBgmUrls.add(session.url);
+    const wasActive = this.activeFileSession === session;
+    if (wasActive) {
+      this.activeFileSession = null;
+    }
+    this.disposeFileSessionImmediate(session);
+    if (wasActive && !this.settings.bgmMuted && this.getDesiredTrack() === session.track) {
+      this.activeTrack = 'none';
+      this.syncBgmState();
+    }
+  }
+
+  private attemptFileSessionPlay(session: ActiveAudioFileSession): void {
+    if (session.disposed || this.activeFileSession !== session) return;
+    session.pendingUnlock = false;
+    this.startFileSessionFadeIn(session);
+
+    let playResult: Promise<void> | undefined;
+    try {
+      playResult = session.audio.play();
+    } catch (err) {
+      const errName = (err as { name?: string } | null)?.name;
+      if (errName === 'NotSupportedError') {
+        this.handleFileSessionError(session);
+        return;
+      }
+      session.pendingUnlock = true;
+      this.clearFileSessionFadeTimer(session);
+      session.fadeProgress = 0;
+      try {
+        session.audio.volume = 0;
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    if (playResult && typeof playResult.then === 'function') {
+      playResult
+        .then(() => {
+          if (session.disposed || this.activeFileSession !== session) return;
+          session.pendingUnlock = false;
+        })
+        .catch((err: unknown) => {
+          if (session.disposed || this.activeFileSession !== session) return;
+          const errName = (err as { name?: string } | null)?.name;
+          if (errName === 'NotSupportedError') {
+            this.handleFileSessionError(session);
+            return;
+          }
+          // Autoplay blocked before first user gesture: keep armed for next unlock
+          session.pendingUnlock = true;
+          this.clearFileSessionFadeTimer(session);
+          session.fadeProgress = 0;
+          try {
+            session.audio.volume = 0;
+          } catch {
+            // ignore
+          }
+        });
+    }
+  }
+
+  private startFileBgmTrack(track: BgmTrackMode, url: string): boolean {
+    const audio = createHtmlAudioElement(url);
+    if (!audio) return false;
+
+    this.fadeOutActiveFileBgm();
+
+    const session: ActiveAudioFileSession = {
+      track,
+      url,
+      audio,
+      fadeTimer: null,
+      fadeProgress: 0,
+      pendingUnlock: false,
+      disposed: false,
+      onError: () => {
+        this.handleFileSessionError(session);
+      },
+    };
+
+    try {
+      if (typeof audio.addEventListener === 'function') {
+        audio.addEventListener('error', session.onError);
+      } else {
+        audio.onerror = session.onError;
+      }
+    } catch {
+      // ignore listener attach errors
+    }
+
+    this.activeFileSession = session;
+    this.attemptFileSessionPlay(session);
+    return true;
+  }
+
+  private disposeFileSessionImmediate(session: ActiveAudioFileSession): void {
+    if (session.disposed) return;
+    session.disposed = true;
+    this.clearFileSessionFadeTimer(session);
+    this.fadingOutFileSessions.delete(session);
+    try {
+      if (typeof session.audio.removeEventListener === 'function') {
+        session.audio.removeEventListener('error', session.onError);
+      } else if (session.audio.onerror === session.onError) {
+        session.audio.onerror = null;
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      session.audio.volume = 0;
+    } catch {
+      // ignore
+    }
+    try {
+      session.audio.pause();
+    } catch {
+      // ignore
+    }
+    try {
+      session.audio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+  }
+
+  private fadeOutAndDisposeFileSession(session: ActiveAudioFileSession): void {
+    if (session.disposed) return;
+    this.clearFileSessionFadeTimer(session);
+
+    try {
+      if (typeof session.audio.removeEventListener === 'function') {
+        session.audio.removeEventListener('error', session.onError);
+      } else if (session.audio.onerror === session.onError) {
+        session.audio.onerror = null;
+      }
+    } catch {
+      // ignore
+    }
+
+    // Never allow multiple retiring tracks to stack up during rapid mode switching
+    if (this.fadingOutFileSessions.size > 0) {
+      for (const stale of Array.from(this.fadingOutFileSessions)) {
+        this.disposeFileSessionImmediate(stale);
+      }
+    }
+
+    const startVolume = clampUnitVolume(session.audio.volume, 0);
+    if (session.pendingUnlock || startVolume <= 0.001) {
+      this.disposeFileSessionImmediate(session);
+      return;
+    }
+
+    this.fadingOutFileSessions.add(session);
+    const totalSteps = Math.max(1, Math.round(FILE_BGM_FADE_OUT_MS / FILE_BGM_FADE_STEP_MS));
+    let step = 0;
+    session.fadeTimer = setInterval(() => {
+      if (session.disposed) {
+        this.clearFileSessionFadeTimer(session);
+        this.fadingOutFileSessions.delete(session);
+        return;
+      }
+      step += 1;
+      if (step >= totalSteps) {
+        this.disposeFileSessionImmediate(session);
+        return;
+      }
+      const ratio = 1 - step / totalSteps;
+      try {
+        session.audio.volume = clampUnitVolume(startVolume * ratio, 0);
+      } catch {
+        // ignore
+      }
+    }, FILE_BGM_FADE_STEP_MS);
+  }
+
+  private fadeOutActiveFileBgm(): void {
+    const current = this.activeFileSession;
+    if (!current) return;
+    this.activeFileSession = null;
+    this.fadeOutAndDisposeFileSession(current);
+  }
+
+  private stopAllFileBgmImmediate(): void {
+    if (this.activeFileSession) {
+      const current = this.activeFileSession;
+      this.activeFileSession = null;
+      this.disposeFileSessionImmediate(current);
+    }
+    if (this.fadingOutFileSessions.size > 0) {
+      for (const fading of Array.from(this.fadingOutFileSessions)) {
+        this.disposeFileSessionImmediate(fading);
+      }
+      this.fadingOutFileSessions.clear();
     }
   }
 
