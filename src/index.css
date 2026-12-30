@@ -4540,11 +4540,44 @@ button.table-pile:hover .pile-count-badge {
   pointer-events: none;
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(254, 240, 138, 0.5) 0%,
-    rgba(56, 189, 248, 0.3) 45%,
-    transparent 74%
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(254, 240, 138, 0.56) 42%,
+    rgba(234, 179, 8, 0.24) 70%,
+    transparent 84%
   );
-  animation: upgradeFlash 0.6s ease-out forwards;
+  animation: upgradeFlash 0.62s ease-out forwards;
+  z-index: 151;
+}
+
+.pack-theater-backdrop.stage-flash-intro-gold::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(253, 224, 71, 0.5) 32%,
+    rgba(234, 179, 8, 0.26) 62%,
+    transparent 82%
+  );
+  animation: packFlash 0.9s ease-out forwards;
+  z-index: 151;
+}
+
+.pack-theater-backdrop.stage-flash-intro-purple::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(243, 232, 255, 0.52) 0%,
+    rgba(192, 132, 252, 0.42) 34%,
+    rgba(126, 34, 206, 0.22) 64%,
+    transparent 82%
+  );
+  animation: packFlash 0.64s ease-out forwards;
   z-index: 151;
 }
 
@@ -4613,9 +4646,901 @@ button.table-pile:hover .pile-count-badge {
   color: #e2e8f0;
 }
 
+.pack-intro-skip-btn {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(125, 211, 252, 0.6);
+  color: #e0f2fe;
+}
+
+.pack-intro-skip-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.32);
+  border-color: #7dd3fc;
+}
+
 .pack-close-icon-btn {
   padding: 5px 8px;
   background: rgba(15, 23, 42, 0.8);
+}
+
+/* =========================================================================
+   STAGE 0: ~9.6-SECOND CINEMATIC PACK SUMMONING INTRO SEQUENCE
+   Rarity Color Tiers: C/R Blue | SR Purple | UR Gold (NO rainbow clutter)
+   ========================================================================= */
+.pack-intro-stage {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  width: 100%;
+  max-width: 1040px;
+  min-height: min(74vh, 620px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 18px;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.pack-intro-cosmos {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.pack-intro-starfield {
+  position: absolute;
+  inset: -12%;
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 22%, rgba(255, 255, 255, 0.72), transparent),
+    radial-gradient(1.5px 1.5px at 82% 18%, rgba(186, 230, 253, 0.65), transparent),
+    radial-gradient(2px 2px at 28% 72%, rgba(254, 240, 138, 0.55), transparent),
+    radial-gradient(1.5px 1.5px at 74% 78%, rgba(216, 180, 254, 0.6), transparent),
+    radial-gradient(1px 1px at 46% 12%, rgba(255, 255, 255, 0.58), transparent),
+    radial-gradient(1.5px 1.5px at 90% 52%, rgba(255, 255, 255, 0.52), transparent),
+    radial-gradient(1px 1px at 10% 56%, rgba(125, 211, 252, 0.55), transparent);
+  animation: packIntroStarDrift 11s ease-in-out infinite alternate;
+}
+
+.pack-intro-tier-glow {
+  position: absolute;
+  inset: 0;
+  transition: background 0.55s ease, opacity 0.55s ease;
+}
+
+.pack-intro-tier-glow.tier-blue {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(56, 189, 248, 0.24) 0%,
+    rgba(14, 116, 144, 0.1) 42%,
+    transparent 74%
+  );
+}
+
+.pack-intro-tier-glow.tier-purple {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(168, 85, 247, 0.34) 0%,
+    rgba(107, 33, 168, 0.16) 44%,
+    transparent 76%
+  );
+}
+
+.pack-intro-tier-glow.tier-gold {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(253, 224, 71, 0.38) 0%,
+    rgba(217, 119, 6, 0.22) 44%,
+    transparent 78%
+  );
+}
+
+/* UR Golden Starburst Rays */
+.pack-intro-gold-rays {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  width: 780px;
+  height: 780px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(254, 249, 195, 0.26) 0deg 7deg,
+    rgba(250, 204, 21, 0.16) 7deg 14deg,
+    transparent 14deg 28deg
+  );
+  filter: blur(1px);
+  opacity: 0.72;
+  animation: packIntroGoldSpin 14s linear infinite;
+}
+
+.pack-intro-gold-rays.is-awakened {
+  opacity: 0.96;
+  animation: packIntroGoldBurst 0.7s ease-out both, packIntroGoldSpin 9s linear infinite;
+}
+
+/* Vertical Light Pillar (Beat 3 -> 4) */
+.pack-intro-pillar {
+  position: absolute;
+  top: -10%;
+  bottom: -6%;
+  left: 50%;
+  width: min(300px, 74vw);
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  animation: packIntroPillarIgnite 0.52s cubic-bezier(0.16, 0.95, 0.3, 1) both;
+}
+
+.pack-intro-pillar.is-settling {
+  opacity: 0.45;
+  transition: opacity 0.7s ease;
+}
+
+.pack-intro-pillar-core {
+  position: absolute;
+  inset: 0;
+  filter: blur(6px);
+}
+
+.pack-intro-pillar.tier-blue .pack-intro-pillar-core {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.24) 24%,
+    rgba(186, 230, 253, 0.62) 50%,
+    rgba(56, 189, 248, 0.24) 76%,
+    transparent 100%
+  );
+}
+
+.pack-intro-pillar.tier-purple .pack-intro-pillar-core {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(168, 85, 247, 0.34) 22%,
+    rgba(243, 232, 255, 0.74) 50%,
+    rgba(168, 85, 247, 0.34) 78%,
+    transparent 100%
+  );
+}
+
+.pack-intro-pillar.tier-gold .pack-intro-pillar-core {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(234, 179, 8, 0.42) 18%,
+    rgba(254, 249, 195, 0.88) 50%,
+    rgba(234, 179, 8, 0.42) 82%,
+    transparent 100%
+  );
+}
+
+.pack-intro-pillar-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34%;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.35) 55%,
+    transparent 100%
+  );
+  filter: blur(4px);
+}
+
+.pack-intro-pillar-particles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pack-intro-pillar .pillar-spark {
+  position: absolute;
+  bottom: 4%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: packIntroSparkRise 1.6s ease-out infinite;
+}
+
+.pack-intro-pillar.tier-blue .pillar-spark {
+  background: #bae6fd;
+  box-shadow: 0 0 10px #38bdf8;
+}
+
+.pack-intro-pillar.tier-purple .pillar-spark {
+  background: #e9d5ff;
+  box-shadow: 0 0 12px #a855f7;
+}
+
+.pack-intro-pillar.tier-gold .pillar-spark {
+  background: #fef9c3;
+  box-shadow: 0 0 14px #facc15, 0 0 6px #ffffff;
+}
+
+.pack-intro-pillar .sp-1 { left: 18%; animation-delay: 0s; }
+.pack-intro-pillar .sp-2 { left: 30%; animation-delay: 0.25s; }
+.pack-intro-pillar .sp-3 { left: 42%; animation-delay: 0.52s; }
+.pack-intro-pillar .sp-4 { left: 54%; animation-delay: 0.14s; }
+.pack-intro-pillar .sp-5 { left: 66%; animation-delay: 0.38s; }
+.pack-intro-pillar .sp-6 { left: 78%; animation-delay: 0.64s; }
+.pack-intro-pillar .sp-7 { left: 24%; animation-delay: 0.85s; }
+.pack-intro-pillar .sp-8 { left: 72%; animation-delay: 1.05s; }
+
+/* Fake-out Reversal Crack & White-Gold Flash */
+.pack-intro-fakeout-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.pack-intro-reversal-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(254, 240, 138, 0.82) 38%,
+    rgba(234, 179, 8, 0.35) 70%,
+    transparent 100%
+  );
+  animation: packIntroReversalFlash 0.85s ease-out forwards;
+}
+
+.pack-intro-crack-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.95));
+  animation: packIntroCrackStrike 0.9s ease-out forwards;
+}
+
+/* Dramatic Top UR Premonition / Reversal Banner */
+.pack-intro-banner-slot {
+  position: relative;
+  z-index: 6;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pack-intro-ur-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 22px;
+  border-radius: 999px;
+  font-size: clamp(13px, 2.4vw, 17px);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #1c1917;
+  background: linear-gradient(135deg, #fef9c3 0%, #fde047 45%, #f59e0b 100%);
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 0 28px rgba(250, 204, 21, 0.92),
+    0 0 54px rgba(217, 119, 6, 0.55);
+  animation: packIntroBannerSlam 0.45s cubic-bezier(0.16, 1.15, 0.35, 1) both;
+}
+
+.pack-intro-ur-banner.is-fakeout-reversal {
+  background: linear-gradient(135deg, #ffffff 0%, #fef08a 34%, #f59e0b 100%);
+  box-shadow:
+    0 0 36px rgba(254, 240, 138, 1),
+    0 0 68px rgba(234, 179, 8, 0.78);
+}
+
+/* Center Arena */
+.pack-intro-arena {
+  position: relative;
+  z-index: 4;
+  width: min(360px, 88vw);
+  height: min(390px, 50vh);
+  min-height: 310px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Rotating Geometric 6-Color Soul Energy Crest */
+.pack-intro-crest-wrap {
+  position: absolute;
+  width: min(310px, 78vw);
+  height: min(310px, 78vw);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: color 0.45s ease, opacity 0.45s ease, transform 0.45s ease;
+}
+
+.pack-intro-crest-wrap.tier-blue {
+  color: #38bdf8;
+  filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.6));
+}
+
+.pack-intro-crest-wrap.tier-purple {
+  color: #c084fc;
+  filter: drop-shadow(0 0 24px rgba(168, 85, 247, 0.8));
+}
+
+.pack-intro-crest-wrap.tier-gold {
+  color: #fde047;
+  filter: drop-shadow(0 0 30px rgba(250, 204, 21, 0.92));
+}
+
+.pack-intro-crest-wrap.beat-3,
+.pack-intro-crest-wrap.beat-4 {
+  opacity: 0.42;
+  transform: scale(1.14);
+}
+
+.pack-intro-crest-svg {
+  width: 100%;
+  height: 100%;
+  animation: packIntroCrestSpin 14s linear infinite;
+}
+
+.pack-intro-crest-wrap.beat-2 .pack-intro-crest-svg {
+  animation-duration: 6.5s;
+}
+
+.pack-intro-crest-wrap.beat-3 .pack-intro-crest-svg {
+  animation-duration: 4.5s;
+}
+
+/* Beat 1: 6 Luminous Soul Energy Orbs Spiraling Inward */
+.pack-intro-orbs-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.pack-intro-orb {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, var(--orb-color, #38bdf8) 60%, transparent 100%);
+  box-shadow: 0 0 18px var(--orb-color, #38bdf8), 0 0 8px #ffffff;
+  animation: packIntroOrbConverge 2.2s cubic-bezier(0.32, 0.04, 0.25, 1) var(--orb-delay, 0s) forwards;
+}
+
+/* Central Converging Energy Core */
+.pack-intro-core {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #7dd3fc 46%, rgba(56, 189, 248, 0) 76%);
+  box-shadow: 0 0 32px rgba(56, 189, 248, 0.9), 0 0 64px rgba(56, 189, 248, 0.45);
+  animation: packIntroCoreCharge 2.4s ease-in-out infinite;
+  transition: background 0.4s ease, box-shadow 0.4s ease;
+}
+
+.pack-intro-core.beat-2 {
+  width: 78px;
+  height: 78px;
+}
+
+.pack-intro-core.tier-purple {
+  background: radial-gradient(circle, #ffffff 0%, #d8b4fe 44%, rgba(168, 85, 247, 0) 78%);
+  box-shadow: 0 0 38px rgba(168, 85, 247, 0.95), 0 0 76px rgba(147, 51, 234, 0.58);
+}
+
+.pack-intro-core.tier-gold {
+  background: radial-gradient(circle, #ffffff 0%, #fef08a 42%, rgba(250, 204, 21, 0) 78%);
+  box-shadow: 0 0 46px rgba(250, 204, 21, 1), 0 0 92px rgba(234, 179, 8, 0.72);
+}
+
+/* Beat 2+: Expanding Resonance Rings */
+.pack-intro-rings {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.pack-intro-ring {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  border: 2.5px solid #38bdf8;
+  opacity: 0;
+  animation: packIntroRingPulse 2.1s ease-out infinite;
+}
+
+.pack-intro-rings.tier-blue .pack-intro-ring {
+  border-color: #38bdf8;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.65);
+}
+
+.pack-intro-rings.tier-purple .pack-intro-ring {
+  border-color: #c084fc;
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.8);
+}
+
+.pack-intro-rings.tier-gold .pack-intro-ring {
+  border-width: 3px;
+  border-color: #fde047;
+  box-shadow: 0 0 30px rgba(250, 204, 21, 0.92), inset 0 0 16px rgba(254, 249, 195, 0.5);
+}
+
+.pack-intro-ring.ring-2 {
+  animation-delay: 0.7s;
+}
+
+.pack-intro-ring.ring-3 {
+  animation-delay: 1.4s;
+}
+
+/* Mystic Purple Lightning Arcs */
+.pack-intro-purple-arcs {
+  position: absolute;
+  width: min(320px, 82vw);
+  height: min(320px, 82vw);
+  pointer-events: none;
+  filter: drop-shadow(0 0 12px rgba(192, 132, 252, 0.92));
+  animation: packIntroArcFlicker 0.9s ease-in-out infinite;
+}
+
+/* Beat 4 Landing Shockwave */
+.pack-intro-landing-shockwave {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.pack-intro-landing-shockwave .landing-wave {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 3px solid #38bdf8;
+  animation: packIntroLandingWave 1.15s cubic-bezier(0.12, 0.88, 0.28, 1) forwards;
+}
+
+.pack-intro-landing-shockwave.tier-purple .landing-wave {
+  border-color: #c084fc;
+  box-shadow: 0 0 28px rgba(168, 85, 247, 0.88);
+}
+
+.pack-intro-landing-shockwave.tier-gold .landing-wave {
+  border-color: #fde047;
+  box-shadow: 0 0 36px rgba(250, 204, 21, 0.95);
+}
+
+.pack-intro-landing-shockwave .w2 {
+  animation-delay: 0.22s;
+}
+
+/* Descending & Landed Pack Vessel (Beat 3 -> Beat 4) */
+.pack-intro-pack-vessel {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pack-intro-pack-vessel.is-descending {
+  animation: packIntroPackDescend 2.2s cubic-bezier(0.18, 0.88, 0.24, 1) forwards;
+}
+
+.pack-intro-pack-vessel.is-landed {
+  animation: packIntroPackLand 0.55s cubic-bezier(0.18, 1.22, 0.36, 1) forwards;
+}
+
+.pack-intro-pack-aura {
+  position: absolute;
+  inset: -26px;
+  border-radius: 28px;
+  pointer-events: none;
+  filter: blur(18px);
+}
+
+.pack-intro-pack-aura.tier-blue {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.45) 0%, transparent 72%);
+}
+
+.pack-intro-pack-aura.tier-purple {
+  background: radial-gradient(circle, rgba(192, 132, 252, 0.62) 0%, rgba(147, 51, 234, 0.22) 55%, transparent 76%);
+}
+
+.pack-intro-pack-aura.tier-gold {
+  background: radial-gradient(circle, rgba(254, 240, 138, 0.78) 0%, rgba(234, 179, 8, 0.34) 55%, transparent 78%);
+}
+
+.pack-intro-foil-preview {
+  position: relative;
+  width: min(210px, 56vw);
+  height: min(306px, 80vw);
+  border-radius: 15px;
+  border: 2px solid #38bdf8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 14px 20px;
+  overflow: hidden;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.82);
+}
+
+.pack-intro-pack-vessel.tier-purple .pack-intro-foil-preview {
+  box-shadow:
+    0 22px 56px rgba(0, 0, 0, 0.84),
+    0 0 36px rgba(168, 85, 247, 0.72);
+}
+
+.pack-intro-pack-vessel.tier-gold .pack-intro-foil-preview {
+  box-shadow:
+    0 22px 58px rgba(0, 0, 0, 0.84),
+    0 0 46px rgba(250, 204, 21, 0.88),
+    0 0 18px rgba(254, 249, 195, 0.75);
+}
+
+/* Bottom Cinematic Caption & 4-Beat Timeline */
+.pack-intro-caption-hud {
+  position: relative;
+  z-index: 6;
+  width: 100%;
+  max-width: 560px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.pack-intro-kicker {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #7dd3fc;
+}
+
+.pack-intro-kicker.tier-purple {
+  color: #d8b4fe;
+}
+
+.pack-intro-kicker.tier-gold {
+  color: #fde047;
+  text-shadow: 0 0 14px rgba(250, 204, 21, 0.75);
+}
+
+.pack-intro-title {
+  margin: 0;
+  font-size: clamp(19px, 3.2vw, 27px);
+  font-weight: 900;
+  color: #f8fafc;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.9);
+}
+
+.pack-intro-title.tier-purple {
+  color: #f3e8ff;
+  text-shadow: 0 0 18px rgba(168, 85, 247, 0.72), 0 2px 12px rgba(0, 0, 0, 0.9);
+}
+
+.pack-intro-title.tier-gold {
+  color: #fef9c3;
+  text-shadow: 0 0 22px rgba(250, 204, 21, 0.88), 0 2px 12px rgba(0, 0, 0, 0.92);
+}
+
+.pack-intro-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.pack-intro-timeline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 440px;
+  margin-top: 8px;
+}
+
+.pack-intro-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.45;
+  transition: opacity 0.3s ease;
+}
+
+.pack-intro-step.is-active,
+.pack-intro-step.is-done {
+  opacity: 1;
+}
+
+.pack-intro-step-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.pack-intro-step.is-active.tier-blue .pack-intro-step-bar,
+.pack-intro-step.is-done.tier-blue .pack-intro-step-bar {
+  background: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.75);
+}
+
+.pack-intro-step.is-active.tier-purple .pack-intro-step-bar,
+.pack-intro-step.is-done.tier-purple .pack-intro-step-bar {
+  background: #c084fc;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.8);
+}
+
+.pack-intro-step.is-active.tier-gold .pack-intro-step-bar,
+.pack-intro-step.is-done.tier-gold .pack-intro-step-bar {
+  background: #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.88);
+}
+
+.pack-intro-step-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #cbd5e1;
+  letter-spacing: 0.04em;
+}
+
+/* Lingering Subtle Rarity Aura Hint on Stage 1 Sealed Pack after Intro */
+.pack-sealed-lingering-halo {
+  position: absolute;
+  inset: -6px 4px;
+  border-radius: 26px;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(18px);
+}
+
+.pack-sealed-lingering-halo.tier-purple {
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.36) 0%, transparent 72%);
+  animation: auraPulse 2.6s ease-in-out infinite;
+}
+
+.pack-sealed-lingering-halo.tier-gold {
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.44) 0%, rgba(217, 119, 6, 0.14) 55%, transparent 76%);
+  animation: auraPulseGold 2.2s ease-in-out infinite;
+}
+
+.pack-foil-arena.pack-sealed-aura-gold .pack-foil-card {
+  border-color: rgba(253, 224, 71, 0.92) !important;
+}
+
+.pack-foil-arena.pack-sealed-aura-purple .pack-foil-card {
+  border-color: rgba(192, 132, 252, 0.88) !important;
+}
+
+@keyframes packIntroStarDrift {
+  from { transform: scale(1) translateY(0); }
+  to { transform: scale(1.06) translateY(-10px); }
+}
+
+@keyframes packIntroCrestSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes packIntroOrbConverge {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--orb-angle, 0deg)) translateX(158px) scale(0.5);
+  }
+  18% {
+    opacity: 1;
+    transform: rotate(calc(var(--orb-angle, 0deg) + 36deg)) translateX(142px) scale(1.15);
+  }
+  82% {
+    opacity: 1;
+    transform: rotate(calc(var(--orb-angle, 0deg) + 280deg)) translateX(22px) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(calc(var(--orb-angle, 0deg) + 360deg)) translateX(0px) scale(0.2);
+  }
+}
+
+@keyframes packIntroCoreCharge {
+  0%,
+  100% {
+    transform: scale(0.88);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.24);
+    opacity: 1;
+  }
+}
+
+@keyframes packIntroRingPulse {
+  0% {
+    opacity: 0.92;
+    transform: scale(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.05);
+  }
+}
+
+@keyframes packIntroArcFlicker {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.97) rotate(0deg);
+  }
+  25% {
+    opacity: 0.95;
+    transform: scale(1.03) rotate(3deg);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.99) rotate(-2deg);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.04) rotate(2deg);
+  }
+}
+
+@keyframes packIntroGoldSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes packIntroGoldBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.45) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12) rotate(28deg);
+  }
+  100% {
+    opacity: 0.96;
+    transform: translate(-50%, -50%) scale(1) rotate(48deg);
+  }
+}
+
+@keyframes packIntroPillarIgnite {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.15);
+  }
+  45% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1.14);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+
+@keyframes packIntroSparkRise {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-90px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-420px) scale(0.35);
+  }
+}
+
+@keyframes packIntroReversalFlash {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes packIntroCrackStrike {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  52% {
+    opacity: 0.92;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes packIntroBannerSlam {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.76);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes packIntroPackDescend {
+  0% {
+    opacity: 0;
+    transform: translateY(-190px) scale(0.56) rotate(-4deg);
+  }
+  38% {
+    opacity: 1;
+    transform: translateY(-46px) scale(0.86) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.02) rotate(0deg);
+  }
+}
+
+@keyframes packIntroPackLand {
+  0% {
+    transform: translateY(-14px) scale(1.08);
+  }
+  55% {
+    transform: translateY(5px) scale(0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1.02);
+  }
+}
+
+@keyframes packIntroLandingWave {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.4);
+  }
 }
 
 /* --- Stage 1: Sealed Foil Pack & Tear Animation --- */
@@ -6678,22 +7603,49 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .pack-rate-modal {
-  max-width: 780px;
+  max-width: 820px;
+  max-height: 88vh;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.pack-rate-modal > .modal-header-bar {
+  flex-shrink: 0;
 }
 
 .pack-rate-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+.pack-rate-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 4px;
 }
 
 .pack-rate-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.pack-rate-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .pack-rate-section-title {
@@ -6703,11 +7655,65 @@ button.table-pile:hover .pile-count-badge {
   letter-spacing: 0.03em;
 }
 
+.pack-rate-rarity-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.pack-rate-rarity-tab {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.78);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 800;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pack-rate-rarity-tab:hover {
+  border-color: rgba(148, 163, 184, 0.7);
+  color: #ffffff;
+}
+
+.pack-rate-rarity-tab.is-active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.8);
+  color: #e0f2fe;
+}
+
+.pack-rate-rarity-tab.is-active.tier-ur {
+  background: rgba(250, 204, 21, 0.24);
+  border-color: rgba(250, 204, 21, 0.85);
+  color: #fef08a;
+}
+
+.pack-rate-rarity-tab.is-active.tier-sr {
+  background: rgba(168, 85, 247, 0.26);
+  border-color: rgba(192, 132, 252, 0.85);
+  color: #f3e8ff;
+}
+
+.pack-rate-rarity-tab.is-active.tier-r {
+  background: rgba(59, 130, 246, 0.26);
+  border-color: rgba(96, 165, 250, 0.85);
+  color: #dbeafe;
+}
+
+.pack-rate-rarity-tab.is-active.tier-c {
+  background: rgba(148, 163, 184, 0.24);
+  border-color: rgba(203, 213, 225, 0.75);
+  color: #f1f5f9;
+}
+
 .pack-rate-table-wrap {
   overflow-x: auto;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.24);
   background: rgba(8, 13, 26, 0.78);
+  flex-shrink: 0;
 }
 
 .pack-rate-table {
@@ -6753,16 +7759,17 @@ button.table-pile:hover .pile-count-badge {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 300px;
-  overflow-y: auto;
-  padding-right: 4px;
+  height: auto;
+  overflow: visible;
 }
 
 .pack-rate-card-group {
+  flex-shrink: 0;
+  height: auto;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.2);
   background: rgba(8, 13, 26, 0.68);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .pack-rate-group-header {
@@ -6771,6 +7778,7 @@ button.table-pile:hover .pile-count-badge {
   gap: 8px;
   flex-wrap: wrap;
   padding: 7px 10px;
+  border-radius: 9px 9px 0 0;
   background: rgba(15, 23, 42, 0.82);
   border-bottom: 1px solid rgba(148, 163, 184, 0.14);
 }
@@ -8535,7 +9543,25 @@ button.ticket-pill:hover {
 .app-shell[data-reduced-motion='true'] .memory-gauge-wrap.is-energy-gain,
 .app-shell[data-reduced-motion='true'] .table-pile.deck-pile.is-draw-pulse .pile-stack-stage,
 .app-shell[data-reduced-motion='true'] .table-pile.soul-pile.is-soul-pulse .pile-stack-stage,
-.app-shell[data-reduced-motion='true'] .arena-center-lane.is-clash-flash {
+.app-shell[data-reduced-motion='true'] .arena-center-lane.is-clash-flash,
+.app-shell.reduced-motion .pack-intro-starfield,
+.app-shell.reduced-motion .pack-intro-gold-rays,
+.app-shell.reduced-motion .pack-intro-crest-svg,
+.app-shell.reduced-motion .pack-intro-orb,
+.app-shell.reduced-motion .pack-intro-core,
+.app-shell.reduced-motion .pack-intro-ring,
+.app-shell.reduced-motion .pack-intro-purple-arcs,
+.app-shell.reduced-motion .pack-intro-pillar .pillar-spark,
+.app-shell.reduced-motion .pack-intro-reversal-flash,
+.app-shell[data-reduced-motion='true'] .pack-intro-starfield,
+.app-shell[data-reduced-motion='true'] .pack-intro-gold-rays,
+.app-shell[data-reduced-motion='true'] .pack-intro-crest-svg,
+.app-shell[data-reduced-motion='true'] .pack-intro-orb,
+.app-shell[data-reduced-motion='true'] .pack-intro-core,
+.app-shell[data-reduced-motion='true'] .pack-intro-ring,
+.app-shell[data-reduced-motion='true'] .pack-intro-purple-arcs,
+.app-shell[data-reduced-motion='true'] .pack-intro-pillar .pillar-spark,
+.app-shell[data-reduced-motion='true'] .pack-intro-reversal-flash {
   animation: none !important;
 }
 
@@ -8591,7 +9617,16 @@ button.ticket-pill:hover {
   .table-pile.soul-pile.is-soul-pulse .pile-stack-stage,
   .arena-center-lane.is-clash-flash,
   .battle-float-pop,
-  .battle-action-toast {
+  .battle-action-toast,
+  .pack-intro-starfield,
+  .pack-intro-gold-rays,
+  .pack-intro-crest-svg,
+  .pack-intro-orb,
+  .pack-intro-core,
+  .pack-intro-ring,
+  .pack-intro-purple-arcs,
+  .pack-intro-pillar .pillar-spark,
+  .pack-intro-reversal-flash {
     animation: none;
   }
 

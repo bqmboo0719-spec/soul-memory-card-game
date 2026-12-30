@@ -7,14 +7,20 @@ import {
   CardSlotHitBox,
   collectSwipeFlipIndices,
   DEFAULT_UPGRADE_CHANCE,
+  determinePackIntroPlan,
   evaluatePackHorizontalSweep,
   findHitPackCardIndex,
   getDowngradedAuraRarity,
   getHighestRarity,
+  getIntroBeatCopy,
+  getIntroVisualTierForBeat,
   getPackAuraMeta,
   isPackGesturePointerPressed,
   OpeningPackItem,
   PACK_DRAG_TEAR_THRESHOLD_PX,
+  PACK_INTRO_DURATION_MS,
+  PACK_INTRO_REDUCED_DURATION_MS,
+  PACK_INTRO_UR_DIRECT_CHANCE,
   PackOpeningModal,
   playRarityFlipSfx,
   preparePackCardSlots,
@@ -324,6 +330,218 @@ describe('PackOpeningModal SSR Rendering Across All Stages', () => {
     expect(tenBatchHtml).not.toContain('SOUL MEMORY');
     expect(tenBatchHtml).not.toContain('メモリー');
   });
+
+  it('deterministically plans ~9.6s cinematic pack summoning intros across C/R, SR, UR-direct, UR-fakeout, and 10-pack batches', () => {
+    const cCard = ALL_CARDS.find((c) => c.rarity === 'C')!;
+    const rCard = ALL_CARDS.find((c) => c.rarity === 'R')!;
+    const srCard = ALL_CARDS.find((c) => c.rarity === 'SR')!;
+    const urCard = ALL_CARDS.find((c) => c.rarity === 'UR')!;
+
+    // 1. C/R-only batch -> standard-blue (~9.6s)
+    const cOnlyPlan = determinePackIntroPlan([[cCard, cCard, cCard, cCard, cCard]], () => 0.1);
+    expect(cOnlyPlan).toMatchObject({
+      highestRarity: 'C',
+      variant: 'standard-blue',
+      initialTier: 'blue',
+      finalTier: 'blue',
+      isUr: false,
+      isFakeout: false,
+      totalDurationMs: PACK_INTRO_DURATION_MS,
+    });
+    expect(cOnlyPlan.totalDurationMs).toBeGreaterThanOrEqual(9500);
+    expect(cOnlyPlan.totalDurationMs).toBeLessThanOrEqual(10000);
+
+    const rOnlyPlan = determinePackIntroPlan([[cCard, cCard, cCard, cCard, rCard]], () => 0.9);
+    expect(rOnlyPlan).toMatchObject({
+      highestRarity: 'R',
+      variant: 'standard-blue',
+      initialTier: 'blue',
+      finalTier: 'blue',
+      totalDurationMs: 9600,
+    });
+
+    // 2. SR-highest batch -> sr-purple
+    const srPlan = determinePackIntroPlan([[cCard, cCard, rCard, srCard, rCard]], () => 0.1);
+    expect(srPlan).toMatchObject({
+      highestRarity: 'SR',
+      variant: 'sr-purple',
+      initialTier: 'purple',
+      finalTier: 'purple',
+      isUr: false,
+      isFakeout: false,
+      totalDurationMs: 9600,
+    });
+
+    // 3. UR-highest batch -> ~65% ur-gold, ~35% ur-fakeout
+    expect(PACK_INTRO_UR_DIRECT_CHANCE).toBeCloseTo(0.65, 5);
+    const urGoldPlan = determinePackIntroPlan([[cCard, rCard, srCard, urCard, rCard]], () => 0.25);
+    expect(urGoldPlan).toMatchObject({
+      highestRarity: 'UR',
+      variant: 'ur-gold',
+      initialTier: 'gold',
+      finalTier: 'gold',
+      isUr: true,
+      isFakeout: false,
+      totalDurationMs: 9600,
+    });
+    expect(getIntroVisualTierForBeat(urGoldPlan, 1)).toBe('blue');
+    expect(getIntroVisualTierForBeat(urGoldPlan, 2)).toBe('gold');
+    expect(getIntroVisualTierForBeat(urGoldPlan, 3)).toBe('gold');
+    expect(getIntroVisualTierForBeat(urGoldPlan, 4)).toBe('gold');
+
+    const urFakeoutPurple = determinePackIntroPlan([[cCard, urCard]], () => 0.72);
+    expect(urFakeoutPurple).toMatchObject({
+      highestRarity: 'UR',
+      variant: 'ur-fakeout',
+      initialTier: 'purple',
+      finalTier: 'gold',
+      isUr: true,
+      isFakeout: true,
+      totalDurationMs: 9600,
+    });
+    expect(getIntroVisualTierForBeat(urFakeoutPurple, 2)).toBe('purple');
+    expect(getIntroVisualTierForBeat(urFakeoutPurple, 3)).toBe('gold');
+    expect(getIntroBeatCopy(urFakeoutPurple, 2).urBannerText).toBeNull();
+    expect(getIntroBeatCopy(urFakeoutPurple, 3).urBannerText).toContain('昇格!! ULTRA RARE 確定!!');
+
+    const urFakeoutBlue = determinePackIntroPlan([[cCard, urCard]], () => 0.91);
+    expect(urFakeoutBlue).toMatchObject({
+      highestRarity: 'UR',
+      variant: 'ur-fakeout',
+      initialTier: 'blue',
+      finalTier: 'gold',
+      isUr: true,
+      isFakeout: true,
+    });
+
+    // 4. Multi-pack batch scan: UR in pack #7 of a 10-pack batch triggers UR intro!
+    const tenPackCards = Array.from({ length: 10 }, (_, idx) =>
+      idx === 6 ? [cCard, cCard, cCard, rCard, urCard] : [cCard, cCard, cCard, cCard, rCard]
+    );
+    const batchUrPlan = determinePackIntroPlan(tenPackCards, () => 0.3);
+    expect(batchUrPlan.highestRarity).toBe('UR');
+    expect(batchUrPlan.variant).toBe('ur-gold');
+
+    // 5. Seeded statistical check (~65% ur-gold / ~35% ur-fakeout)
+    const rng = makeSeededRng(7777);
+    let directCount = 0;
+    const trials = 600;
+    for (let i = 0; i < trials; i++) {
+      if (determinePackIntroPlan([[urCard]], rng).variant === 'ur-gold') directCount++;
+    }
+    expect(directCount).toBeGreaterThan(340);
+    expect(directCount).toBeLessThan(440);
+
+    // 6. Reduced motion cleanly shortens duration
+    const reducedPlan = determinePackIntroPlan([[urCard]], () => 0.1, { reducedMotion: true });
+    expect(reducedPlan.reducedMotion).toBe(true);
+    expect(reducedPlan.totalDurationMs).toBe(PACK_INTRO_REDUCED_DURATION_MS);
+    expect(reducedPlan.totalDurationMs).toBeLessThan(PACK_INTRO_DURATION_MS);
+  });
+
+  it('renders Stage 0 (intro) cleanly across default mount, UR golden pillar, UR fake-out reversal, SR purple, and landing beat', () => {
+    const info = PACK_INFO_MAP.standard;
+    const cCard = ALL_CARDS.find((c) => c.rarity === 'C')!;
+    const rCard = ALL_CARDS.find((c) => c.rarity === 'R')!;
+    const srCard = ALL_CARDS.find((c) => c.rarity === 'SR')!;
+
+    // Default initialStage is now 'intro' with skip controls & Beat 1 soul convergence
+    const defaultIntroHtml = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [makeOpeningPack('standard')],
+        onClose: () => {},
+        rng: () => 0.2,
+      })
+    );
+    expect(defaultIntroHtml).toContain('data-pack-stage="intro"');
+    expect(defaultIntroHtml).toContain('data-intro-stage="true"');
+    expect(defaultIntroHtml).toContain('data-intro-variant="ur-gold"');
+    expect(defaultIntroHtml).toContain('data-intro-highest-rarity="UR"');
+    expect(defaultIntroHtml).toContain('data-intro-beat="1"');
+    expect(defaultIntroHtml).toContain('SOUL ENERGY CONVERGING...');
+    expect(defaultIntroHtml).toContain('演出スキップ');
+    expect(defaultIntroHtml).toContain('すべてスキップ（結果へ）');
+    expect(defaultIntroHtml).not.toContain('SOUL MEMORY');
+    expect(defaultIntroHtml).not.toContain('メモリー');
+
+    // Beat 3 UR-direct: golden pillar & ULTRA RARE SIGNAL
+    const urGoldBeat3Html = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [makeOpeningPack('standard')],
+        onClose: () => {},
+        initialStage: 'intro',
+        initialIntroBeat: 3,
+        rng: () => 0.15,
+      })
+    );
+    expect(urGoldBeat3Html).toContain('data-intro-variant="ur-gold"');
+    expect(urGoldBeat3Html).toContain('data-intro-tier="gold"');
+    expect(urGoldBeat3Html).toContain('data-intro-pillar="gold"');
+    expect(urGoldBeat3Html).toContain('data-intro-ur-signal="true"');
+    expect(urGoldBeat3Html).toContain('ULTRA RARE SIGNAL');
+    expect(urGoldBeat3Html).toContain('data-intro-pack-vessel="true"');
+
+    // Beat 2 UR-fakeout: decoy color with NO early UR spoiler
+    const urFakeoutBeat2Html = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [makeOpeningPack('standard')],
+        onClose: () => {},
+        initialStage: 'intro',
+        initialIntroBeat: 2,
+        rng: () => 0.72,
+      })
+    );
+    expect(urFakeoutBeat2Html).toContain('data-intro-variant="ur-fakeout"');
+    expect(urFakeoutBeat2Html).toContain('data-intro-tier="purple"');
+    expect(urFakeoutBeat2Html).toContain('data-intro-ur-signal="false"');
+    expect(urFakeoutBeat2Html).not.toContain('ULTRA RARE 確定');
+
+    // Beat 3 UR-fakeout: lightning crack & dramatic gold reversal banner!
+    const urFakeoutBeat3Html = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [makeOpeningPack('standard')],
+        onClose: () => {},
+        initialStage: 'intro',
+        initialIntroBeat: 3,
+        rng: () => 0.72,
+      })
+    );
+    expect(urFakeoutBeat3Html).toContain('data-intro-variant="ur-fakeout"');
+    expect(urFakeoutBeat3Html).toContain('data-intro-tier="gold"');
+    expect(urFakeoutBeat3Html).toContain('data-intro-fakeout-triggered="true"');
+    expect(urFakeoutBeat3Html).toContain('data-intro-fakeout-crack="true"');
+    expect(urFakeoutBeat3Html).toContain('昇格!! ULTRA RARE 確定!!');
+
+    // SR-only pack Beat 2: mystic royal purple resonance + lightning arcs
+    const srOnlyPack: OpeningPackItem = {
+      packType: 'standard',
+      packName: info.name,
+      shortName: info.shortName,
+      subtitle: info.subtitle,
+      gradient: info.gradient,
+      border: info.border,
+      pulled: [
+        { card: cCard, isNew: false, newCount: 2 },
+        { card: cCard, isNew: false, newCount: 3 },
+        { card: rCard, isNew: false, newCount: 2 },
+        { card: rCard, isNew: false, newCount: 3 },
+        { card: srCard, isNew: true, newCount: 1 },
+      ],
+    };
+    const srBeat2Html = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [srOnlyPack],
+        onClose: () => {},
+        initialStage: 'intro',
+        initialIntroBeat: 2,
+      })
+    );
+    expect(srBeat2Html).toContain('data-intro-variant="sr-purple"');
+    expect(srBeat2Html).toContain('data-intro-tier="purple"');
+    expect(srBeat2Html).toContain('pack-intro-purple-arcs');
+    expect(srBeat2Html).not.toContain('SOUL MEMORY');
+    expect(srBeat2Html).not.toContain('メモリー');
+  });
 });
 
 describe('Pack Opening Pressed-Click Drag & Touch Swipe Gesture Helpers', () => {
@@ -571,6 +789,13 @@ describe('Pack Opening Web Audio SFX Node/SSR Safety', () => {
       expect(() => soundEngine.playPackFlipSR()).not.toThrow();
       expect(() => soundEngine.playPackFlipUR()).not.toThrow();
       expect(() => soundEngine.playPackUpgrade()).not.toThrow();
+      expect(() => soundEngine.playPackIntroSwell()).not.toThrow();
+      expect(() => soundEngine.playPackIntroCharge('blue')).not.toThrow();
+      expect(() => soundEngine.playPackIntroCharge('purple')).not.toThrow();
+      expect(() => soundEngine.playPackIntroCharge('gold')).not.toThrow();
+      expect(() => soundEngine.playPackIntroUrFanfare()).not.toThrow();
+      expect(() => soundEngine.playPackLanding()).not.toThrow();
+      expect(() => soundEngine.stopPackIntroAudio()).not.toThrow();
 
       expect(() => playRarityFlipSfx('C')).not.toThrow();
       expect(() => playRarityFlipSfx('R')).not.toThrow();
@@ -583,6 +808,11 @@ describe('Pack Opening Web Audio SFX Node/SSR Safety', () => {
       expect(() => soundEngine.playPackTear()).not.toThrow();
       expect(() => soundEngine.playPackFlipUR()).not.toThrow();
       expect(() => soundEngine.playPackUpgrade()).not.toThrow();
+      expect(() => soundEngine.playPackIntroSwell()).not.toThrow();
+      expect(() => soundEngine.playPackIntroCharge('gold')).not.toThrow();
+      expect(() => soundEngine.playPackIntroUrFanfare()).not.toThrow();
+      expect(() => soundEngine.playPackLanding()).not.toThrow();
+      expect(() => soundEngine.stopPackIntroAudio()).not.toThrow();
     } finally {
       if (soundEngine.getSettings().seMuted !== prevMuted) {
         soundEngine.toggleSeMute();

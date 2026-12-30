@@ -41,6 +41,7 @@ export type SoundEffect =
 
 export type BgmTrack = 'none' | 'lobby' | 'battle' | 'tower';
 export type BattleBgmVariant = 'battle' | 'tower';
+export type PackIntroAudioTier = 'blue' | 'purple' | 'gold';
 
 export interface AudioSettings {
   bgmMuted: boolean;
@@ -135,6 +136,8 @@ export class SoundEngine {
   private seGain: GainNode | null = null;
   private activeTrackBus: GainNode | null = null;
   private activeBgmSources = new Set<AudioScheduledSourceNode>();
+  private packIntroBus: GainNode | null = null;
+  private activePackIntroSources = new Set<AudioScheduledSourceNode>();
   private noiseBuffer: AudioBuffer | null = null;
   private noiseCursor = 0;
 
@@ -2659,6 +2662,433 @@ export class SoundEngine {
 
   playPackUpgrade(): void {
     this.playSe('packUpgrade');
+  }
+
+  // =========================================================================
+  // CINEMATIC PACK SUMMONING INTRO SOUNDSCAPE (SE-bus routed, cleanly stoppable)
+  // =========================================================================
+
+  private ensurePackIntroBus(ctx: AudioContext): GainNode | null {
+    if (!this.seGain) return null;
+    if (!this.packIntroBus) {
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(1.0, ctx.currentTime);
+      bus.connect(this.seGain);
+      this.packIntroBus = bus;
+    }
+    return this.packIntroBus;
+  }
+
+  /**
+   * Immediately fades out and cleans up all scheduled pack-intro audio nodes.
+   * Called on intro skip or modal unmount so zero audio nodes leak.
+   */
+  stopPackIntroAudio(): void {
+    const oldBus = this.packIntroBus;
+    const oldSources = this.activePackIntroSources;
+    this.packIntroBus = null;
+    this.activePackIntroSources = new Set<AudioScheduledSourceNode>();
+
+    if (!oldBus && oldSources.size === 0) return;
+
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    if (oldBus) {
+      try {
+        if (this.ctx) {
+          oldBus.gain.cancelScheduledValues(now);
+          oldBus.gain.setValueAtTime(Math.max(0.0001, oldBus.gain.value || 1), now);
+          oldBus.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+        } else {
+          oldBus.gain.value = 0;
+        }
+      } catch {
+        // ignore audio param errors on closed contexts
+      }
+      setTimeout(() => {
+        try {
+          oldBus.disconnect();
+        } catch {
+          // ignore disconnect errors
+        }
+      }, 55);
+    }
+
+    for (const src of oldSources) {
+      try {
+        src.stop(now + 0.035);
+      } catch {
+        // already stopped or not started
+      }
+    }
+    oldSources.clear();
+  }
+
+  /**
+   * Beat 1 (0.0s - 2.6s): 2.5s atmospheric rising shimmering pad + ascending 6-orb chime sweep.
+   */
+  playPackIntroSwell(): void {
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return;
+    this.lastSeTimestampMs = Date.now();
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const dest = this.ensurePackIntroBus(ctx);
+    if (!dest) return;
+
+    const now = ctx.currentTime + 0.01;
+    const sources = this.activePackIntroSources;
+
+    // 1. Rising cosmic shimmer pad (3 harmonically layered voices sweeping gently upward)
+    const padVoices: Array<{ type: OscillatorType; start: number; end: number; gain: number }> = [
+      { type: 'sine', start: 130.81, end: 196.0, gain: 0.14 }, // C3 -> G3
+      { type: 'triangle', start: 196.0, end: 293.66, gain: 0.095 }, // G3 -> D4
+      { type: 'sine', start: 261.63, end: 392.0, gain: 0.085 }, // C4 -> G4
+    ];
+    for (const v of padVoices) {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = v.type;
+      osc.frequency.setValueAtTime(v.start, now);
+      osc.frequency.exponentialRampToValueAtTime(v.end, now + 2.45);
+
+      filter.type = 'lowpass';
+      filter.Q.value = 1.1;
+      filter.frequency.setValueAtTime(360, now);
+      filter.frequency.exponentialRampToValueAtTime(2400, now + 2.4);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(v.gain, now + 1.65);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.55);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      this.trackSource(osc, sources);
+      osc.start(now);
+      osc.stop(now + 2.58);
+    }
+
+    // 2. Soft ethereal air-convergence sweep using cached noise buffer
+    this.playFilteredNoise(dest, now + 0.2, 0.85, 0.055, 'bandpass', 1500, 1.4, sources);
+    this.playFilteredNoise(dest, now + 1.35, 0.9, 0.075, 'bandpass', 2600, 1.2, sources);
+
+    // 3. Six ascending Soul Energy orb convergence chimes (C5 -> D5 -> E5 -> G5 -> A5 -> C6)
+    const orbChimes = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    orbChimes.forEach((freq, idx) => {
+      const t = now + 0.28 + idx * 0.34;
+      this.playTone({
+        dest,
+        type: 'sine',
+        freq,
+        startTime: t,
+        duration: 0.42 + idx * 0.04,
+        peakGain: 0.095 + idx * 0.012,
+        attack: 0.012,
+        sources,
+      });
+      // Subtle crystalline fifth harmonic glint
+      this.playTone({
+        dest,
+        type: 'sine',
+        freq: freq * 2,
+        startTime: t + 0.02,
+        duration: 0.24,
+        peakGain: 0.032 + idx * 0.004,
+        attack: 0.008,
+        sources,
+      });
+    });
+  }
+
+  /**
+   * Beat 2 / Beat 3 resonance pulse scaled cleanly from cyan-blue -> mystic purple -> radiant gold.
+   */
+  playPackIntroCharge(tier: PackIntroAudioTier): void {
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return;
+    this.lastSeTimestampMs = Date.now();
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const dest = this.ensurePackIntroBus(ctx);
+    if (!dest) return;
+
+    const now = ctx.currentTime + 0.01;
+    const sources = this.activePackIntroSources;
+
+    if (tier === 'blue') {
+      // Crisp cyan-blue crystalline energy pulse
+      this.playKick(dest, now, 0.24, sources);
+      this.playFilteredNoise(dest, now + 0.02, 0.28, 0.08, 'bandpass', 3200, 1.4, sources);
+      const blueChord = [523.25, 659.25, 783.99, 1174.66]; // C5 E5 G5 D6
+      blueChord.forEach((f, idx) => {
+        this.playTone({
+          dest,
+          type: idx < 2 ? 'triangle' : 'sine',
+          freq: f,
+          startTime: now + idx * 0.06,
+          duration: 0.85,
+          peakGain: idx === 3 ? 0.13 : 0.14,
+          attack: 0.02,
+          filterFreq: 3400,
+          sources,
+        });
+      });
+      this.playTone({
+        dest,
+        type: 'sine',
+        freq: 1567.98,
+        endFreq: 2093.0,
+        startTime: now + 0.28,
+        duration: 0.72,
+        peakGain: 0.075,
+        attack: 0.04,
+        sources,
+      });
+      return;
+    }
+
+    if (tier === 'purple') {
+      // Mystic royal purple arcane resonance + electric crackle shimmer
+      this.playKick(dest, now, 0.34, sources);
+      this.playFilteredNoise(dest, now + 0.03, 0.36, 0.12, 'bandpass', 2400, 1.1, sources);
+      this.playFilteredNoise(dest, now + 0.16, 0.22, 0.09, 'highpass', 5200, 0.9, sources);
+      // Deep pulsing arcane fifth foundation (A2 + E3)
+      this.playTone({
+        dest,
+        type: 'triangle',
+        freq: 110.0,
+        startTime: now,
+        duration: 1.35,
+        peakGain: 0.18,
+        attack: 0.03,
+        filterFreq: 680,
+        sources,
+      });
+      this.playTone({
+        dest,
+        type: 'triangle',
+        freq: 164.81,
+        startTime: now + 0.03,
+        duration: 1.25,
+        peakGain: 0.13,
+        attack: 0.03,
+        filterFreq: 980,
+        sources,
+      });
+      // Rich mystical minor-9th chord (A4 -> C5 -> E5 -> B5 -> E6)
+      const purpleNotes = [440.0, 523.25, 659.25, 987.77, 1318.51];
+      purpleNotes.forEach((f, idx) => {
+        this.playTone({
+          dest,
+          type: idx < 2 ? 'sawtooth' : 'sine',
+          freq: f,
+          startTime: now + idx * 0.065,
+          duration: 1.1,
+          peakGain: idx < 2 ? 0.09 : 0.15,
+          attack: 0.025,
+          filterFreq: idx < 2 ? 1900 : undefined,
+          sources,
+        });
+      });
+      this.playTone({
+        dest,
+        type: 'sine',
+        freq: 1975.53,
+        startTime: now + 0.35,
+        duration: 0.75,
+        peakGain: 0.08,
+        attack: 0.02,
+        sources,
+      });
+      return;
+    }
+
+    // tier === 'gold': Radiant golden brass + gleaming bell swell
+    this.playKick(dest, now, 0.42, sources);
+    this.playFilteredNoise(dest, now + 0.02, 0.42, 0.14, 'bandpass', 3600, 0.9, sources);
+    // Warm resonant foundation (C3 + G3)
+    this.playTone({
+      dest,
+      type: 'triangle',
+      freq: 130.81,
+      startTime: now,
+      duration: 1.55,
+      peakGain: 0.22,
+      attack: 0.03,
+      filterFreq: 860,
+      sources,
+    });
+    this.playTone({
+      dest,
+      type: 'triangle',
+      freq: 196.0,
+      startTime: now + 0.02,
+      duration: 1.48,
+      peakGain: 0.16,
+      attack: 0.03,
+      filterFreq: 1200,
+      sources,
+    });
+    // Radiant golden brass chord swell (C4, G4, C5, E5, G5)
+    const goldBrass = [261.63, 392.0, 523.25, 659.25, 783.99];
+    goldBrass.forEach((f, idx) => {
+      this.playTone({
+        dest,
+        type: idx < 3 ? 'sawtooth' : 'triangle',
+        freq: f,
+        startTime: now + 0.04 + idx * 0.045,
+        duration: 1.35,
+        peakGain: idx < 3 ? 0.085 : 0.13,
+        attack: 0.055,
+        filterFreq: 2150,
+        sources,
+      });
+    });
+    // Gleaming golden bells (C6 -> E6 -> G6 -> B6 -> C7)
+    const goldBells = [1046.5, 1318.51, 1567.98, 1975.53, 2093.0];
+    goldBells.forEach((f, idx) => {
+      this.playTone({
+        dest,
+        type: 'sine',
+        freq: f,
+        startTime: now + 0.18 + idx * 0.075,
+        duration: 0.92,
+        peakGain: 0.14 - idx * 0.01,
+        attack: 0.008,
+        sources,
+      });
+    });
+  }
+
+  /**
+   * Beat 3 UR Climax: Majestic golden arpeggio + sub-boom + sparkling high bells!
+   */
+  playPackIntroUrFanfare(): void {
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return;
+    this.lastSeTimestampMs = Date.now();
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const dest = this.ensurePackIntroBus(ctx);
+    if (!dest) return;
+
+    const now = ctx.currentTime + 0.01;
+    const sources = this.activePackIntroSources;
+
+    // 1. Epic sub-boom impact + radiant air shimmer
+    this.playKick(dest, now, 0.52, sources);
+    this.playTone({
+      dest,
+      type: 'sine',
+      freq: 112,
+      endFreq: 38,
+      startTime: now,
+      duration: 0.55,
+      peakGain: 0.34,
+      attack: 0.004,
+      sources,
+    });
+    this.playFilteredNoise(dest, now, 0.48, 0.18, 'highpass', 3600, 0.75, sources);
+
+    // 2. Majestic golden brass sanctuary chord (C3 + G3 + C4 + E4 + G4 + B4 + C5)
+    const sanctuary = [130.81, 196.0, 261.63, 329.63, 392.0, 493.88, 523.25];
+    sanctuary.forEach((f, idx) => {
+      this.playTone({
+        dest,
+        type: idx < 2 ? 'triangle' : 'sawtooth',
+        freq: f,
+        startTime: now + 0.04 + idx * 0.025,
+        duration: 1.75,
+        peakGain: idx < 2 ? 0.18 : 0.078,
+        attack: 0.05,
+        filterFreq: idx < 2 ? 920 : 2400,
+        sources,
+      });
+    });
+
+    // 3. Spine-tingling ascending golden arpeggio (C5 -> E5 -> G5 -> B5 -> C6 -> D6 -> E6 -> G6 -> C7)
+    const goldenArp = [523.25, 659.25, 783.99, 987.77, 1046.5, 1174.66, 1318.51, 1567.98, 2093.0];
+    goldenArp.forEach((f, idx) => {
+      const t = now + 0.06 + idx * 0.065;
+      this.playTone({
+        dest,
+        type: idx < 4 ? 'triangle' : 'sine',
+        freq: f,
+        startTime: t,
+        duration: 0.75 + idx * 0.06,
+        peakGain: idx >= 7 ? 0.21 : 0.17,
+        attack: 0.005,
+        filterFreq: idx < 4 ? 3800 : undefined,
+        sources,
+      });
+    });
+
+    // 4. Sparkling high golden bell cascade tail
+    const sparkleBells = [1567.98, 1975.53, 2349.32, 2637.02, 3135.96, 2093.0];
+    sparkleBells.forEach((f, idx) => {
+      this.playTone({
+        dest,
+        type: 'sine',
+        freq: f,
+        startTime: now + 0.72 + idx * 0.11,
+        duration: 0.62,
+        peakGain: 0.095 - idx * 0.006,
+        attack: 0.006,
+        sources,
+      });
+    });
+  }
+
+  /**
+   * Beat 4 (7.8s): Tactile crisp low-thump + crystal lock-in as the booster pack lands on stage.
+   */
+  playPackLanding(): void {
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return;
+    this.lastSeTimestampMs = Date.now();
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const dest = this.ensurePackIntroBus(ctx);
+    if (!dest) return;
+
+    const now = ctx.currentTime + 0.005;
+    const sources = this.activePackIntroSources;
+
+    // Tactile low-end stage impact thump
+    this.playKick(dest, now, 0.44, sources);
+    this.playTone({
+      dest,
+      type: 'sine',
+      freq: 132,
+      endFreq: 44,
+      startTime: now,
+      duration: 0.18,
+      peakGain: 0.3,
+      attack: 0.002,
+      sources,
+    });
+    // Crisp metallic/foil settle snap
+    this.playFilteredNoise(dest, now + 0.008, 0.085, 0.15, 'bandpass', 2900, 1.3, sources);
+    // Clean crystalline lock-in chime (D6 -> A6)
+    this.playTone({
+      dest,
+      type: 'triangle',
+      freq: 1174.66,
+      startTime: now + 0.03,
+      duration: 0.2,
+      peakGain: 0.16,
+      attack: 0.003,
+      filterFreq: 3600,
+      sources,
+    });
+    this.playTone({
+      dest,
+      type: 'sine',
+      freq: 1760.0,
+      startTime: now + 0.075,
+      duration: 0.32,
+      peakGain: 0.18,
+      attack: 0.003,
+      sources,
+    });
   }
 }
 

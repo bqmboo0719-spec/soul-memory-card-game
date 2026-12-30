@@ -400,6 +400,39 @@ describe('Rich Multi-Layer 3-Track BGM Compositions & Audio Engine', () => {
     expect(() => engine.playAttackClash()).not.toThrow();
     expect(() => engine.playUnitDestroy()).not.toThrow();
 
+    // Cinematic pack summoning intro soundscape methods synthesize cleanly & scale richness by tier
+    const oscBeforeSwell = ctx.oscillators.length;
+    engine.playPackIntroSwell();
+    expect(ctx.oscillators.length - oscBeforeSwell).toBeGreaterThan(6);
+
+    const oscBeforeBlueCharge = ctx.oscillators.length;
+    engine.playPackIntroCharge('blue');
+    const blueChargeOscs = ctx.oscillators.length - oscBeforeBlueCharge;
+
+    const oscBeforePurpleCharge = ctx.oscillators.length;
+    engine.playPackIntroCharge('purple');
+    const purpleChargeOscs = ctx.oscillators.length - oscBeforePurpleCharge;
+
+    const oscBeforeGoldCharge = ctx.oscillators.length;
+    engine.playPackIntroCharge('gold');
+    const goldChargeOscs = ctx.oscillators.length - oscBeforeGoldCharge;
+
+    expect(blueChargeOscs).toBeGreaterThan(0);
+    expect(purpleChargeOscs).toBeGreaterThan(blueChargeOscs);
+    expect(goldChargeOscs).toBeGreaterThan(purpleChargeOscs);
+
+    const oscBeforeUrFanfare = ctx.oscillators.length;
+    engine.playPackIntroUrFanfare();
+    expect(ctx.oscillators.length - oscBeforeUrFanfare).toBeGreaterThan(12);
+
+    const oscBeforeLanding = ctx.oscillators.length;
+    engine.playPackLanding();
+    expect(ctx.oscillators.length - oscBeforeLanding).toBeGreaterThan(2);
+
+    // Stopping intro audio cleanly stops active sources & disconnects intro bus without leaks
+    expect(() => engine.stopPackIntroAudio()).not.toThrow();
+    vi.advanceTimersByTime(80);
+
     // Respects SE mute cleanly
     engine.setSeMuted(true);
     const oscWhileSeMuted = ctx.oscillators.length;
@@ -410,6 +443,12 @@ describe('Rich Multi-Layer 3-Track BGM Compositions & Audio Engine', () => {
     engine.playLifeHeal();
     engine.playAttackClash();
     engine.playUnitDestroy();
+    engine.playPackIntroSwell();
+    engine.playPackIntroCharge('blue');
+    engine.playPackIntroCharge('purple');
+    engine.playPackIntroCharge('gold');
+    engine.playPackIntroUrFanfare();
+    engine.playPackLanding();
     expect(ctx.oscillators.length).toBe(oscWhileSeMuted);
     engine.setSeMuted(false);
 
@@ -445,5 +484,14 @@ describe('Rich Multi-Layer 3-Track BGM Compositions & Audio Engine', () => {
     expect(() => soundEngine.playLifeHeal()).not.toThrow();
     expect(() => soundEngine.playAttackClash()).not.toThrow();
     expect(() => soundEngine.playUnitDestroy()).not.toThrow();
+
+    // All 4 cinematic pack intro SFX methods + cleanup are 100% Node/SSR-safe
+    expect(() => soundEngine.playPackIntroSwell()).not.toThrow();
+    expect(() => soundEngine.playPackIntroCharge('blue')).not.toThrow();
+    expect(() => soundEngine.playPackIntroCharge('purple')).not.toThrow();
+    expect(() => soundEngine.playPackIntroCharge('gold')).not.toThrow();
+    expect(() => soundEngine.playPackIntroUrFanfare()).not.toThrow();
+    expect(() => soundEngine.playPackLanding()).not.toThrow();
+    expect(() => soundEngine.stopPackIntroAudio()).not.toThrow();
   });
 });

@@ -17,7 +17,12 @@ import {
 } from '../src/components/DeckBuilder';
 import { OpeningPackItem, PackOpeningModal } from '../src/components/PackOpeningModal';
 import { ShopView } from '../src/components/ShopView';
-import { createDefaultProfile, PACK_INFO_MAP, PlayerProfile } from '../src/store/collection';
+import {
+  createDefaultProfile,
+  getPackDropRates,
+  PACK_INFO_MAP,
+  PlayerProfile,
+} from '../src/store/collection';
 
 const INDEX_CSS = fs.readFileSync(
   path.resolve(__dirname, '../src/index.css'),
@@ -465,5 +470,59 @@ describe('In-Deck Blue Card Rim Scoping (DeckBuilder Only & Currently Edited Dec
 
     // 5. CSS rule check
     expect(INDEX_CSS).toContain('.tcg-card.card-in-current-deck');
+  });
+});
+
+describe('ShopView Drop Rate Details Modal Unclipped Scroll Layout', () => {
+  it('renders dedicated scrollable modal body with all UR/SR/R/C groups and every card unclipped across 120-card standard and 40-card color packs', () => {
+    const profile = createDefaultProfile();
+
+    for (const packId of ['standard', 'red_blue'] as const) {
+      const rates = getPackDropRates(packId);
+      const html = renderToStaticMarkup(
+        React.createElement(ShopView, {
+          profile,
+          onUpdateProfile: () => {},
+          initialRateModalPack: packId,
+        })
+      );
+
+      expect(html).toContain('data-testid="pack-rate-modal"');
+      expect(html).toContain('data-testid="pack-rate-modal-body"');
+      expect(html).toContain('class="pack-rate-modal-body"');
+      expect(html).toContain('class="pack-rate-rarity-filters"');
+
+      // All 4 rarity groups (UR / SR / R / C) render in full by default
+      for (const rarity of ['UR', 'SR', 'R', 'C'] as const) {
+        expect(html).toContain(`data-rate-rarity-group="${rarity}"`);
+      }
+
+      // Exact count of card rows matches every card in the pack pool (120 for standard, 40 for color packs)
+      const rowMatches = html.match(/class="pack-rate-card-row"/g) ?? [];
+      expect(rowMatches.length).toBe(rates.totalCardsInPool);
+      expect(html).not.toContain('SOUL MEMORY');
+      expect(html).not.toContain('メモリー');
+    }
+  });
+
+  it('enforces unclipped flex-column modal body scrolling and non-shrinking overflow-visible rarity groups in CSS', () => {
+    const modalBlock = INDEX_CSS.match(/\.pack-rate-modal\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(modalBlock).toContain('display: flex');
+    expect(modalBlock).toContain('flex-direction: column');
+    expect(modalBlock).toContain('max-height: 88vh');
+
+    const bodyBlock = INDEX_CSS.match(/\.pack-rate-modal-body\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(bodyBlock).toMatch(/flex:\s*1\b/);
+    expect(bodyBlock).toContain('min-height: 0');
+    expect(bodyBlock).toContain('overflow-y: auto');
+
+    const groupsBlock = INDEX_CSS.match(/\.pack-rate-card-groups\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(groupsBlock).toContain('overflow: visible');
+    expect(groupsBlock).not.toContain('max-height: 300px');
+
+    const groupBlock = INDEX_CSS.match(/\.pack-rate-card-group\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(groupBlock).toContain('flex-shrink: 0');
+    expect(groupBlock).toContain('height: auto');
+    expect(groupBlock).toContain('overflow: visible');
   });
 });

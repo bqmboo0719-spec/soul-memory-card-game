@@ -14,8 +14,46 @@ import { getEffectiveSoulReq } from '../../shared/engine';
 import { BASE_COLORS, COLOR_META, Rarity } from '../../shared/types';
 import { soundEngine } from '../audio/sound';
 import { PackResultCard, PackType } from '../store/collection';
+import { loadSettings } from '../store/settings';
 import { CardBack } from './CardBack';
 import { CardView } from './CardView';
+import {
+  determinePackIntroPlan,
+  getIntroBeatCopy,
+  getIntroVisualTierForBeat,
+  PACK_INTRO_BEATS_REDUCED,
+  PACK_INTRO_BEATS_STANDARD,
+  PACK_INTRO_DURATION_MS,
+  PACK_INTRO_REDUCED_DURATION_MS,
+  PACK_INTRO_UR_DIRECT_CHANCE,
+  PackIntroBeat,
+  PackIntroBeatCopy,
+  PackIntroBeatTimings,
+  PackIntroColorTier,
+  PackIntroPlan,
+  PackIntroPlanOptions,
+  PackIntroVariant,
+} from './packIntro';
+
+export {
+  determinePackIntroPlan,
+  getIntroBeatCopy,
+  getIntroVisualTierForBeat,
+  PACK_INTRO_BEATS_REDUCED,
+  PACK_INTRO_BEATS_STANDARD,
+  PACK_INTRO_DURATION_MS,
+  PACK_INTRO_REDUCED_DURATION_MS,
+  PACK_INTRO_UR_DIRECT_CHANCE,
+};
+export type {
+  PackIntroBeat,
+  PackIntroBeatCopy,
+  PackIntroBeatTimings,
+  PackIntroColorTier,
+  PackIntroPlan,
+  PackIntroPlanOptions,
+  PackIntroVariant,
+};
 
 export interface OpeningPackItem {
   packType: PackType;
@@ -28,6 +66,7 @@ export interface OpeningPackItem {
 }
 
 export type PackOpeningStage =
+  | 'intro'
   | 'sealed'
   | 'tearing'
   | 'revealing'
@@ -339,6 +378,8 @@ export interface PackOpeningModalProps {
   rng?: () => number;
   upgradeChance?: number;
   initialStage?: PackOpeningStage;
+  initialIntroBeat?: PackIntroBeat;
+  reducedMotion?: boolean;
   initialRevealedIndices?: number[];
   initialPackIndex?: number;
 }
@@ -358,12 +399,36 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   contextLabel = 'パック開封',
   rng = Math.random,
   upgradeChance = DEFAULT_UPGRADE_CHANCE,
-  initialStage = 'sealed',
+  initialStage = 'intro',
+  initialIntroBeat = 1,
+  reducedMotion,
   initialRevealedIndices,
   initialPackIndex = 0,
 }) => {
   const safeInitialPackIdx =
     packs.length > 0 ? Math.max(0, Math.min(packs.length - 1, initialPackIndex)) : 0;
+
+  const effectiveReducedMotion = useMemo(() => {
+    if (typeof reducedMotion === 'boolean') return reducedMotion;
+    if (loadSettings().reducedMotion) return true;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      try {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }, [reducedMotion]);
+
+  const [introPlan] = useState<PackIntroPlan>(() =>
+    determinePackIntroPlan(
+      packs.map((p) => p.pulled.map((entry) => entry.card)),
+      rng,
+      { reducedMotion: effectiveReducedMotion }
+    )
+  );
+  const [introBeat, setIntroBeat] = useState<PackIntroBeat>(initialIntroBeat);
 
   const [currentPackIndex, setCurrentPackIndex] = useState<number>(safeInitialPackIdx);
   const [stage, setStage] = useState<PackOpeningStage>(initialStage);
@@ -388,7 +453,9 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   const [slashDirection, setSlashDirection] = useState<PackSweepDirection>('ltr');
   const [isDraggingPack, setIsDraggingPack] = useState<boolean>(false);
   const [isSwipingCards, setIsSwipingCards] = useState<boolean>(false);
-  const [stageFlashRarity, setStageFlashRarity] = useState<Rarity | 'upgrade' | null>(null);
+  const [stageFlashRarity, setStageFlashRarity] = useState<
+    Rarity | 'upgrade' | 'intro-gold' | 'intro-purple' | null
+  >(null);
   const [isRevealingAll, setIsRevealingAll] = useState<boolean>(false);
 
   const timersRef = useRef<number[]>([]);
@@ -434,6 +501,7 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   useEffect(() => {
     return () => {
       clearAllTimers();
+      soundEngine.stopPackIntroAudio();
     };
   }, [clearAllTimers]);
 
@@ -473,7 +541,7 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   const anyUpgrading = slots.some((s) => s.upgrading);
 
   const triggerStageFlash = useCallback(
-    (kind: Rarity | 'upgrade', durationMs = 520) => {
+    (kind: Rarity | 'upgrade' | 'intro-gold' | 'intro-purple', durationMs = 520) => {
       setStageFlashRarity(kind);
       scheduleTimer(() => {
         setStageFlashRarity((prev) => (prev === kind ? null : prev));
@@ -481,6 +549,71 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
     },
     [scheduleTimer]
   );
+
+  // Stage 0 (~9.6s Cinematic Pack Summoning Intro): runs ONCE at session start
+  useEffect(() => {
+    if (stage !== 'intro' || packs.length === 0) return;
+
+    const { beats } = introPlan;
+    setIntroBeat(1);
+    soundEngine.playPackIntroSwell();
+
+    // Beat 2 (2.6s): Rarity Resonance & Tension
+    scheduleTimer(() => {
+      setIntroBeat(2);
+      soundEngine.playPackIntroCharge(introPlan.initialTier);
+    }, beats.beat2StartMs);
+
+    // Beat 3 (5.2s): Awakening / Golden Pillar or Fake-out Reversal + Pack Descent
+    scheduleTimer(() => {
+      setIntroBeat(3);
+      if (introPlan.variant === 'ur-fakeout') {
+        soundEngine.playPackUpgrade();
+        triggerStageFlash('upgrade', 620);
+        scheduleTimer(() => {
+          soundEngine.playPackIntroUrFanfare();
+          triggerStageFlash('intro-gold', 900);
+        }, introPlan.reducedMotion ? 110 : 260);
+      } else if (introPlan.variant === 'ur-gold') {
+        soundEngine.playPackIntroUrFanfare();
+        triggerStageFlash('intro-gold', 900);
+      } else if (introPlan.variant === 'sr-purple') {
+        soundEngine.playPackIntroCharge('purple');
+        triggerStageFlash('intro-purple', 620);
+      } else {
+        soundEngine.playPackIntroCharge('blue');
+      }
+    }, beats.beat3StartMs);
+
+    // Beat 4 (7.8s): Pack Landing & Shockwave Handoff
+    scheduleTimer(() => {
+      setIntroBeat(4);
+      soundEngine.playPackLanding();
+    }, beats.beat4StartMs);
+
+    // Handoff (9.6s): Smooth automatic transition to interactive Stage 1 (sealed)
+    scheduleTimer(() => {
+      setStage((curr) => (curr === 'intro' ? 'sealed' : curr));
+    }, beats.totalDurationMs);
+
+    return () => {
+      clearAllTimers();
+    };
+  }, [stage, packs.length, introPlan, scheduleTimer, clearAllTimers, triggerStageFlash]);
+
+  const handleSkipIntro = useCallback(() => {
+    if (stage !== 'intro') return;
+    clearAllTimers();
+    soundEngine.stopPackIntroAudio();
+    setStageFlashRarity(null);
+    setStage('sealed');
+  }, [stage, clearAllTimers]);
+
+  const handleCloseModal = useCallback(() => {
+    clearAllTimers();
+    soundEngine.stopPackIntroAudio();
+    onClose();
+  }, [clearAllTimers, onClose]);
 
   // Stage 1 -> Stage 2: Tear open the sealed booster pack
   const handleTearPack = useCallback(() => {
@@ -890,6 +1023,7 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   // Top-right Skip button: immediately jump to results without losing any cards
   const handleSkip = useCallback(() => {
     clearAllTimers();
+    soundEngine.stopPackIntroAudio();
     setIsRevealingAll(false);
     setIsDraggingPack(false);
     setIsSwipingCards(false);
@@ -967,13 +1101,21 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   if (!currentPack) return null;
 
   const isMultiPack = packs.length > 1;
-  const showSkipButton = stage !== 'batchSummary' && !(stage === 'complete' && !isMultiPack);
+  const showSkipButton =
+    stage !== 'intro' && stage !== 'batchSummary' && !(stage === 'complete' && !isMultiPack);
+  const activeIntroTier = getIntroVisualTierForBeat(introPlan, introBeat);
+  const introCopy = getIntroBeatCopy(introPlan, introBeat);
+  const sealedLingeringTier = currentPackIndex === 0 ? introPlan.finalTier : 'blue';
+  const showFakeoutReversal = introPlan.isFakeout && introBeat >= 3;
+  const showUrSignal =
+    (introPlan.variant === 'ur-gold' && introBeat >= 2) ||
+    (introPlan.variant === 'ur-fakeout' && introBeat >= 3);
 
   return (
     <div
       className={`pack-theater-backdrop ${
         stageFlashRarity ? `stage-flash-${stageFlashRarity.toLowerCase()}` : ''
-      }`}
+      } ${stage === 'intro' ? `is-intro-stage intro-tier-${activeIntroTier}` : ''}`}
       data-pack-modal="true"
       data-pack-stage={stage}
       role="dialog"
@@ -984,7 +1126,14 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
       <div
         className="pack-theater-ambient"
         style={{
-          background: `radial-gradient(circle at 50% 44%, ${currentPack.border}33 0%, rgba(15,23,42,0.2) 48%, rgba(2,6,18,0.96) 100%)`,
+          background:
+            stage === 'intro'
+              ? activeIntroTier === 'gold'
+                ? 'radial-gradient(circle at 50% 42%, rgba(250, 204, 21, 0.34) 0%, rgba(180, 83, 9, 0.16) 38%, rgba(2, 6, 18, 0.98) 100%)'
+                : activeIntroTier === 'purple'
+                ? 'radial-gradient(circle at 50% 42%, rgba(168, 85, 247, 0.32) 0%, rgba(76, 29, 149, 0.18) 40%, rgba(2, 6, 18, 0.98) 100%)'
+                : 'radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.28) 0%, rgba(14, 116, 144, 0.14) 40%, rgba(2, 6, 18, 0.98) 100%)'
+              : `radial-gradient(circle at 50% 44%, ${currentPack.border}33 0%, rgba(15,23,42,0.2) 48%, rgba(2,6,18,0.96) 100%)`,
         }}
         aria-hidden="true"
       />
@@ -1006,6 +1155,27 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
         </div>
 
         <div className="pack-theater-topbar-right">
+          {stage === 'intro' && (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm pack-intro-skip-btn"
+                data-testid="pack-intro-skip-btn"
+                data-no-ui-se="true"
+                onClick={handleSkipIntro}
+              >
+                <SkipForward size={14} /> 演出スキップ
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm pack-skip-btn"
+                data-no-ui-se="true"
+                onClick={handleSkip}
+              >
+                <SkipForward size={14} /> すべてスキップ（結果へ）
+              </button>
+            </>
+          )}
           {showSkipButton && (
             <button
               type="button"
@@ -1020,12 +1190,368 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
             type="button"
             className="btn btn-sm pack-close-icon-btn"
             aria-label="パック開封を閉じる"
-            onClick={onClose}
+            onClick={handleCloseModal}
           >
             <X size={15} />
           </button>
         </div>
       </div>
+
+      {/* =================================================================
+          STAGE 0: ~9.6-SECOND CINEMATIC PACK SUMMONING INTRO SEQUENCE
+         ================================================================= */}
+      {stage === 'intro' && (
+        <div
+          className={`pack-intro-stage tier-${activeIntroTier} beat-${introBeat} variant-${introPlan.variant}`}
+          data-intro-stage="true"
+          data-intro-variant={introPlan.variant}
+          data-intro-highest-rarity={introPlan.highestRarity}
+          data-intro-beat={introBeat}
+          data-intro-tier={activeIntroTier}
+          data-intro-ur-signal={showUrSignal ? 'true' : 'false'}
+          data-intro-fakeout-triggered={showFakeoutReversal ? 'true' : 'false'}
+          data-intro-duration-ms={introPlan.totalDurationMs}
+        >
+          {/* Deep Cosmic Starfield & Speedlines */}
+          <div className="pack-intro-cosmos" aria-hidden="true">
+            <div className="pack-intro-starfield" />
+            <div className={`pack-intro-tier-glow tier-${activeIntroTier}`} />
+          </div>
+
+          {/* UR Starburst Rays (Gold only — no rainbow clutter!) */}
+          {activeIntroTier === 'gold' && introBeat >= 2 && (
+            <div
+              className={`pack-intro-gold-rays ${introBeat >= 3 ? 'is-awakened' : ''}`}
+              aria-hidden="true"
+            />
+          )}
+
+          {/* Vertical Summoning Pillar (Beat 3+: Blazing Gold / Royal Purple / Crisp Blue) */}
+          {introBeat >= 3 && (
+            <div
+              className={`pack-intro-pillar tier-${activeIntroTier} ${
+                introBeat === 4 ? 'is-settling' : ''
+              }`}
+              data-intro-pillar={activeIntroTier}
+              aria-hidden="true"
+            >
+              <div className="pack-intro-pillar-core" />
+              <div className="pack-intro-pillar-sheen" />
+              <div className="pack-intro-pillar-particles">
+                <span className="pillar-spark sp-1" />
+                <span className="pillar-spark sp-2" />
+                <span className="pillar-spark sp-3" />
+                <span className="pillar-spark sp-4" />
+                <span className="pillar-spark sp-5" />
+                <span className="pillar-spark sp-6" />
+                <span className="pillar-spark sp-7" />
+                <span className="pillar-spark sp-8" />
+              </div>
+            </div>
+          )}
+
+          {/* Fake-out Reversal: Lightning Crack & White-Gold Freeze-Flash at Beat 3 */}
+          {showFakeoutReversal && introBeat === 3 && (
+            <div
+              className="pack-intro-fakeout-fx"
+              data-intro-fakeout-crack="true"
+              aria-hidden="true"
+            >
+              <div className="pack-intro-reversal-flash" />
+              <svg
+                className="pack-intro-crack-svg"
+                viewBox="0 0 600 420"
+                fill="none"
+                preserveAspectRatio="none"
+              >
+                <path
+                  className="pack-intro-crack-glow"
+                  d="M72 24 L184 118 L152 146 L296 210 L264 242 L416 312 L386 342 L532 402"
+                  stroke="#facc15"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  className="pack-intro-crack-bolt"
+                  d="M72 24 L184 118 L152 146 L296 210 L264 242 L416 312 L386 342 L532 402"
+                  stroke="#ffffff"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  className="pack-intro-crack-branch"
+                  d="M296 210 L372 132 L438 112"
+                  stroke="#fef08a"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  className="pack-intro-crack-branch"
+                  d="M264 242 L176 296 L112 330"
+                  stroke="#fef08a"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+          )}
+
+          {/* Top Dramatic Premonition Callout Banner */}
+          <div className="pack-intro-banner-slot">
+            {introCopy.urBannerText && (
+              <div
+                className={`pack-intro-ur-banner font-display ${
+                  showFakeoutReversal ? 'is-fakeout-reversal' : 'is-ur-direct'
+                }`}
+                data-intro-ur-banner="true"
+              >
+                <Zap size={17} />
+                <span>{introCopy.urBannerText}</span>
+                <Zap size={17} />
+              </div>
+            )}
+          </div>
+
+          {/* Center Summoning Arena */}
+          <div className="pack-intro-arena">
+            {/* Rotating Geometric 6-Color Soul Energy Crest */}
+            <div
+              className={`pack-intro-crest-wrap tier-${activeIntroTier} beat-${introBeat}`}
+              aria-hidden="true"
+            >
+              <svg className="pack-intro-crest-svg" viewBox="0 0 260 260" fill="none">
+                <circle
+                  cx="130"
+                  cy="130"
+                  r="114"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeOpacity="0.65"
+                />
+                <circle
+                  cx="130"
+                  cy="130"
+                  r="96"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeDasharray="8 6"
+                  strokeOpacity="0.82"
+                />
+                <circle
+                  cx="130"
+                  cy="130"
+                  r="64"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeOpacity="0.72"
+                />
+                <polygon
+                  points="130,22 223,184 37,184"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeOpacity="0.7"
+                  fill="none"
+                />
+                <polygon
+                  points="130,238 223,76 37,76"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeOpacity="0.7"
+                  fill="none"
+                />
+                {/* 6-Color Soul Energy Attribute Nodes on Crest */}
+                {BASE_COLORS.map((color, idx) => {
+                  const angleRad = ((idx * 60 - 90) * Math.PI) / 180;
+                  const cx = 130 + Math.cos(angleRad) * 96;
+                  const cy = 130 + Math.sin(angleRad) * 96;
+                  return (
+                    <circle
+                      key={color}
+                      cx={cx}
+                      cy={cy}
+                      r="5.5"
+                      fill={COLOR_META[color].hex}
+                      stroke="#ffffff"
+                      strokeWidth="1.2"
+                    />
+                  );
+                })}
+              </svg>
+            </div>
+
+            {/* Beat 1: 6 Luminous Soul Energy Orbs Spiraling Inward */}
+            {introBeat === 1 && (
+              <div className="pack-intro-orbs-layer" aria-hidden="true">
+                {BASE_COLORS.map((color, idx) => (
+                  <span
+                    key={color}
+                    className={`pack-intro-orb orb-${idx}`}
+                    style={
+                      {
+                        '--orb-angle': `${idx * 60}deg`,
+                        '--orb-color': COLOR_META[color].hex,
+                        '--orb-delay': `${idx * 0.14}s`,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Central Converging Energy Core (Beats 1 - 2) */}
+            {introBeat <= 2 && (
+              <div className={`pack-intro-core tier-${activeIntroTier} beat-${introBeat}`} aria-hidden="true" />
+            )}
+
+            {/* Beat 2+: Expanding Resonance Rings */}
+            {introBeat >= 2 && (
+              <div className={`pack-intro-rings tier-${activeIntroTier}`} aria-hidden="true">
+                <span className="pack-intro-ring ring-1" />
+                <span className="pack-intro-ring ring-2" />
+                <span className="pack-intro-ring ring-3" />
+              </div>
+            )}
+
+            {/* Mystic Purple Lightning Arcs (SR Purple / Purple Fake-out Decoy) */}
+            {activeIntroTier === 'purple' && introBeat >= 2 && (
+              <svg
+                className="pack-intro-purple-arcs"
+                viewBox="0 0 320 320"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M44 102 L92 126 L78 156 L124 168"
+                  stroke="#d8b4fe"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M276 96 L224 128 L240 156 L196 170"
+                  stroke="#c084fc"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M96 270 L132 224 L152 240 L176 196"
+                  stroke="#e9d5ff"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M234 264 L198 218 L216 202 L182 182"
+                  stroke="#a855f7"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+
+            {/* Beat 4: Pack Landing Shockwave Ring */}
+            {introBeat === 4 && (
+              <div className={`pack-intro-landing-shockwave tier-${activeIntroTier}`} aria-hidden="true">
+                <span className="landing-wave w1" />
+                <span className="landing-wave w2" />
+              </div>
+            )}
+
+            {/* Beat 3 -> 4: Descending & Landing Sealed Pack Silhouette */}
+            {introBeat >= 3 && (
+              <div
+                className={`pack-intro-pack-vessel tier-${activeIntroTier} ${
+                  introBeat === 3 ? 'is-descending' : 'is-landed'
+                }`}
+                data-intro-pack-vessel="true"
+              >
+                <div className={`pack-intro-pack-aura tier-${activeIntroTier}`} aria-hidden="true" />
+                <div
+                  className="pack-intro-foil-preview"
+                  style={{
+                    background: currentPack.gradient,
+                    borderColor:
+                      activeIntroTier === 'gold'
+                        ? '#fde047'
+                        : activeIntroTier === 'purple'
+                        ? '#c084fc'
+                        : currentPack.border,
+                  }}
+                >
+                  <div className="pack-foil-crimp" aria-hidden="true" />
+                  <div className="pack-foil-holo-sheen" aria-hidden="true" />
+                  <div className="pack-foil-top-badge font-display">
+                    <Sparkles size={11} color="#fde047" />
+                    <span>SOUL ENERGY TCG</span>
+                  </div>
+                  <div className="pack-foil-emblem-wrap" aria-hidden="true">
+                    <svg className="pack-foil-emblem-svg" viewBox="0 0 120 120" fill="none">
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r="46"
+                        stroke={
+                          activeIntroTier === 'gold'
+                            ? '#fde047'
+                            : activeIntroTier === 'purple'
+                            ? '#c084fc'
+                            : currentPack.border
+                        }
+                        strokeWidth="2.2"
+                      />
+                      <path
+                        d="M60 14L82 60L60 106L38 60L60 14Z"
+                        stroke="#fef08a"
+                        strokeWidth="2"
+                        fill="rgba(255,255,255,0.1)"
+                      />
+                      <circle cx="60" cy="60" r="10" fill="#ffffff" fillOpacity="0.94" />
+                    </svg>
+                  </div>
+                  <div className="pack-foil-title-block">
+                    <div className="pack-foil-name">{currentPack.packName}</div>
+                    <div className="pack-foil-guarantees">5枚入り ・ 5枚目 R 以上確定</div>
+                  </div>
+                  <div className="pack-foil-bottom-crimp" aria-hidden="true" />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Cinematic Beat Caption & 4-Beat Timeline Indicator */}
+          <div className="pack-intro-caption-hud">
+            <div className={`pack-intro-kicker font-display tier-${activeIntroTier}`}>
+              {introCopy.kicker}
+            </div>
+            <h2 className={`pack-intro-title tier-${activeIntroTier}`}>{introCopy.title}</h2>
+            <p className="pack-intro-subtitle">{introCopy.subtitle}</p>
+            <div className="pack-intro-timeline" aria-hidden="true">
+              {([
+                { beat: 1 as PackIntroBeat, label: '01 収束' },
+                { beat: 2 as PackIntroBeat, label: '02 共鳴' },
+                { beat: 3 as PackIntroBeat, label: '03 覚醒' },
+                { beat: 4 as PackIntroBeat, label: '04 着地' },
+              ]).map((step) => (
+                <div
+                  key={step.beat}
+                  className={`pack-intro-step ${
+                    introBeat === step.beat
+                      ? `is-active tier-${activeIntroTier}`
+                      : introBeat > step.beat
+                      ? `is-done tier-${activeIntroTier}`
+                      : ''
+                  }`}
+                >
+                  <span className="pack-intro-step-bar" />
+                  <span className="pack-intro-step-label">{step.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =================================================================
           STAGE 1: SEALED PACK PRESENTATION & TEAR / SLASH
@@ -1045,7 +1571,17 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
           </div>
 
           {/* Interactive Sealed Foil Pack */}
-          <div className={`pack-foil-arena ${stage === 'tearing' ? 'is-tearing' : ''}`}>
+          <div
+            className={`pack-foil-arena ${stage === 'tearing' ? 'is-tearing' : ''} ${
+              sealedLingeringTier !== 'blue' ? `pack-sealed-aura-${sealedLingeringTier}` : ''
+            }`}
+          >
+            {sealedLingeringTier !== 'blue' && stage === 'sealed' && (
+              <div
+                className={`pack-sealed-lingering-halo tier-${sealedLingeringTier}`}
+                aria-hidden="true"
+              />
+            )}
             {/* Shockwave & Flash layers during tear */}
             {stage === 'tearing' && (
               <>

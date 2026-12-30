@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Coins, Info, Layers, PackageOpen, Sparkles, Ticket, X } from 'lucide-react';
-import { COLOR_META } from '../../shared/types';
+import { COLOR_META, Rarity } from '../../shared/types';
 import {
   buyPackWithTicketOrCoins,
   formatDropRatePercent,
@@ -40,6 +40,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
 }) => {
   const [openingSession, setOpeningSession] = useState<ShopOpeningSession | null>(null);
   const [rateModalPack, setRateModalPack] = useState<PackType | null>(initialRateModalPack);
+  const [rateRarityFilter, setRateRarityFilter] = useState<'ALL' | Rarity>('ALL');
 
   const stats = getCollectionStats(profile);
   const totalTickets = getTotalPackTickets(profile);
@@ -362,138 +363,172 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       ? { borderColor: p.border }
                       : undefined
                   }
-                  onClick={() => setRateModalPack(p.id)}
+                  onClick={() => {
+                    setRateModalPack(p.id);
+                    setRateRarityFilter('ALL');
+                  }}
                 >
                   {p.shortName}
                 </button>
               ))}
             </div>
 
-            {/* Section 1: Rarity Summary Table */}
-            <div className="pack-rate-section">
-              <div className="pack-rate-section-title">
-                レアリティ別 提供割合（{activeRatePackInfo.name}）
-              </div>
-              <div className="pack-rate-table-wrap">
-                <table className="pack-rate-table">
-                  <thead>
-                    <tr>
-                      <th>レア度</th>
-                      <th>収録種数</th>
-                      <th>通常枠 (1〜4枚目)</th>
-                      <th>1枚あたり (通常)</th>
-                      <th>5枚目 (R以上確定)</th>
-                      <th>1枚あたり (確定)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeRateDetail.orderedRarities.map((row) => (
-                      <tr key={row.rarity}>
-                        <td>
-                          <span className={`rarity-badge rarity-${row.rarity}`}>
-                            {row.rarity}
-                          </span>
-                        </td>
-                        <td>{row.cardCount}種</td>
-                        <td className="rate-num">
-                          {formatDropRatePercent(row.normalSlotRate, 1)}
-                        </td>
-                        <td className="rate-num rate-sub">
-                          {row.perCardNormalRate > 0
-                            ? `${row.perCardNormalRate.toFixed(3)}%`
-                            : '—'}
-                        </td>
-                        <td className="rate-num">
-                          {formatDropRatePercent(row.guaranteedSlotRate, 1)}
-                        </td>
-                        <td className="rate-num rate-sub">
-                          {row.perCardGuaranteedRate > 0
-                            ? `${row.perCardGuaranteedRate.toFixed(3)}%`
-                            : '—'}
-                        </td>
+            {/* Dedicated Scrollable Modal Body (prevents flex squishing & vertical clipping) */}
+            <div className="pack-rate-modal-body" data-testid="pack-rate-modal-body">
+              {/* Section 1: Rarity Summary Table */}
+              <div className="pack-rate-section">
+                <div className="pack-rate-section-title">
+                  レアリティ別 提供割合（{activeRatePackInfo.name}）
+                </div>
+                <div className="pack-rate-table-wrap">
+                  <table className="pack-rate-table">
+                    <thead>
+                      <tr>
+                        <th>レア度</th>
+                        <th>収録種数</th>
+                        <th>通常枠 (1〜4枚目)</th>
+                        <th>1枚あたり (通常)</th>
+                        <th>5枚目 (R以上確定)</th>
+                        <th>1枚あたり (確定)</th>
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td>合計</td>
-                      <td>{activeRateDetail.totalCardsInPool}種</td>
-                      <td className="rate-num">
-                        {formatDropRatePercent(activeRateDetail.normalSlotTotal, 1)}
-                      </td>
-                      <td className="rate-num rate-sub">—</td>
-                      <td className="rate-num">
-                        {formatDropRatePercent(activeRateDetail.guaranteedSlotTotal, 1)}
-                      </td>
-                      <td className="rate-num rate-sub">—</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
-
-            {/* Section 2: Per-Card Drop Rates Grouped by Rarity */}
-            <div className="pack-rate-section">
-              <div className="pack-rate-section-title">
-                収録カード別 1枚あたり排出率
-              </div>
-              <div className="pack-rate-card-groups">
-                {activeRateDetail.orderedRarities.map((group) => (
-                  <div key={group.rarity} className="pack-rate-card-group">
-                    <div className="pack-rate-group-header">
-                      <span className={`rarity-badge rarity-${group.rarity}`}>
-                        {group.rarity}
-                      </span>
-                      <span className="pack-rate-group-meta">
-                        {group.cardCount}種 ／ 通常枠 合計
-                        {formatDropRatePercent(group.normalSlotRate, 1)}（1枚あたり{' '}
-                        {group.perCardNormalRate.toFixed(3)}%）／ 確定枠 合計
-                        {formatDropRatePercent(group.guaranteedSlotRate, 1)}
-                        {group.perCardGuaranteedRate > 0
-                          ? `（1枚あたり ${group.perCardGuaranteedRate.toFixed(3)}%）`
-                          : ''}
-                      </span>
-                    </div>
-                    <div className="pack-rate-card-list">
-                      {group.cards.map((card) => (
-                        <div key={card.id} className="pack-rate-card-row">
-                          <div className="pack-rate-card-info">
-                            <span
-                              className="soul-dot"
-                              style={{
-                                background:
-                                  card.color === 'rainbow'
-                                    ? COLOR_META[card.color].bgGrad
-                                    : COLOR_META[card.color].hex,
-                                flexShrink: 0,
-                              }}
-                            />
-                            <span className="pack-rate-card-cost">C{card.cost}</span>
-                            <span className="pack-rate-card-name">{card.name}</span>
-                          </div>
-                          <div className="pack-rate-card-odds">
-                            <span>通常 {group.perCardNormalRate.toFixed(3)}%</span>
-                            <span>
-                              確定{' '}
-                              {group.perCardGuaranteedRate > 0
-                                ? `${group.perCardGuaranteedRate.toFixed(3)}%`
-                                : '—'}
+                    </thead>
+                    <tbody>
+                      {activeRateDetail.orderedRarities.map((row) => (
+                        <tr key={row.rarity}>
+                          <td>
+                            <span className={`rarity-badge rarity-${row.rarity}`}>
+                              {row.rarity}
                             </span>
-                          </div>
-                        </div>
+                          </td>
+                          <td>{row.cardCount}種</td>
+                          <td className="rate-num">
+                            {formatDropRatePercent(row.normalSlotRate, 1)}
+                          </td>
+                          <td className="rate-num rate-sub">
+                            {row.perCardNormalRate > 0
+                              ? `${row.perCardNormalRate.toFixed(3)}%`
+                              : '—'}
+                          </td>
+                          <td className="rate-num">
+                            {formatDropRatePercent(row.guaranteedSlotRate, 1)}
+                          </td>
+                          <td className="rate-num rate-sub">
+                            {row.perCardGuaranteedRate > 0
+                              ? `${row.perCardGuaranteedRate.toFixed(3)}%`
+                              : '—'}
+                          </td>
+                        </tr>
                       ))}
-                    </div>
-                  </div>
-                ))}
+                    </tbody>
+                    <tfoot>
+                      <tr>
+                        <td>合計</td>
+                        <td>{activeRateDetail.totalCardsInPool}種</td>
+                        <td className="rate-num">
+                          {formatDropRatePercent(activeRateDetail.normalSlotTotal, 1)}
+                        </td>
+                        <td className="rate-num rate-sub">—</td>
+                        <td className="rate-num">
+                          {formatDropRatePercent(activeRateDetail.guaranteedSlotTotal, 1)}
+                        </td>
+                        <td className="rate-num rate-sub">—</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
               </div>
-            </div>
 
-            <div className="pack-rate-footnote">
-              <div>
-                ※ 1〜4枚目は通常枠、5枚目はR以上確定枠として各枠ごとに独立抽選されます（同一パック内で同じカードが重複して排出される場合があります）。
+              {/* Section 2: Per-Card Drop Rates Grouped by Rarity */}
+              <div className="pack-rate-section">
+                <div className="pack-rate-section-head">
+                  <div className="pack-rate-section-title">
+                    収録カード別 1枚あたり排出率
+                  </div>
+                  <div
+                    className="pack-rate-rarity-filters"
+                    role="tablist"
+                    aria-label="レアリティ絞り込み"
+                  >
+                    {(['ALL', 'UR', 'SR', 'R', 'C'] as const).map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        role="tab"
+                        aria-selected={rateRarityFilter === tier}
+                        className={`pack-rate-rarity-tab ${
+                          rateRarityFilter === tier ? 'is-active' : ''
+                        } ${tier !== 'ALL' ? `tier-${tier.toLowerCase()}` : ''}`}
+                        onClick={() => setRateRarityFilter(tier)}
+                      >
+                        {tier === 'ALL' ? 'すべて' : tier}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="pack-rate-card-groups">
+                  {activeRateDetail.orderedRarities
+                    .filter((group) => rateRarityFilter === 'ALL' || group.rarity === rateRarityFilter)
+                    .map((group) => (
+                      <div
+                        key={group.rarity}
+                        className="pack-rate-card-group"
+                        data-rate-rarity-group={group.rarity}
+                      >
+                        <div className="pack-rate-group-header">
+                          <span className={`rarity-badge rarity-${group.rarity}`}>
+                            {group.rarity}
+                          </span>
+                          <span className="pack-rate-group-meta">
+                            {group.cardCount}種 ／ 通常枠 合計
+                            {formatDropRatePercent(group.normalSlotRate, 1)}（1枚あたり{' '}
+                            {group.perCardNormalRate.toFixed(3)}%）／ 確定枠 合計
+                            {formatDropRatePercent(group.guaranteedSlotRate, 1)}
+                            {group.perCardGuaranteedRate > 0
+                              ? `（1枚あたり ${group.perCardGuaranteedRate.toFixed(3)}%）`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="pack-rate-card-list">
+                          {group.cards.map((card) => (
+                            <div key={card.id} className="pack-rate-card-row">
+                              <div className="pack-rate-card-info">
+                                <span
+                                  className="soul-dot"
+                                  style={{
+                                    background:
+                                      card.color === 'rainbow'
+                                        ? COLOR_META[card.color].bgGrad
+                                        : COLOR_META[card.color].hex,
+                                    flexShrink: 0,
+                                  }}
+                                />
+                                <span className="pack-rate-card-cost">C{card.cost}</span>
+                                <span className="pack-rate-card-name">{card.name}</span>
+                              </div>
+                              <div className="pack-rate-card-odds">
+                                <span>通常 {group.perCardNormalRate.toFixed(3)}%</span>
+                                <span>
+                                  確定{' '}
+                                  {group.perCardGuaranteedRate > 0
+                                    ? `${group.perCardGuaranteedRate.toFixed(3)}%`
+                                    : '—'}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                </div>
               </div>
-              <div>
-                ※ 同一レアリティ内の収録カードはすべて均等確率で抽選されます。1枚あたりの数値は小数点第4位を四捨五入して表示しています。
+
+              <div className="pack-rate-footnote">
+                <div>
+                  ※ 1〜4枚目は通常枠、5枚目はR以上確定枠として各枠ごとに独立抽選されます（同一パック内で同じカードが重複して排出される場合があります）。
+                </div>
+                <div>
+                  ※ 同一レアリティ内の収録カードはすべて均等確率で抽選されます。1枚あたりの数値は小数点第4位を四捨五入して表示しています。
+                </div>
               </div>
             </div>
           </div>
