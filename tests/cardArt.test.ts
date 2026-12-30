@@ -27,7 +27,18 @@ const BATCH_1_TRUMP_UR_IDS = [
   'black_u12',
 ] as const;
 
-describe('Card Rename (red_u05 -> 剣豪武蔵) & Batch 1 Card Artwork System', () => {
+const BATCH_2_UR_IDS = [
+  'red_u13',
+  'blue_f03',
+  'green_u11',
+  'pink_s05',
+  'white_f03',
+  'black_s05',
+] as const;
+
+const ALL_UR_IDS = [...BATCH_1_TRUMP_UR_IDS, ...BATCH_2_UR_IDS] as const;
+
+describe('Card Rename (red_u05 -> 剣豪武蔵) & Full UR Card Artwork System (12/12 UR)', () => {
   it('renames red_u05 to 剣豪武蔵 while keeping all stats intact and leaving zero スカーレット references', () => {
     const musashi = CARD_MAP['red_u05'];
     expect(musashi).toBeDefined();
@@ -63,11 +74,18 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Batch 1 Card Artwork System', 
     expect(cardsTs).not.toContain('剣豪スカーレット');
   });
 
-  it('registers all 6 Batch-1 Class Trump URs with valid physical files in public/cards/ and supports SEC fallback', () => {
+  it('registers all 12 UR cards (Batch 1 + Batch 2) with valid physical files in public/cards/ and supports SEC fallback', () => {
     const publicDir = path.resolve(__dirname, '../public');
     const registeredIds = getRegisteredCardArtIds();
+    const allUrCards = ALL_CARDS.filter((c) => c.rarity === 'UR');
 
-    for (const id of BATCH_1_TRUMP_UR_IDS) {
+    expect(allUrCards).toHaveLength(12);
+    expect(registeredIds.length).toBeGreaterThanOrEqual(12);
+    expect(new Set(ALL_UR_IDS)).toEqual(new Set(allUrCards.map((c) => c.id)));
+
+    for (const card of allUrCards) {
+      const id = card.id;
+      expect(CARD_ART_REGISTRY[id]).toBeDefined();
       expect(registeredIds).toContain(id);
       expect(hasCardArt(id)).toBe(true);
       const art = getCardArt(id);
@@ -80,13 +98,17 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Batch 1 Card Artwork System', 
       expect(secFallback).toEqual(art);
     }
 
-    // Every registered card art ID must map to an existing card & non-empty image file on disk
+    // Every registered card art ID must map to an existing card & non-empty JPEG file on disk
     for (const [cardId, entry] of Object.entries(CARD_ART_REGISTRY)) {
       expect(CARD_MAP[cardId]).toBeDefined();
       const relPath = entry.src.replace(/^\/+/, '');
       const fullPath = path.join(publicDir, relPath);
       expect(fs.existsSync(fullPath)).toBe(true);
       expect(fs.statSync(fullPath).size).toBeGreaterThan(10_000);
+      const header = fs.readFileSync(fullPath).subarray(0, 3);
+      expect(header[0]).toBe(0xff);
+      expect(header[1]).toBe(0xd8);
+      expect(header[2]).toBe(0xff);
     }
 
     // Unillustrated & unknown cards return null cleanly
@@ -95,7 +117,7 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Batch 1 Card Artwork System', 
     expect(getCardArt('non_existent_card')).toBeNull();
   });
 
-  it('renders CardView SSR with <img> for 剣豪武蔵 in normal, compact, mini, and zoom variants, and without <img> for unillustrated cards', () => {
+  it('renders CardView SSR with <img> for all 12 UR cards across unit, spell, and field types, and without <img> for unillustrated cards', () => {
     const musashi = CARD_MAP['red_u05'];
     const sizes = ['normal', 'compact', 'mini', 'zoom'] as const;
 
@@ -120,13 +142,48 @@ describe('Card Rename (red_u05 -> 剣豪武蔵) & Batch 1 Card Artwork System', 
       }
     }
 
-    // All 6 Batch-1 Class Trump URs render their respective image paths
-    for (const id of BATCH_1_TRUMP_UR_IDS) {
+    // All 12 UR cards (Batch 1 + Batch 2) render their respective image paths and framing
+    for (const id of ALL_UR_IDS) {
       const card = CARD_MAP[id];
+      const art = getCardArt(id)!;
       const html = renderToStaticMarkup(React.createElement(CardView, { card }));
+      expect(html).toContain('has-art');
+      expect(html).toContain('data-has-art="true"');
+      expect(html).toContain('card-art-frame');
+      expect(html).toContain('<img');
       expect(html).toContain(`src="/cards/${id}.jpg"`);
       expect(html).toContain(`alt="${card.name}"`);
+      expect(html).toContain(`object-position:${art.objectPosition}`);
       expect(html).toContain('card-rarity-ur');
+    }
+
+    // Explicit SSR verification across unit, spell, and field illustrated cards in all sizes
+    const typedSamples = [
+      { id: 'red_u13', typeLabel: 'ユニット', expectPower: true },
+      { id: 'green_u11', typeLabel: 'ユニット', expectPower: true },
+      { id: 'pink_s05', typeLabel: 'スペル', expectPower: false },
+      { id: 'black_s05', typeLabel: 'スペル', expectPower: false },
+      { id: 'blue_f03', typeLabel: 'フィールド', expectPower: false },
+      { id: 'white_f03', typeLabel: 'フィールド', expectPower: false },
+    ] as const;
+
+    for (const sample of typedSamples) {
+      const card = CARD_MAP[sample.id];
+      for (const size of sizes) {
+        const html = renderToStaticMarkup(
+          React.createElement(CardView, { card, size })
+        );
+        expect(html).toContain('<img');
+        expect(html).toContain(`src="/cards/${sample.id}.jpg"`);
+        expect(html).toContain(`alt="${card.name}"`);
+        expect(html).toContain(sample.typeLabel);
+        expect(html).toContain('has-art');
+        if (sample.expectPower) {
+          expect(html).toContain('power-badge');
+        } else {
+          expect(html).not.toContain('power-badge');
+        }
+      }
     }
 
     // Unillustrated card renders cleanly without <img> or card-art-frame

@@ -24,6 +24,14 @@ export const CARD_ART_REGISTRY: Readonly<Record<string, CardArtEntry>> = {
   pink_u12: { src: '/cards/pink_u12.jpg', objectPosition: '50% 48%' }, // 瞬姫カルメン
   white_u12: { src: '/cards/white_u12.jpg', objectPosition: '52% 24%' }, // 聖光の裁定天使セラフィム
   black_u12: { src: '/cards/black_u12.jpg', objectPosition: '52% 36%' }, // 冥界皇帝ハデス
+
+  // Batch 2 — Remaining 6 URs (100% of all 12 UR cards)
+  red_u13: { src: '/cards/red_u13.jpg', objectPosition: 'center 24%' }, // 炎帝ドラグーン
+  blue_f03: { src: '/cards/blue_f03.jpg', objectPosition: 'center 32%' }, // 星辰の天文台
+  green_u11: { src: '/cards/green_u11.jpg', objectPosition: 'center 22%' }, // 万象の大召喚師エルドラ
+  pink_s05: { src: '/cards/pink_s05.jpg', objectPosition: 'center 42%' }, // グランドフィナーレ
+  white_f03: { src: '/cards/white_f03.jpg', objectPosition: 'center 36%' }, // 秩序の聖結界
+  black_s05: { src: '/cards/black_s05.jpg', objectPosition: 'center 38%' }, // インフェルノ・サモン
 };
 
 /**
