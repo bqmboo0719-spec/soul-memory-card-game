@@ -272,7 +272,7 @@ export function chooseCpuAction(state: GameState, cpuId: PlayerId): GameAction |
     }
   }
 
-  // 3b-1. Immediate winGame spell (e.g., ファイナルフラッシュ) — cast before spending energy elsewhere!
+  // 3b-1. Immediate winGame spell — cast before spending energy elsewhere!
   const instantWinCard = me.hand.find((c) => {
     const def = getCardDef(c.cardId);
     return (

@@ -61,7 +61,7 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
             CPU バトルアリーナ（全{CPU_OPPONENTS.length}体のライバル）
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-            赤・青・緑・桃・白・黒の6クラス代表と6色デッキのアルカディアに挑戦！ コインを稼いでパックを開封し、デッキを強化して螺旋の塔へ挑もう。
+            赤・青・緑・桃・白・黒の6クラス代表に挑戦！ コインを稼いでパックを開封し、デッキを強化して螺旋の塔へ挑もう。
           </p>
         </div>
 

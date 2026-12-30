@@ -69,42 +69,30 @@ function addSoulCards(state: GameState, playerId: 0 | 1, cardIds: string[]): voi
   });
 }
 
-describe('Card Pool & Deck Validation (121 Cards)', () => {
-  it('contains exactly 121 cards: 20 per each of 6 classes + 1 colorless rainbow_s01 (ファイナルフラッシュ)', () => {
-    expect(ALL_CARDS.length).toBe(121);
+describe('Card Pool & Deck Validation (120 Cards)', () => {
+  it('contains exactly 120 cards: 20 per each of 6 classes and no rainbow_s01 (ファイナルフラッシュ)', () => {
+    expect(ALL_CARDS.length).toBe(120);
     const ids = new Set(ALL_CARDS.map((c) => c.id));
-    expect(ids.size).toBe(121);
+    expect(ids.size).toBe(120);
 
     for (const color of BASE_COLORS) {
       const count = ALL_CARDS.filter((c) => c.color === color).length;
       expect(count, `Expected 20 cards for ${color}`).toBe(20);
     }
 
-    const finalFlash = CARD_MAP['rainbow_s01'];
-    expect(finalFlash).toBeDefined();
-    expect(finalFlash).toMatchObject({
-      id: 'rainbow_s01',
-      name: 'ファイナルフラッシュ',
-      color: 'rainbow',
-      cardClass: '無色',
-      type: 'spell',
-      cost: 6,
-      soulReq: { red: 1, blue: 1, green: 1, pink: 1, white: 1, black: 1 },
-      rarity: 'UR',
-      effects: [{ type: 'winGame' }],
-      text: '無色（ソウルに置いても増えない）。唱えたとき、ゲームに勝利する。',
-    });
-    expect(ALL_CARDS.filter((c) => c.color === 'rainbow')).toHaveLength(1);
+    expect(CARD_MAP['rainbow_s01']).toBeUndefined();
+    expect(ALL_CARDS.some((c) => c.id === 'rainbow_s01' || c.name === 'ファイナルフラッシュ')).toBe(false);
+    expect(ALL_CARDS.filter((c) => c.color === 'rainbow')).toHaveLength(0);
   });
 
-  it('enforces exact rarity quota (48C / 36R / 24SR / 13UR) globally, per class, for trump cards, starter ownership, and pack drop rates', () => {
-    expect(ALL_CARDS.length).toBe(121);
+  it('enforces exact rarity quota (48C / 36R / 24SR / 12UR) globally, per class, for trump cards, starter ownership, and pack drop rates', () => {
+    expect(ALL_CARDS.length).toBe(120);
 
-    // Global rarity counts across all 121 cards
+    // Global rarity counts across all 120 cards
     expect(ALL_CARDS.filter((c) => c.rarity === 'C')).toHaveLength(48);
     expect(ALL_CARDS.filter((c) => c.rarity === 'R')).toHaveLength(36);
     expect(ALL_CARDS.filter((c) => c.rarity === 'SR')).toHaveLength(24);
-    expect(ALL_CARDS.filter((c) => c.rarity === 'UR')).toHaveLength(13);
+    expect(ALL_CARDS.filter((c) => c.rarity === 'UR')).toHaveLength(12);
 
     // Per-color rarity counts for all 6 color classes (8C / 6R / 4SR / 2UR = 20 per class)
     for (const color of BASE_COLORS) {
@@ -116,8 +104,8 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       expect(classCards.filter((c) => c.rarity === 'UR'), `${color} UR count`).toHaveLength(2);
     }
 
-    // Colorless Final Flash & all 6 iconic class trump units remain UR
-    expect(CARD_MAP['rainbow_s01'].rarity).toBe('UR');
+    // All 6 iconic class trump units remain UR and rainbow_s01 is absent
+    expect(CARD_MAP['rainbow_s01']).toBeUndefined();
     const signatureTrumps = [
       'red_u05',
       'blue_u12',
@@ -159,7 +147,7 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
         expect(rates.byRarity.C.cardCount).toBe(48);
         expect(rates.byRarity.R.cardCount).toBe(36);
         expect(rates.byRarity.SR.cardCount).toBe(24);
-        expect(rates.byRarity.UR.cardCount).toBe(13);
+        expect(rates.byRarity.UR.cardCount).toBe(12);
       } else {
         expect(rates.byRarity.C.cardCount).toBe(16);
         expect(rates.byRarity.R.cardCount).toBe(12);
@@ -227,7 +215,7 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
     }
   });
 
-  it('has zero unimplemented effect or passive types across all 121 cards', () => {
+  it('has zero unimplemented effect or passive types across all 120 cards', () => {
     const implementedEffects = new Set([
       'draw',
       'memoryGain',
@@ -623,7 +611,7 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
     });
   });
 
-  it('removes 踏み倒し wording from all card texts and standardizes phrasing across all 121 cards', () => {
+  it('removes 踏み倒し wording from all card texts and standardizes phrasing across all 120 cards', () => {
     for (const card of ALL_CARDS) {
       expect(card.text, `Unexpected 踏み倒し in ${card.id}: ${card.text}`).not.toContain('踏み倒');
       // Verify no abbreviated '1ドロー。' or '2ドロー。' remains
@@ -695,10 +683,10 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
       expect(srCount, `${preset.name} must have at most 1 SR card`).toBeLessThanOrEqual(1);
     }
 
-    expect(CPU_OPPONENTS.length).toBe(7);
+    expect(CPU_OPPONENTS.length).toBe(6);
     expect(TOWER_OPPONENTS.length).toBe(6);
-    expect(CPU_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss')).toBe(false);
-    expect(TOWER_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss')).toBe(false);
+    expect(CPU_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss' || c.id === 'cpu_arcadia')).toBe(false);
+    expect(TOWER_OPPONENTS.some((c) => c.id === 'cpu_rainbow_boss' || c.id === 'cpu_arcadia')).toBe(false);
 
     for (let i = 0; i < 6; i++) {
       const cpu = CPU_OPPONENTS[i];
@@ -721,20 +709,6 @@ describe('Card Pool & Deck Validation (121 Cards)', () => {
         `${tower.name} should have more SR/UR than ${cpu.name}`
       ).toBeGreaterThan(cpuHighRarity);
     }
-
-    const arcadia = CPU_OPPONENTS[6];
-    expect(arcadia).toMatchObject({
-      id: 'cpu_arcadia',
-      name: 'アルカディア',
-      title: '6色デッキ',
-      difficulty: '上級',
-      rewardCoins: 240,
-      accentColor: 'rainbow',
-      description: '全6色のカードと「ファイナルフラッシュ」を使うデッキ。',
-    });
-    expect(validateDeck(arcadia.deck).valid).toBe(true);
-    expect(arcadia.deck.length).toBe(40);
-    expect(arcadia.deck.filter((id) => id === 'rainbow_s01').length).toBeGreaterThanOrEqual(2);
   });
 
   it('enforces White power nerfs and Green buffs while preserving owner-specified cards', () => {
@@ -1099,70 +1073,14 @@ describe('Core Rules Engine', () => {
     expect(playRes.state.players[0].battlefield.length).toBe(1);
   });
 
-  it('enforces Final Flash (rainbow_s01): colorless 0-Soul charge, 6-color Soul requirement, and immediate winGame on cast', () => {
-    let state = createInitialGameState({
-      player0Name: 'P0',
-      player1Name: 'P1',
-      player0Deck: ['rainbow_s01', 'rainbow_s01', 'red_u01', 'blue_u01', 'green_u01', ...makeDeckOf('red_u01', 35)],
-      player1Deck: makeDeckOf('red_u01'),
-      firstPlayer: 0,
-      skipShuffle: true,
-    });
-    state = finishBothMulligans(state);
-
-    // 1. Soul charging rainbow_s01 adds 0 to all 6 color soul counts and 0 to total soul count
-    const firstFfId = state.players[0].hand[0].instanceId;
-    const chargeRes = applyAction(state, {
-      type: 'SOUL_CHARGE',
-      playerId: 0,
-      handInstanceId: firstFfId,
-    });
-    expect(chargeRes.error).toBeUndefined();
-    state = chargeRes.state;
-    expect(state.players[0].soulZone.length).toBe(1);
-    expect(getSoulCounts(state.players[0])).toEqual({
-      red: 0,
-      blue: 0,
-      green: 0,
-      pink: 0,
-      white: 0,
-      black: 0,
-    });
-    expect(getTotalSoulCount(state.players[0])).toBe(0);
-
-    // 2. Requires 1 of each of the 6 colors (missing 1 color blocks casting even with sufficient energy)
-    const secondFfId = state.players[0].hand[0].instanceId;
-    state.memory = 2; // cost 6 -> 2 - 6 = -4 >= -5
-    addSoulCards(state, 0, ['red_u01', 'blue_u01', 'green_u01', 'pink_u01', 'white_u01']);
-    expect(canPlayCard(state, 0, secondFfId).ok).toBe(false);
-
-    // Add the 6th color (black) -> now meets all 6 soul requirements, but memory 0 still fails cost 6
-    addSoulCards(state, 0, ['black_u01']);
-    state.memory = 0;
-    expect(canPlayCard(state, 0, secondFfId).ok).toBe(false);
-
-    // With memory >= 1 and all 6 colors of Soul, casting ファイナルフラッシュ immediately wins the game!
-    state.memory = 1;
-    expect(canPlayCard(state, 0, secondFfId).ok).toBe(true);
-    const playRes = applyAction(state, {
-      type: 'PLAY_CARD',
-      playerId: 0,
-      handInstanceId: secondFfId,
-    });
-    expect(playRes.error).toBeUndefined();
-    expect(playRes.state.phase).toBe('gameover');
-    expect(playRes.state.winner).toBe(0);
-    expect(playRes.state.winReason).toContain('ファイナルフラッシュ');
-  });
-
-  it('safely strips unknown/removed card IDs from legacy localStorage profiles while preserving valid rainbow_s01', () => {
-    // Deck containing unknown card ID is rejected by validateDeck; valid deck with rainbow_s01 passes
+  it('safely strips unknown/removed card IDs (including legacy rainbow_s01) from localStorage profiles without crashing', () => {
+    // Deck containing unknown or removed card IDs is rejected by validateDeck
     const invalidDeck = ['legacy_removed_card', ...makeDeckOf('red_u01', 39)];
     expect(validateDeck(invalidDeck).valid).toBe(false);
-    const validRainbowDeck = ['rainbow_s01', ...PREBUILT_DECKS[0].cards.slice(1)];
-    expect(validateDeck(validRainbowDeck).valid).toBe(true);
+    const removedRainbowDeck = ['rainbow_s01', ...PREBUILT_DECKS[0].cards.slice(1)];
+    expect(validateDeck(removedRainbowDeck).valid).toBe(false);
 
-    // Mock localStorage containing a legacy unknown card ID alongside valid rainbow_s01
+    // Mock localStorage containing legacy unknown card IDs including removed rainbow_s01
     const storageMap = new Map<string, string>();
     const mockLocalStorage = {
       getItem: (k: string) => storageMap.get(k) ?? null,
@@ -1184,7 +1102,7 @@ describe('Core Rules Engine', () => {
           decks: [
             {
               id: 'legacy_deck',
-              name: 'Old Rainbow',
+              name: 'Old Legacy Deck',
               cards: ['legacy_removed_card', 'rainbow_s01', 'red_u01'],
             },
           ],
@@ -1197,9 +1115,9 @@ describe('Core Rules Engine', () => {
       expect(loaded.wins).toBe(3);
       expect(loaded.losses).toBe(1);
       expect(loaded.ownedCards['legacy_removed_card']).toBeUndefined();
-      expect(loaded.ownedCards['rainbow_s01']).toBe(2);
+      expect(loaded.ownedCards['rainbow_s01']).toBeUndefined();
       expect(loaded.ownedCards['red_u01']).toBe(4);
-      expect(loaded.decks[0].cards).toEqual(['rainbow_s01', 'red_u01']);
+      expect(loaded.decks[0].cards).toEqual(['red_u01']);
       // Legacy save is automatically migrated to the new SOUL ENERGY storage key
       const migratedRaw = mockLocalStorage.getItem('soul_energy_tcg_profile_v1');
       expect(migratedRaw).not.toBeNull();

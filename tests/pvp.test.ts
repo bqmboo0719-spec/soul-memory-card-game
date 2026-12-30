@@ -261,7 +261,7 @@ describe('WebSocket Online PvP Server', () => {
     c1.close();
   });
 
-  it('rejects decks referencing unknown card IDs and accepts valid decks with rainbow_s01 on room creation', async () => {
+  it('rejects decks referencing unknown/removed card IDs (including legacy rainbow_s01) and accepts valid 120-card decks on room creation', async () => {
     const url = `ws://127.0.0.1:${port}/ws`;
     const c = new TestWsClient(url);
     await c.waitOpen();
@@ -274,8 +274,15 @@ describe('WebSocket Online PvP Server', () => {
       expect(msg.message).toContain('デッキエラー');
     }
 
-    const validRainbowDeck = ['rainbow_s01', ...PREBUILT_DECKS[0].cards.slice(1)];
-    c.send({ type: 'CREATE_ROOM', playerName: 'Tester', deck: validRainbowDeck });
+    const removedRainbowDeck = ['rainbow_s01', ...PREBUILT_DECKS[0].cards.slice(1)];
+    c.send({ type: 'CREATE_ROOM', playerName: 'Tester', deck: removedRainbowDeck });
+    const msg2 = await c.nextMessage();
+    expect(msg2.type).toBe('ERROR');
+    if (msg2.type === 'ERROR') {
+      expect(msg2.message).toContain('デッキエラー');
+    }
+
+    c.send({ type: 'CREATE_ROOM', playerName: 'Tester', deck: PREBUILT_DECKS[0].cards });
     const okMsg = await c.nextMessage();
     expect(okMsg.type).toBe('ROOM_CREATED');
 

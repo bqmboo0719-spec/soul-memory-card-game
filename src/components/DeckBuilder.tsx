@@ -89,7 +89,6 @@ const ALL_COLOR_FILTERS: Array<Color | 'all'> = [
   'pink',
   'white',
   'black',
-  'rainbow',
 ];
 
 const COLOR_SORT_ORDER: Record<Color, number> = {
@@ -542,8 +541,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   }, [deckCounts, deckSort]);
 
   const activeColors = useMemo(
-    () =>
-      [...BASE_COLORS, 'rainbow' as Color].filter((c) => colorBreakdown[c] > 0),
+    () => BASE_COLORS.filter((c) => colorBreakdown[c] > 0),
     [colorBreakdown]
   );
 
@@ -637,7 +635,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 unlockAllTestMode: !profile.unlockAllTestMode,
               })
             }
-            title={`ONにすると全${ALL_CARDS.length}種（ファイナルフラッシュ含む）を各4枚所持扱いで即テストできます`}
+            title={`ONにすると全${ALL_CARDS.length}種を各4枚所持扱いで即テストできます`}
           >
             <Unlock size={15} />
             全カード解放（テスト用）: {profile.unlockAllTestMode ? 'ON' : 'OFF'}
@@ -969,8 +967,6 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                   const label =
                     col === 'all'
                       ? `すべて (${ALL_CARDS.length})`
-                      : col === 'rainbow'
-                      ? '無色'
                       : `${COLOR_META[col].jpColor} ${COLOR_META[col].className}`;
                   return (
                     <button
@@ -989,8 +985,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                         <span
                           className="soul-dot"
                           style={{
-                            background:
-                              col === 'rainbow' ? COLOR_META[col].bgGrad : COLOR_META[col].hex,
+                            background: COLOR_META[col].hex,
                           }}
                         />
                       )}
@@ -1040,7 +1035,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                   }
                 >
                   <option value="all">コスト: すべて</option>
-                  {[0, 1, 2, 3, 4, 5, 6, 10].map((c) => (
+                  {[0, 1, 2, 3, 4, 5, 10].map((c) => (
                     <option key={c} value={c}>
                       コスト {c}
                     </option>
@@ -1486,7 +1481,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
 
                 {/* Color breakdown preview */}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-                  {[...BASE_COLORS, 'rainbow' as Color].map((col) => {
+                  {BASE_COLORS.map((col) => {
                     const cnt = decodedImportPreview.cards.filter(
                       (id) => CARD_MAP[id]?.color === col
                     ).length;
@@ -1500,8 +1495,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                         <span
                           className="soul-dot"
                           style={{
-                            background:
-                              col === 'rainbow' ? COLOR_META[col].bgGrad : COLOR_META[col].hex,
+                            background: COLOR_META[col].hex,
                           }}
                         />
                         {COLOR_META[col].jpColor} {cnt}
