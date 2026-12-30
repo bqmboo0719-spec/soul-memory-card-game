@@ -349,7 +349,17 @@ describe('Card Rename (red_u05 -> 剣豪・武蔵), Red Soul Buffs & Shadowverse
     );
     expect(homeHtml).toContain('剣豪・武蔵');
     expect(homeHtml).toContain('src="/cards/red_u05.jpg"');
+    expect(homeHtml).toContain('card-art-img');
     expect(homeHtml).toContain('tcg-card card-rarity-ur zoom has-art full-art');
+    expect(homeHtml).toContain('home-ace-card-native');
+    expect(homeHtml).toContain('data-native-crisp="true"');
+    expect(homeHtml).not.toContain('home-ace-card-scale');
+
+    // Verify CSS uses native crisp sizing for Favorite Ace without blurry upscale transform
+    const cssSrc = fs.readFileSync(path.resolve(__dirname, '../src/index.css'), 'utf8');
+    expect(cssSrc).not.toContain('.home-ace-card-scale');
+    expect(cssSrc).toContain('.home-ace-card-stage .tcg-card.zoom');
+    expect(cssSrc).toContain("[data-graphics-quality='ultra'] .card-art-img");
 
     // BattleBoard with illustrated units in hand, battlefield, and graveyard
     let state = createInitialGameState({

@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BGM_AUDIO_FILES, getBgmAudioUrl } from '../src/assets/bgmTracks';
+import {
+  BGM_AUDIO_FILES,
+  BGM_TRACK_CREDITS,
+  getBgmAudioUrl,
+  getBgmTrackCredits,
+} from '../src/assets/bgmTracks';
 import { BGM_SCORES, SoundEngine, SoundEffect, soundEngine } from '../src/audio/sound';
 import { createPvpServer, getMimeType, MIME_TYPES } from '../server/index';
 
@@ -563,12 +568,35 @@ describe('Studio Audio File BGM Engine, Fallback & Server MIME Support', () => {
     vi.unstubAllGlobals();
   });
 
-  it('resolves getBgmAudioUrl cleanly with empty defaults and custom track registries', () => {
-    // Default registry is empty until Suno files are dropped in
-    expect(BGM_AUDIO_FILES).toEqual({});
-    expect(getBgmAudioUrl('lobby')).toBeNull();
+  it('resolves getBgmAudioUrl with registered lobby home.mp3, physical MP3 file, credits registry, and custom maps', () => {
+    // Home (lobby) BGM is wired to real studio MP3; battle & tower stay unregistered until added
+    expect(BGM_AUDIO_FILES).toEqual({ lobby: '/audio/home.mp3' });
+    expect(getBgmAudioUrl('lobby')).toBe('/audio/home.mp3');
     expect(getBgmAudioUrl('battle')).toBeNull();
     expect(getBgmAudioUrl('tower')).toBeNull();
+
+    // Physical MP3 file exists in public/audio/home.mp3 and is non-empty
+    const homeMp3Path = path.resolve(__dirname, '../public/audio/home.mp3');
+    expect(fs.existsSync(homeMp3Path)).toBe(true);
+    expect(fs.statSync(homeMp3Path).size).toBeGreaterThan(100_000);
+
+    // Credits registry tracks lobby BGM attribution cleanly
+    expect(BGM_TRACK_CREDITS.lobby).toBe('Music by AtlasAudio (Pixabay License)');
+    const credits = getBgmTrackCredits();
+    expect(credits).toEqual([
+      {
+        mode: 'lobby',
+        trackLabel: 'ホーム（ロビー）BGM',
+        credit: 'Music by AtlasAudio (Pixabay License)',
+      },
+    ]);
+    expect(getBgmTrackCredits({ lobby: '  ', battle: 'Battle Composer' })).toEqual([
+      {
+        mode: 'battle',
+        trackLabel: '通常バトルBGM',
+        credit: 'Battle Composer',
+      },
+    ]);
 
     const customMap = {
       lobby: '  /audio/home.mp3  ',

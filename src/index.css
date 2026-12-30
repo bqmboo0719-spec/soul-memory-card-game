@@ -377,12 +377,14 @@ button:disabled {
   z-index: 1;
 }
 
-.card-art-frame.card-full-art-bg img {
+.card-art-frame.card-full-art-bg img,
+.card-art-img {
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
   object-position: center 25%;
+  image-rendering: auto;
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
@@ -756,9 +758,9 @@ button:disabled {
 }
 
 .card-inspector-card {
-  width: min(720px, calc(100vw - 24px));
-  max-width: 720px;
-  max-height: min(90vh, 760px);
+  width: min(780px, calc(100vw - 24px));
+  max-width: 780px;
+  max-height: min(92vh, 780px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -830,8 +832,8 @@ button:disabled {
 
 .card-inspector-layout {
   display: grid;
-  grid-template-columns: 214px minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: 262px minmax(0, 1fr);
+  gap: 22px;
   align-items: start;
   overflow-y: auto;
   flex: 1;
@@ -845,6 +847,82 @@ button:disabled {
   justify-content: center;
   align-items: center;
   padding: 6px;
+}
+
+/* Native crisp HiDPI hero sizing inside CardInspectorModal (zero CSS scale blur!) */
+.card-inspector-showcase .tcg-card.zoom {
+  width: 244px;
+  min-width: 244px;
+  height: 340px;
+  border-radius: 16px;
+  padding: 10px;
+}
+
+.card-inspector-showcase .tcg-card.zoom.full-art {
+  padding: 0;
+}
+
+.card-inspector-showcase .tcg-card.zoom .cost-orb,
+.card-inspector-showcase .tcg-card.zoom.full-art .cost-orb {
+  width: 33px;
+  height: 33px;
+  font-size: 17px;
+}
+
+.card-inspector-showcase .tcg-card.zoom .card-type-pill,
+.card-inspector-showcase .tcg-card.zoom .rarity-badge,
+.card-inspector-showcase .tcg-card.zoom.full-art .card-type-pill,
+.card-inspector-showcase .tcg-card.zoom.full-art .rarity-badge {
+  font-size: 11px;
+  padding: 2.5px 7px;
+}
+
+.card-inspector-showcase .tcg-card.zoom.full-art .card-full-art-top {
+  padding: 10px 10px 0;
+}
+
+.card-inspector-showcase .tcg-card.zoom.full-art .card-full-art-corner-tags {
+  top: 48px;
+  left: 10px;
+  gap: 4px;
+}
+
+.card-inspector-showcase .tcg-card.zoom.full-art .card-owned-pill,
+.card-inspector-showcase .tcg-card.zoom .keyword-chip,
+.card-inspector-showcase .tcg-card.zoom.full-art .keyword-chip {
+  font-size: 10.5px;
+  padding: 2px 7px;
+}
+
+.card-inspector-showcase .tcg-card.zoom.full-art .card-full-art-footer {
+  padding: 30px 11px 10px;
+  gap: 5px;
+}
+
+.card-inspector-showcase .tcg-card.zoom .card-name,
+.card-inspector-showcase .tcg-card.zoom.full-art .card-name {
+  font-size: 16px;
+  line-height: 1.22;
+}
+
+.card-inspector-showcase .tcg-card.zoom .soul-pip,
+.card-inspector-showcase .tcg-card.zoom.full-art .soul-pip,
+.card-inspector-showcase .tcg-card.zoom.full-art .card-class-pill {
+  font-size: 11px;
+  padding: 2px 7px;
+}
+
+.card-inspector-showcase .tcg-card.zoom .power-badge,
+.card-inspector-showcase .tcg-card.zoom.full-art .power-badge {
+  font-size: 17px;
+  padding: 3.5px 10px;
+}
+
+.card-inspector-showcase .tcg-card.zoom .card-text-box {
+  font-size: 12px;
+  line-height: 1.38;
+  padding: 6px 8px;
+  -webkit-line-clamp: 6;
 }
 
 .card-inspector-showcase-glow {
@@ -1037,6 +1115,13 @@ button:disabled {
     justify-items: stretch;
   }
 
+  .card-inspector-showcase .tcg-card.zoom {
+    width: 204px;
+    min-width: 204px;
+    height: 284px;
+    border-radius: 14px;
+  }
+
   .card-inspector-title {
     font-size: 19px;
   }
@@ -1119,7 +1204,7 @@ button:disabled {
 }
 
 .tcg-card.clickable:hover {
-  transform: translateY(-6px) scale(1.03);
+  transform: translateY(-6px);
   z-index: 10;
 }
 
@@ -2397,6 +2482,7 @@ button:disabled {
 /* --- UNIFIED BATTLE TABLE MAT --- */
 .battle-table-mat {
   position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2411,6 +2497,69 @@ button:disabled {
     0 14px 36px rgba(0, 0, 0, 0.58),
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     inset 0 0 44px rgba(2, 6, 23, 0.72);
+}
+
+.battle-table-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.35;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    transparent 34%,
+    rgba(56, 189, 248, 0.04) 50%,
+    transparent 68%,
+    rgba(251, 191, 36, 0.035) 100%
+  );
+}
+
+.battle-ambient-motes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.battle-ambient-mote {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  opacity: 0.26;
+  background: #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.65);
+  animation: battleMoteDrift 11s ease-in-out infinite;
+}
+
+.battle-ambient-mote.m1 { left: 8%; top: 24%; background: #fb7185; box-shadow: 0 0 12px rgba(244, 63, 94, 0.6); animation-delay: 0s; animation-duration: 10.5s; }
+.battle-ambient-mote.m2 { left: 22%; top: 74%; background: #38bdf8; animation-delay: -2.4s; animation-duration: 12s; }
+.battle-ambient-mote.m3 { left: 38%; top: 18%; background: #c084fc; box-shadow: 0 0 12px rgba(168, 85, 247, 0.6); animation-delay: -4.8s; animation-duration: 11.2s; }
+.battle-ambient-mote.m4 { left: 54%; top: 82%; background: #fde047; box-shadow: 0 0 12px rgba(251, 191, 36, 0.6); animation-delay: -1.6s; animation-duration: 9.8s; }
+.battle-ambient-mote.m5 { left: 70%; top: 28%; background: #38bdf8; animation-delay: -6.1s; animation-duration: 12.6s; }
+.battle-ambient-mote.m6 { left: 86%; top: 68%; background: #f472b6; box-shadow: 0 0 12px rgba(236, 72, 153, 0.55); animation-delay: -3.2s; animation-duration: 10.8s; }
+.battle-ambient-mote.m7 { left: 92%; top: 22%; width: 4px; height: 4px; background: #fef08a; animation-delay: -5.5s; animation-duration: 9.4s; }
+.battle-ambient-mote.m8 { left: 14%; top: 52%; width: 4px; height: 4px; background: #6ee7b7; box-shadow: 0 0 10px rgba(52, 211, 153, 0.55); animation-delay: -7.1s; animation-duration: 11.8s; }
+
+@keyframes battleMoteDrift {
+  0%,
+  100% {
+    transform: translateY(0px);
+    opacity: 0.16;
+  }
+  50% {
+    transform: translateY(-16px);
+    opacity: 0.55;
+  }
+}
+
+.battle-table-mat > .arena-half,
+.battle-table-mat > .arena-center-lane,
+.battle-table-mat > .battle-action-toast {
+  position: relative;
+  z-index: 1;
 }
 
 .arena-half {
@@ -3414,17 +3563,23 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .hand-card-slot:hover {
-  transform: translateY(-16px) scale(1.07) rotate(0deg);
+  transform: translateY(-18px) rotate(0deg);
   z-index: 45 !important;
 }
 
+.hand-card-slot:hover .tcg-card {
+  box-shadow:
+    0 16px 32px rgba(2, 6, 23, 0.78),
+    0 0 16px rgba(56, 189, 248, 0.28);
+}
+
 .hand-card-slot.is-selected {
-  transform: translateY(-12px) scale(1.05) rotate(0deg);
+  transform: translateY(-14px) rotate(0deg);
   z-index: 38 !important;
 }
 
 .hand-card-slot.is-selected:hover {
-  transform: translateY(-18px) scale(1.08) rotate(0deg);
+  transform: translateY(-20px) rotate(0deg);
   z-index: 48 !important;
 }
 
@@ -3614,10 +3769,8 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .play-cutin-card-frame {
-  margin-top: 24px;
-  transform: scale(1.24);
-  transform-origin: center;
-  border-radius: 14px;
+  margin-top: 12px;
+  border-radius: 15px;
   box-shadow:
     0 0 32px var(--cutin-glow, rgba(56, 189, 248, 0.7)),
     0 0 10px var(--cutin-color, #38bdf8),
@@ -3625,8 +3778,7 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .play-cutin-overlay.is-overflow .play-cutin-card-frame {
-  margin-top: 28px;
-  transform: scale(1.3);
+  margin-top: 14px;
   box-shadow:
     0 0 42px rgba(251, 191, 36, 0.95),
     0 0 24px rgba(236, 72, 153, 0.75),
@@ -10235,6 +10387,141 @@ button.ticket-pill:hover {
   line-height: 1;
 }
 
+/* 4-Tier Graphics Quality Segmented Control */
+.settings-graphics-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.settings-graphics-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.settings-quality-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.settings-quality-live-pill.is-ultra {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(236, 72, 153, 0.24), rgba(56, 189, 248, 0.28));
+  border: 1px solid rgba(254, 240, 138, 0.72);
+  color: #fef08a;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.32);
+}
+
+.settings-quality-segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(66px, 1fr));
+  gap: 5px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(5, 9, 20, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+.settings-quality-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 40px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-weight: 800;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.settings-quality-btn:hover {
+  color: #f8fafc;
+  background: rgba(30, 41, 59, 0.72);
+}
+
+.settings-quality-btn-label {
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.settings-quality-btn-tag {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  opacity: 0.82;
+}
+
+.settings-quality-btn.is-active {
+  color: #ffffff;
+}
+
+.settings-quality-btn.is-tier-ultra.is-active {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.88), rgba(234, 88, 12, 0.78), rgba(168, 85, 247, 0.82));
+  border-color: rgba(254, 240, 138, 0.9);
+  box-shadow:
+    0 0 16px rgba(251, 191, 36, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.settings-quality-btn.is-tier-high.is-active {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.88), rgba(79, 70, 229, 0.85));
+  border-color: rgba(125, 211, 252, 0.85);
+  box-shadow:
+    0 0 14px rgba(56, 189, 248, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.settings-quality-btn.is-tier-medium.is-active {
+  background: linear-gradient(135deg, rgba(51, 65, 85, 0.96), rgba(71, 85, 105, 0.92));
+  border-color: rgba(148, 163, 184, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.settings-quality-btn.is-tier-low.is-active {
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.82), rgba(15, 118, 110, 0.85));
+  border-color: rgba(110, 231, 183, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.settings-quality-helper {
+  padding: 8px 11px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.settings-quality-helper.is-tier-ultra {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: linear-gradient(135deg, rgba(30, 22, 12, 0.72), rgba(24, 16, 44, 0.82));
+  color: #fef3c7;
+}
+
+.settings-quality-helper.is-tier-high {
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #e0f2fe;
+}
+
+.settings-quality-helper.is-tier-low {
+  border-color: rgba(52, 211, 153, 0.36);
+  color: #d1fae5;
+}
+
 /* Danger Zone & 2-Step Confirmation */
 .settings-danger-zone {
   padding: 12px 14px;
@@ -10322,6 +10609,56 @@ button.ticket-pill:hover {
   flex-wrap: wrap;
 }
 
+/* Subtle Sound Credits Footer inside SettingsModal */
+.settings-credits-box {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(9, 13, 26, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-credits-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.settings-credits-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-credits-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.settings-credits-track {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.settings-credits-author {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
 /* =========================================================================
    REDUCED MOTION SETTING (.app-shell.reduced-motion & prefers-reduced-motion)
    ========================================================================= */
@@ -10388,17 +10725,21 @@ button.ticket-pill:hover {
 .app-shell[data-reduced-motion='true'] .pack-intro-pillar .pillar-spark,
 .app-shell[data-reduced-motion='true'] .pack-intro-reversal-flash,
 .app-shell.reduced-motion .home-ace-spotlight,
+.app-shell.reduced-motion .home-ace-light-rays,
 .app-shell.reduced-motion .home-ace-ring,
 .app-shell.reduced-motion .home-ace-mote,
 .app-shell.reduced-motion .home-ace-card-float,
 .app-shell.reduced-motion .home-panel-sheen,
 .app-shell.reduced-motion .home-tower-live-badge,
+.app-shell.reduced-motion .battle-ambient-mote,
 .app-shell[data-reduced-motion='true'] .home-ace-spotlight,
+.app-shell[data-reduced-motion='true'] .home-ace-light-rays,
 .app-shell[data-reduced-motion='true'] .home-ace-ring,
 .app-shell[data-reduced-motion='true'] .home-ace-mote,
 .app-shell[data-reduced-motion='true'] .home-ace-card-float,
 .app-shell[data-reduced-motion='true'] .home-panel-sheen,
-.app-shell[data-reduced-motion='true'] .home-tower-live-badge {
+.app-shell[data-reduced-motion='true'] .home-tower-live-badge,
+.app-shell[data-reduced-motion='true'] .battle-ambient-mote {
   animation: none !important;
 }
 
@@ -10654,6 +10995,32 @@ button.ticket-pill:hover {
   z-index: 0;
 }
 
+.home-ace-light-rays {
+  position: absolute;
+  inset: -10% 6% 10%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background:
+    linear-gradient(
+      172deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      color-mix(in srgb, var(--ace-hex) 26%, transparent) 32%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 56% 42% at 50% 10%,
+      rgba(255, 255, 255, 0.18) 0%,
+      transparent 72%
+    );
+  clip-path: polygon(28% 0%, 72% 0%, 92% 100%, 8% 100%);
+  transition: opacity 0.3s ease;
+}
+
+.is-ultra-mote {
+  display: none;
+}
+
 .home-ace-ring {
   position: absolute;
   left: 50%;
@@ -10863,53 +11230,157 @@ button.ticket-pill:hover {
 
 .home-ace-card-glow {
   position: absolute;
-  width: 270px;
-  height: 320px;
-  border-radius: 28px;
-  background: radial-gradient(circle, var(--ace-glow) 0%, transparent 70%);
-  filter: blur(26px);
-  opacity: 0.72;
+  width: 316px;
+  height: 396px;
+  border-radius: 32px;
+  background: radial-gradient(circle, var(--ace-glow) 0%, transparent 68%);
+  filter: blur(28px);
+  opacity: 0.68;
   pointer-events: none;
 }
 
 .home-ace-card-float {
   position: relative;
   z-index: 2;
-  width: 230px;
-  height: 321px;
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: homeAceCardFloat 4.6s ease-in-out infinite;
-  transition: transform 0.25s ease;
+  animation: homeAceCardFloat 4.8s ease-in-out infinite;
+  transition: transform 0.24s ease;
 }
 
 .home-ace-card-float:hover {
-  transform: translateY(-6px) scale(1.03);
+  transform: translateY(-6px);
 }
 
-.home-ace-card-scale {
-  transform: scale(1.17) rotate(-1.5deg);
-  transform-origin: center center;
-  filter: drop-shadow(0 20px 30px rgba(2, 6, 23, 0.78));
-  transition: transform 0.26s ease, filter 0.26s ease;
+/* Native 1:1 HiDPI Favorite Ace Card Container — ZERO scale() / rotate() / drop-shadow blur! */
+.home-ace-card-native {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
 }
 
-.home-ace-card-float:hover .home-ace-card-scale {
-  transform: scale(1.22) rotate(0deg);
-  filter: drop-shadow(0 24px 36px rgba(2, 6, 23, 0.85)) drop-shadow(0 0 22px var(--ace-glow));
+.home-ace-card-stage .tcg-card.zoom {
+  width: 268px;
+  min-width: 268px;
+  height: 374px;
+  border-radius: 18px;
+  padding: 11px;
+  box-shadow:
+    0 22px 44px rgba(2, 6, 23, 0.78),
+    0 6px 16px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition: box-shadow 0.24s ease, border-color 0.24s ease;
 }
 
-.home-ace-card-scale .tcg-card.clickable:hover {
+.home-ace-card-stage .tcg-card.zoom.full-art {
+  padding: 0;
+}
+
+.home-ace-card-float:hover .tcg-card.zoom {
+  box-shadow:
+    0 28px 54px rgba(2, 6, 23, 0.86),
+    0 0 28px var(--ace-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.home-ace-card-stage .tcg-card.clickable:hover {
   transform: none;
+}
+
+/* Proportional HiDPI Typography & HUD Badges for Native 268x374 Showcase Card */
+.home-ace-card-stage .tcg-card.zoom .cost-orb,
+.home-ace-card-stage .tcg-card.zoom.full-art .cost-orb {
+  width: 36px;
+  height: 36px;
+  font-size: 19px;
+}
+
+.home-ace-card-stage .tcg-card.zoom .card-type-pill,
+.home-ace-card-stage .tcg-card.zoom .rarity-badge,
+.home-ace-card-stage .tcg-card.zoom.full-art .card-type-pill,
+.home-ace-card-stage .tcg-card.zoom.full-art .rarity-badge {
+  font-size: 11.5px;
+  padding: 3px 8px;
+}
+
+.home-ace-card-stage .tcg-card.zoom.full-art .card-art-frame.card-full-art-bg::before {
+  height: 58px;
+}
+
+.home-ace-card-stage .tcg-card.zoom.full-art .card-full-art-top {
+  padding: 11px 11px 0;
+}
+
+.home-ace-card-stage .tcg-card.zoom.full-art .card-full-art-corner-tags {
+  top: 54px;
+  left: 11px;
+  gap: 4px;
+}
+
+.home-ace-card-stage .tcg-card.zoom.full-art .card-owned-pill,
+.home-ace-card-stage .tcg-card.zoom .keyword-chip,
+.home-ace-card-stage .tcg-card.zoom.full-art .keyword-chip {
+  font-size: 11px;
+  padding: 2.5px 8px;
+}
+
+.home-ace-card-stage .tcg-card.zoom.full-art .card-full-art-footer {
+  padding: 34px 13px 12px;
+  gap: 6px;
+}
+
+.home-ace-card-stage .tcg-card.zoom .card-name,
+.home-ace-card-stage .tcg-card.zoom.full-art .card-name {
+  font-size: 17px;
+  line-height: 1.22;
+}
+
+.home-ace-card-stage .tcg-card.zoom .soul-pip,
+.home-ace-card-stage .tcg-card.zoom.full-art .soul-pip,
+.home-ace-card-stage .tcg-card.zoom.full-art .card-class-pill {
+  font-size: 11.5px;
+  padding: 2px 8px;
+}
+
+.home-ace-card-stage .tcg-card.zoom .power-badge,
+.home-ace-card-stage .tcg-card.zoom.full-art .power-badge {
+  font-size: 18px;
+  padding: 4px 11px;
+}
+
+.home-ace-card-stage .tcg-card.zoom .card-text-box {
+  font-size: 12.5px;
+  line-height: 1.4;
+  padding: 7px 9px;
+  -webkit-line-clamp: 6;
+}
+
+.home-ace-floor-reflection {
+  position: relative;
+  z-index: 1;
+  width: 240px;
+  height: 16px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--ace-hex) 55%, rgba(255, 255, 255, 0.35)) 0%,
+    transparent 74%
+  );
+  filter: blur(5px);
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .home-ace-pedestal-base {
   position: relative;
   z-index: 1;
-  width: 236px;
-  height: 20px;
-  margin-top: 10px;
+  width: 272px;
+  height: 22px;
+  margin-top: -10px;
   border-radius: 50%;
   background: radial-gradient(ellipse at center, var(--ace-glow) 0%, rgba(15, 23, 42, 0.2) 60%, transparent 76%);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -11892,10 +12363,10 @@ button.ticket-pill:hover {
 @keyframes homeAceCardFloat {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translateY(0px);
   }
   50% {
-    transform: translateY(-8px);
+    transform: translateY(-7px);
   }
 }
 
@@ -11932,17 +12403,29 @@ button.ticket-pill:hover {
     min-height: 440px;
   }
 
-  .home-ace-card-float {
-    width: 200px;
-    height: 280px;
+  .home-ace-card-stage .tcg-card.zoom {
+    width: 232px;
+    min-width: 232px;
+    height: 324px;
+    border-radius: 16px;
   }
 
-  .home-ace-card-scale {
-    transform: scale(1.02) rotate(-1deg);
+  .home-ace-card-stage .tcg-card.zoom .cost-orb,
+  .home-ace-card-stage .tcg-card.zoom.full-art .cost-orb {
+    width: 31px;
+    height: 31px;
+    font-size: 16px;
   }
 
-  .home-ace-card-float:hover .home-ace-card-scale {
-    transform: scale(1.06) rotate(0deg);
+  .home-ace-card-stage .tcg-card.zoom .card-name,
+  .home-ace-card-stage .tcg-card.zoom.full-art .card-name {
+    font-size: 15px;
+  }
+
+  .home-ace-card-stage .tcg-card.zoom .power-badge,
+  .home-ace-card-stage .tcg-card.zoom.full-art .power-badge {
+    font-size: 16px;
+    padding: 3px 9px;
   }
 }
 
@@ -11959,6 +12442,26 @@ button.ticket-pill:hover {
   .home-ace-stage {
     padding: 14px 14px 16px;
     min-height: 400px;
+  }
+
+  .home-ace-card-stage .tcg-card.zoom {
+    width: 204px;
+    min-width: 204px;
+    height: 285px;
+    border-radius: 15px;
+  }
+
+  .home-ace-pedestal-base {
+    width: 216px;
+  }
+
+  .home-ace-floor-reflection {
+    width: 190px;
+  }
+
+  .settings-quality-segmented {
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .home-ace-caption {
@@ -11978,4 +12481,394 @@ button.ticket-pill:hover {
     padding: 10px 14px;
     justify-content: center;
   }
+}
+
+/* =========================================================================
+   4-TIER GRAPHICS QUALITY SYSTEM (ultra / high / medium / low)
+   Crisp native 1:1 HiDPI card rendering is guaranteed across ALL 4 tiers!
+   ========================================================================= */
+
+/* --- TIER 2: HIGH (Default — noticeably cleaner & sharper than previous baseline) --- */
+[data-graphics-quality='high'] .card-art-img {
+  filter: contrast(1.018) saturate(1.035);
+}
+
+[data-graphics-quality='high'] .glass-panel,
+[data-graphics-quality='high'] .home-ace-caption,
+[data-graphics-quality='high'] .home-lobby-dock,
+[data-graphics-quality='high'] .top-nav,
+[data-graphics-quality='high'] .title-version-pill,
+[data-graphics-quality='high'] .title-util-btn {
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+}
+
+[data-graphics-quality='high'] .glass-panel,
+[data-graphics-quality='high'] .home-ace-stage,
+[data-graphics-quality='high'] .home-panel,
+[data-graphics-quality='high'] .settings-modal-card,
+[data-graphics-quality='high'] .card-inspector-card {
+  box-shadow:
+    0 16px 38px rgba(2, 6, 23, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+[data-graphics-quality='high'] .tcg-card {
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+[data-graphics-quality='high'] .battle-ambient-mote {
+  opacity: 0.22;
+}
+
+/* --- TIER 1: ULTRA (最高 — Museum-grade card art + AAA volumetric lighting & glass) --- */
+[data-graphics-quality='ultra'] .card-art-img {
+  filter: contrast(1.035) saturate(1.07);
+}
+
+[data-graphics-quality='ultra'] .is-ultra-mote {
+  display: block;
+}
+
+[data-graphics-quality='ultra'] .glass-panel,
+[data-graphics-quality='ultra'] .top-nav,
+[data-graphics-quality='ultra'] .home-ace-caption,
+[data-graphics-quality='ultra'] .home-ace-class-chip,
+[data-graphics-quality='ultra'] .home-onboarding-floating,
+[data-graphics-quality='ultra'] .home-lobby-dock,
+[data-graphics-quality='ultra'] .settings-modal-card,
+[data-graphics-quality='ultra'] .card-inspector-card,
+[data-graphics-quality='ultra'] .title-version-pill,
+[data-graphics-quality='ultra'] .title-util-btn,
+[data-graphics-quality='ultra'] .title-soul-chip {
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+}
+
+[data-graphics-quality='ultra'] .glass-panel,
+[data-graphics-quality='ultra'] .home-ace-caption,
+[data-graphics-quality='ultra'] .home-ace-stage,
+[data-graphics-quality='ultra'] .home-panel,
+[data-graphics-quality='ultra'] .settings-modal-card,
+[data-graphics-quality='ultra'] .settings-section,
+[data-graphics-quality='ultra'] .card-inspector-card,
+[data-graphics-quality='ultra'] .battle-table-mat {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 24px 56px rgba(2, 6, 23, 0.74),
+    0 4px 16px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* Museum-Grade Card Elevation & Crisp Specular Hairlines */
+[data-graphics-quality='ultra'] .tcg-card {
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.68),
+    0 2px 6px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+/* Faithful Rarity Enhancement: R (Blue), SR (Purple Silk Shimmer), UR (Gold + Prismatic Light-Sweep) */
+[data-graphics-quality='ultra'] .tcg-card.card-rarity-r {
+  border-color: rgba(96, 165, 250, 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(219, 234, 254, 0.5),
+    0 0 14px rgba(59, 130, 246, 0.34),
+    0 12px 28px rgba(0, 0, 0, 0.68);
+}
+
+[data-graphics-quality='ultra'] .tcg-card.card-rarity-sr {
+  border-color: rgba(192, 132, 252, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 232, 255, 0.56),
+    0 0 18px rgba(168, 85, 247, 0.42),
+    0 0 7px rgba(216, 180, 254, 0.32),
+    0 12px 28px rgba(0, 0, 0, 0.7);
+}
+
+[data-graphics-quality='ultra'] .tcg-card.card-rarity-sr::after {
+  background: linear-gradient(
+    114deg,
+    transparent 33%,
+    rgba(243, 232, 255, 0.08) 41%,
+    rgba(216, 180, 254, 0.24) 48%,
+    rgba(192, 132, 252, 0.28) 52%,
+    rgba(243, 232, 255, 0.1) 58%,
+    transparent 67%
+  );
+  animation-duration: 5.2s;
+}
+
+[data-graphics-quality='ultra'] .tcg-card.card-rarity-ur {
+  border-color: rgba(253, 224, 71, 0.96);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 249, 195, 0.74),
+    0 0 22px rgba(234, 179, 8, 0.52),
+    0 0 10px rgba(253, 224, 71, 0.4),
+    0 14px 32px rgba(0, 0, 0, 0.74);
+}
+
+[data-graphics-quality='ultra'] .tcg-card.card-rarity-ur::before {
+  padding: 2.2px;
+  background: linear-gradient(
+    128deg,
+    rgba(255, 251, 235, 0.98) 0%,
+    rgba(253, 224, 71, 0.94) 24%,
+    rgba(245, 158, 11, 0.85) 48%,
+    rgba(254, 249, 195, 0.96) 72%,
+    rgba(250, 204, 21, 0.95) 100%
+  );
+  background-size: 240% 240%;
+}
+
+[data-graphics-quality='ultra'] .tcg-card.card-rarity-ur::after {
+  background: linear-gradient(
+    114deg,
+    transparent 31%,
+    rgba(254, 249, 195, 0.12) 40%,
+    rgba(253, 224, 71, 0.3) 47%,
+    rgba(186, 230, 253, 0.16) 51%,
+    rgba(244, 114, 182, 0.14) 54%,
+    rgba(251, 191, 36, 0.24) 58%,
+    transparent 68%
+  );
+  animation-duration: 4.8s;
+}
+
+/* HomeLobby Ultra Volumetric Lighting, Floor Reflection & Dramatic Shadows */
+[data-graphics-quality='ultra'] .home-lobby-ambient {
+  opacity: 0.48;
+  filter: blur(32px);
+}
+
+[data-graphics-quality='ultra'] .home-ace-stage {
+  background:
+    radial-gradient(ellipse 92% 76% at 50% 42%, rgba(36, 52, 84, 0.68) 0%, rgba(8, 13, 28, 0.94) 72%),
+    rgba(8, 13, 28, 0.92);
+}
+
+[data-graphics-quality='ultra'] .home-ace-spotlight {
+  opacity: 0.72;
+  background:
+    radial-gradient(circle at 50% 42%, var(--ace-glow) 0%, transparent 56%),
+    radial-gradient(ellipse 64% 48% at 50% 18%, rgba(255, 255, 255, 0.12) 0%, transparent 66%),
+    conic-gradient(
+      from 210deg at 50% 46%,
+      transparent 0deg,
+      rgba(255, 255, 255, 0.08) 36deg,
+      transparent 78deg,
+      rgba(255, 255, 255, 0.06) 170deg,
+      transparent 230deg,
+      rgba(255, 255, 255, 0.08) 300deg,
+      transparent 360deg
+    );
+}
+
+[data-graphics-quality='ultra'] .home-ace-light-rays {
+  opacity: 0.78;
+}
+
+[data-graphics-quality='ultra'] .home-ace-ring {
+  opacity: 0.52;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+[data-graphics-quality='ultra'] .home-ace-card-glow {
+  opacity: 0.9;
+  filter: blur(34px);
+}
+
+[data-graphics-quality='ultra'] .home-ace-card-stage .tcg-card.zoom {
+  box-shadow:
+    0 28px 60px rgba(2, 6, 23, 0.88),
+    0 0 36px color-mix(in srgb, var(--ace-hex) 34%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+[data-graphics-quality='ultra'] .home-ace-floor-reflection {
+  opacity: 0.85;
+  height: 20px;
+  filter: blur(7px);
+}
+
+[data-graphics-quality='ultra'] .home-ace-pedestal-base {
+  opacity: 1;
+  border-color: rgba(255, 255, 255, 0.26);
+  box-shadow: 0 0 28px var(--ace-glow);
+}
+
+/* TitleScreen Ultra Atmosphere */
+[data-graphics-quality='ultra'] .title-backdrop-aura {
+  background:
+    radial-gradient(circle at 22% 24%, rgba(239, 68, 68, 0.22) 0%, transparent 38%),
+    radial-gradient(circle at 78% 22%, rgba(59, 130, 246, 0.24) 0%, transparent 40%),
+    radial-gradient(circle at 82% 76%, rgba(168, 85, 247, 0.23) 0%, transparent 40%),
+    radial-gradient(circle at 18% 78%, rgba(34, 197, 94, 0.18) 0%, transparent 38%),
+    radial-gradient(circle at 50% 42%, rgba(251, 191, 36, 0.2) 0%, transparent 36%);
+}
+
+[data-graphics-quality='ultra'] .title-backdrop-ring {
+  border-color: rgba(226, 232, 240, 0.22);
+  box-shadow:
+    inset 0 0 70px rgba(56, 189, 248, 0.12),
+    0 0 96px rgba(168, 85, 247, 0.16);
+}
+
+/* BattleBoard Ultra Playmat Satin Sheen & Luminous Motes */
+[data-graphics-quality='ultra'] .battle-table-mat {
+  background:
+    radial-gradient(ellipse at 50% 10%, rgba(244, 63, 94, 0.16) 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 90%, rgba(56, 189, 248, 0.19) 0%, transparent 50%),
+    radial-gradient(circle at 50% 50%, rgba(168, 85, 247, 0.08) 0%, transparent 52%),
+    linear-gradient(180deg, rgba(14, 21, 42, 0.97) 0%, rgba(8, 13, 28, 0.99) 50%, rgba(11, 22, 46, 0.97) 100%);
+}
+
+[data-graphics-quality='ultra'] .battle-table-sheen {
+  opacity: 0.78;
+  background: linear-gradient(
+    122deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    transparent 28%,
+    rgba(56, 189, 248, 0.075) 48%,
+    rgba(192, 132, 252, 0.05) 56%,
+    transparent 72%,
+    rgba(251, 191, 36, 0.065) 100%
+  );
+}
+
+[data-graphics-quality='ultra'] .battle-ambient-mote {
+  opacity: 0.56;
+}
+
+/* --- TIER 3: MEDIUM (Crisp native cards + light 4px blur + trimmed glow & particles) --- */
+[data-graphics-quality='medium'] .glass-panel,
+[data-graphics-quality='medium'] .top-nav,
+[data-graphics-quality='medium'] .home-ace-caption,
+[data-graphics-quality='medium'] .home-ace-class-chip,
+[data-graphics-quality='medium'] .home-onboarding-floating,
+[data-graphics-quality='medium'] .home-lobby-dock,
+[data-graphics-quality='medium'] .card-inspector-backdrop,
+[data-graphics-quality='medium'] .title-version-pill,
+[data-graphics-quality='medium'] .title-util-btn,
+[data-graphics-quality='medium'] .title-soul-chip {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+[data-graphics-quality='medium'] .home-ace-motes,
+[data-graphics-quality='medium'] .home-ace-light-rays,
+[data-graphics-quality='medium'] .home-ace-floor-reflection,
+[data-graphics-quality='medium'] .title-particles,
+[data-graphics-quality='medium'] .battle-ambient-motes,
+[data-graphics-quality='medium'] .battle-table-sheen {
+  display: none;
+}
+
+[data-graphics-quality='medium'] .home-lobby-ambient {
+  opacity: 0.2;
+  filter: blur(14px);
+}
+
+[data-graphics-quality='medium'] .home-ace-spotlight {
+  opacity: 0.34;
+  animation: none;
+}
+
+[data-graphics-quality='medium'] .home-ace-card-glow {
+  opacity: 0.4;
+  filter: blur(16px);
+}
+
+[data-graphics-quality='medium'] .tcg-card {
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5);
+}
+
+[data-graphics-quality='medium'] .tcg-card.card-rarity-sr::after,
+[data-graphics-quality='medium'] .tcg-card.card-rarity-ur::after {
+  opacity: 0.5;
+}
+
+/* --- TIER 4: LOW (軽量省電力 — Crisp native cards, zero blur/particles/glows/heavy shadows) --- */
+[data-graphics-quality='low'] .glass-panel,
+[data-graphics-quality='low'] .top-nav,
+[data-graphics-quality='low'] .home-ace-caption,
+[data-graphics-quality='low'] .home-ace-class-chip,
+[data-graphics-quality='low'] .home-onboarding-floating,
+[data-graphics-quality='low'] .home-ace-empty-stage,
+[data-graphics-quality='low'] .home-lobby-dock,
+[data-graphics-quality='low'] .card-inspector-backdrop,
+[data-graphics-quality='low'] .tcg-card.full-art .card-type-pill,
+[data-graphics-quality='low'] .tcg-card.full-art .rarity-badge,
+[data-graphics-quality='low'] .title-version-pill,
+[data-graphics-quality='low'] .title-util-btn,
+[data-graphics-quality='low'] .title-soul-chip,
+[data-graphics-quality='low'] .play-cutin-label,
+[data-graphics-quality='low'] .modal-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-graphics-quality='low'] .glass-panel,
+[data-graphics-quality='low'] .top-nav,
+[data-graphics-quality='low'] .home-ace-caption,
+[data-graphics-quality='low'] .home-onboarding-floating,
+[data-graphics-quality='low'] .home-lobby-dock {
+  background: rgba(11, 17, 32, 0.96);
+}
+
+[data-graphics-quality='low'] .home-ace-motes,
+[data-graphics-quality='low'] .home-ace-spotlight,
+[data-graphics-quality='low'] .home-ace-light-rays,
+[data-graphics-quality='low'] .home-ace-ring,
+[data-graphics-quality='low'] .home-ace-card-glow,
+[data-graphics-quality='low'] .home-ace-floor-reflection,
+[data-graphics-quality='low'] .home-ace-pedestal-base,
+[data-graphics-quality='low'] .home-lobby-ambient,
+[data-graphics-quality='low'] .home-panel-sheen,
+[data-graphics-quality='low'] .title-particles,
+[data-graphics-quality='low'] .title-backdrop-aura,
+[data-graphics-quality='low'] .title-backdrop-ring,
+[data-graphics-quality='low'] .title-start-sheen,
+[data-graphics-quality='low'] .battle-ambient-motes,
+[data-graphics-quality='low'] .battle-table-sheen,
+[data-graphics-quality='low'] .card-inspector-showcase-glow,
+[data-graphics-quality='low'] .tcg-card.card-rarity-sr::after,
+[data-graphics-quality='low'] .tcg-card.card-rarity-ur::after {
+  display: none !important;
+}
+
+[data-graphics-quality='low'] .home-ace-card-float,
+[data-graphics-quality='low'] .tcg-card.card-rarity-ur,
+[data-graphics-quality='low'] .tcg-card.card-rarity-ur::before,
+[data-graphics-quality='low'] .title-start-btn,
+[data-graphics-quality='low'] .home-tower-live-badge {
+  animation: none !important;
+}
+
+[data-graphics-quality='low'] .tcg-card,
+[data-graphics-quality='low'] .tcg-card.card-rarity-r,
+[data-graphics-quality='low'] .tcg-card.card-rarity-sr,
+[data-graphics-quality='low'] .tcg-card.card-rarity-ur,
+[data-graphics-quality='low'] .home-ace-stage,
+[data-graphics-quality='low'] .home-ace-card-stage .tcg-card.zoom,
+[data-graphics-quality='low'] .home-panel,
+[data-graphics-quality='low'] .battle-table-mat,
+[data-graphics-quality='low'] .glass-panel,
+[data-graphics-quality='low'] .settings-modal-card,
+[data-graphics-quality='low'] .card-inspector-card {
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.42) !important;
+}
+
+[data-graphics-quality='low'] .tcg-card.card-rarity-r {
+  border-color: #60a5fa;
+}
+
+[data-graphics-quality='low'] .tcg-card.card-rarity-sr {
+  border-color: #c084fc;
+}
+
+[data-graphics-quality='low'] .tcg-card.card-rarity-ur {
+  border-color: #facc15;
 }

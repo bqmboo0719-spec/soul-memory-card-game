@@ -2,6 +2,7 @@ import React from 'react';
 import { Music, Play, Settings, Sparkles } from 'lucide-react';
 import { ALL_CARDS } from '../../shared/cards';
 import { BASE_COLORS, COLOR_META } from '../../shared/types';
+import { DEFAULT_GRAPHICS_QUALITY, GraphicsQuality } from '../store/settings';
 import { GameLogo } from './GameLogo';
 
 export interface TitleScreenProps {
@@ -13,6 +14,7 @@ export interface TitleScreenProps {
   bgmMuted?: boolean;
   onToggleBgmMute?: () => void;
   isFirstTimePlayer?: boolean;
+  graphicsQuality?: GraphicsQuality;
 }
 
 interface EnergyParticle {
@@ -23,9 +25,10 @@ interface EnergyParticle {
   size: number;
   delay: string;
   duration: string;
+  ultraOnly?: boolean;
 }
 
-// 12 deterministic CSS-driven 6-color Soul Energy particles (2 per class color)
+// 12 base + 6 Ultra-tier deterministic CSS-driven 6-color Soul Energy particles
 const ENERGY_PARTICLES: readonly EnergyParticle[] = [
   { id: 'p-red-1', color: '#ef4444', left: '10%', top: '76%', size: 8, delay: '0s', duration: '9.5s' },
   { id: 'p-blue-1', color: '#3b82f6', left: '20%', top: '26%', size: 10, delay: '-2.1s', duration: '11s' },
@@ -39,6 +42,13 @@ const ENERGY_PARTICLES: readonly EnergyParticle[] = [
   { id: 'p-pink-2', color: '#ec4899', left: '39%', top: '17%', size: 6, delay: '-4.8s', duration: '11.8s' },
   { id: 'p-white-2', color: '#e2e8f0', left: '54%', top: '88%', size: 8, delay: '-0.8s', duration: '9.2s' },
   { id: 'p-black-2', color: '#a855f7', left: '25%', top: '65%', size: 6, delay: '-3.1s', duration: '13s' },
+  // Extra Ultra-tier luminous sparks
+  { id: 'p-ultra-1', color: '#fde047', left: '46%', top: '28%', size: 5, delay: '-1.6s', duration: '8.4s', ultraOnly: true },
+  { id: 'p-ultra-2', color: '#38bdf8', left: '66%', top: '42%', size: 5, delay: '-3.8s', duration: '9.0s', ultraOnly: true },
+  { id: 'p-ultra-3', color: '#f472b6', left: '34%', top: '54%', size: 4, delay: '-5.1s', duration: '8.1s', ultraOnly: true },
+  { id: 'p-ultra-4', color: '#c084fc', left: '75%', top: '64%', size: 5, delay: '-2.5s', duration: '9.6s', ultraOnly: true },
+  { id: 'p-ultra-5', color: '#fef08a', left: '18%', top: '38%', size: 4, delay: '-4.4s', duration: '7.8s', ultraOnly: true },
+  { id: 'p-ultra-6', color: '#6ee7b7', left: '58%', top: '72%', size: 5, delay: '-0.9s', duration: '8.9s', ultraOnly: true },
 ];
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -50,11 +60,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   bgmMuted = false,
   onToggleBgmMute,
   isFirstTimePlayer = false,
+  graphicsQuality = DEFAULT_GRAPHICS_QUALITY,
 }) => {
   return (
     <main
       className="title-screen"
       data-testid="title-screen"
+      data-graphics-quality={graphicsQuality}
       aria-label="SOUL ENERGY タイトル画面"
     >
       {/* Atmospheric Arcane Backdrop Layers */}
@@ -65,7 +77,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         {ENERGY_PARTICLES.map((p) => (
           <span
             key={p.id}
-            className="title-particle"
+            className={`title-particle${p.ultraOnly ? ' is-ultra-mote' : ''}`}
             style={{
               left: p.left,
               top: p.top,

@@ -29,7 +29,11 @@ import { createDefaultPvpProfile } from '../src/store/pvpProfile';
 import {
   clearAllAccountData,
   createDefaultSettings,
+  DEFAULT_GRAPHICS_QUALITY,
+  GRAPHICS_QUALITY_TIERS,
+  GraphicsQuality,
   loadSettings,
+  sanitizeGraphicsQuality,
   saveSettings,
   SETTINGS_STORAGE_KEY,
   updateSettings,
@@ -72,6 +76,7 @@ describe('Settings Store Persistence & Account Data Cleanup', () => {
       seMuted: false,
       confirmTurnEnd: true,
       reducedMotion: false,
+      graphicsQuality: 'high',
       playerName: 'プレイヤー',
     });
 
@@ -85,6 +90,7 @@ describe('Settings Store Persistence & Account Data Cleanup', () => {
         seMuted: true,
         confirmTurnEnd: false,
         reducedMotion: true,
+        graphicsQuality: 'ultra',
         playerName: '  ソウルの覇者  ',
       },
       storage
@@ -97,10 +103,12 @@ describe('Settings Store Persistence & Account Data Cleanup', () => {
       seMuted: true,
       confirmTurnEnd: false,
       reducedMotion: true,
+      graphicsQuality: 'ultra',
       playerName: 'ソウルの覇者',
     });
 
     expect(storage.getItem(SETTINGS_STORAGE_KEY)).toContain('"confirmTurnEnd":false');
+    expect(storage.getItem(SETTINGS_STORAGE_KEY)).toContain('"graphicsQuality":"ultra"');
     expect(loadSettings(storage)).toEqual(updated);
 
     // Valid intermediate values
@@ -155,6 +163,36 @@ describe('Settings Store Persistence & Account Data Cleanup', () => {
 
     // SSR/Node safety when storage is null
     expect(clearAllAccountData(null)).toEqual([]);
+  });
+
+  it('persists all 4 graphicsQuality tiers, validates invalid values back to high, and resets cleanly on clearAllAccountData', () => {
+    const storage = createMemoryStorage();
+    expect(DEFAULT_GRAPHICS_QUALITY).toBe('high');
+    expect(loadSettings(storage).graphicsQuality).toBe('high');
+
+    // Persist and reload each of the 4 tiers
+    let current = loadSettings(storage);
+    for (const tier of GRAPHICS_QUALITY_TIERS) {
+      current = updateSettings(current, { graphicsQuality: tier }, storage);
+      expect(current.graphicsQuality).toBe(tier);
+      expect(loadSettings(storage).graphicsQuality).toBe(tier);
+    }
+
+    // Invalid values fall back cleanly to 'high'
+    expect(sanitizeGraphicsQuality('extreme')).toBe('high');
+    expect(sanitizeGraphicsQuality(null)).toBe('high');
+    expect(sanitizeGraphicsQuality(42)).toBe('high');
+    storage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ ...createDefaultSettings(), graphicsQuality: 'invalid_tier' })
+    );
+    expect(loadSettings(storage).graphicsQuality).toBe('high');
+
+    // Reset via clearAllAccountData restores default 'high'
+    updateSettings(createDefaultSettings(), { graphicsQuality: 'ultra' as GraphicsQuality }, storage);
+    expect(loadSettings(storage).graphicsQuality).toBe('ultra');
+    clearAllAccountData(storage);
+    expect(loadSettings(storage).graphicsQuality).toBe('high');
   });
 });
 
@@ -320,6 +358,18 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(html).toContain('80%');
     expect(html).toContain('テスト再生');
     expect(html).toContain('data-testid="settings-player-name-input"');
+    expect(html).toContain('data-testid="settings-graphics-quality-group"');
+    expect(html).toContain('グラフィック画質');
+    expect(html).toContain('data-testid="settings-graphics-quality-ultra"');
+    expect(html).toContain('data-testid="settings-graphics-quality-high"');
+    expect(html).toContain('data-testid="settings-graphics-quality-medium"');
+    expect(html).toContain('data-testid="settings-graphics-quality-low"');
+    expect(html).toContain('>最高<');
+    expect(html).toContain('>高<');
+    expect(html).toContain('>中<');
+    expect(html).toContain('>低<');
+    expect(html).toContain('data-testid="settings-graphics-quality-desc"');
+    expect(html).toContain('高（High / おすすめ・標準）');
     expect(html).toContain('data-testid="settings-confirm-turn-end-toggle"');
     expect(html).toContain('ターン終了時の確認ダイアログ');
     expect(html).toContain('data-testid="settings-reduced-motion-toggle"');
@@ -328,8 +378,24 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(html).toContain('タイトル画面へ戻る');
     expect(html).toContain('data-testid="settings-delete-account-btn"');
     expect(html).toContain('アカウントを削除する');
+    expect(html).toContain('data-testid="settings-sound-credits"');
+    expect(html).toContain('サウンドクレジット');
+    expect(html).toContain('ホーム（ロビー）BGM');
+    expect(html).toContain('Music by AtlasAudio (Pixabay License)');
     expect(html).not.toContain('SOUL MEMORY');
     expect(html).not.toContain('メモリー');
+
+    // Ultra quality selection renders ULTRA helper copy and live pill
+    const ultraHtml = renderToStaticMarkup(
+      React.createElement(SettingsModal, {
+        settings: { ...baseSettings, graphicsQuality: 'ultra' },
+        onUpdateSettings: () => {},
+        onDeleteAccount: () => {},
+        onClose: () => {},
+      })
+    );
+    expect(ultraHtml).toContain('ULTRA MAX');
+    expect(ultraHtml).toContain('最高（Ultra）');
 
     // Step 2 confirmation view renders consent checkbox and disabled final delete button
     const confirmHtml = renderToStaticMarkup(
@@ -358,17 +424,22 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(defaultHtml).toContain('data-testid="title-screen"');
     expect(defaultHtml).toContain('data-testid="title-start-btn"');
     expect(defaultHtml).toContain('data-reduced-motion="false"');
+    expect(defaultHtml).toContain('data-graphics-quality="high"');
     expect(defaultHtml).not.toContain('SOUL MEMORY');
     expect(defaultHtml).not.toContain('メモリー');
     expect(defaultHtml).not.toContain('121枚');
 
     const homeHtml = renderToStaticMarkup(React.createElement(App, { initialMode: 'home' }));
+    expect(homeHtml).toContain('data-graphics-quality="high"');
     expect(homeHtml).toContain('data-testid="nav-settings-btn"');
     expect(homeHtml).toContain('data-testid="nav-player-pill"');
     expect(homeHtml).toContain('data-testid="nav-audio-toggle"');
     expect(homeHtml).toContain('data-testid="game-logo-compact"');
     expect(homeHtml).toContain('data-testid="home-lobby"');
     expect(homeHtml).toContain('data-testid="favorite-ace-showcase"');
+    expect(homeHtml).toContain('home-ace-card-native');
+    expect(homeHtml).toContain('data-native-crisp="true"');
+    expect(homeHtml).not.toContain('home-ace-card-scale');
     // Default starter profile owns red_u12 (闘魂の連撃王) as its top card and does NOT own red_u05 (剣豪・武蔵)
     expect(homeHtml).toContain('闘魂の連撃王');
     expect(homeHtml).not.toContain('剣豪・武蔵');

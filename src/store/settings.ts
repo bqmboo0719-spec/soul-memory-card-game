@@ -14,6 +14,17 @@ const KNOWN_ACCOUNT_STORAGE_KEYS: readonly string[] = [
   SETTINGS_STORAGE_KEY,
 ];
 
+export type GraphicsQuality = 'ultra' | 'high' | 'medium' | 'low';
+
+export const GRAPHICS_QUALITY_TIERS: readonly GraphicsQuality[] = [
+  'ultra',
+  'high',
+  'medium',
+  'low',
+];
+
+export const DEFAULT_GRAPHICS_QUALITY: GraphicsQuality = 'high';
+
 export interface GameSettings {
   bgmVolume: number; // 0..100
   seVolume: number; // 0..100
@@ -21,6 +32,7 @@ export interface GameSettings {
   seMuted: boolean;
   confirmTurnEnd: boolean;
   reducedMotion: boolean;
+  graphicsQuality: GraphicsQuality;
   playerName: string;
 }
 
@@ -32,8 +44,19 @@ export function createDefaultSettings(): GameSettings {
     seMuted: false,
     confirmTurnEnd: true,
     reducedMotion: false,
+    graphicsQuality: DEFAULT_GRAPHICS_QUALITY,
     playerName: DEFAULT_PLAYER_NAME,
   };
+}
+
+export function sanitizeGraphicsQuality(
+  raw: unknown,
+  fallback: GraphicsQuality = DEFAULT_GRAPHICS_QUALITY
+): GraphicsQuality {
+  if (raw === 'ultra' || raw === 'high' || raw === 'medium' || raw === 'low') {
+    return raw;
+  }
+  return fallback;
 }
 
 export function clampVolumePercent(val: unknown, fallback: number): number {
@@ -61,6 +84,7 @@ export function sanitizeSettings(
       typeof raw.confirmTurnEnd === 'boolean' ? raw.confirmTurnEnd : base.confirmTurnEnd,
     reducedMotion:
       typeof raw.reducedMotion === 'boolean' ? raw.reducedMotion : base.reducedMotion,
+    graphicsQuality: sanitizeGraphicsQuality(raw.graphicsQuality, base.graphicsQuality),
     playerName:
       raw.playerName !== undefined
         ? sanitizePlayerName(raw.playerName, base.playerName)

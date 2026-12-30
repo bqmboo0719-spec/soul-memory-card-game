@@ -185,6 +185,13 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
   const cpuTimerRef = useRef<number | null>(null);
   const lastCpuActionRef = useRef<GameAction['type'] | 'PLAY_OVERFLOW' | null>(null);
 
+  // Sync graphics quality attribute to document root so backdrop/body & portals stay in sync
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.graphicsQuality = settings.graphicsQuality;
+    }
+  }, [settings.graphicsQuality]);
+
   // Warm lobby BGM outside title & battles; automatically yields to Battle / Spiral Tower BGM during matches
   useEffect(() => {
     if (mode === 'title') {
@@ -535,6 +542,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
       <div
         className={`app-shell${settings.reducedMotion ? ' reduced-motion' : ''}`}
         data-reduced-motion={settings.reducedMotion ? 'true' : 'false'}
+        data-graphics-quality={settings.graphicsQuality}
         onClick={handleUiClickDelegation}
       >
       {mode === 'title' ? (
@@ -546,6 +554,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
           bgmMuted={audioSettings.bgmMuted}
           onToggleBgmMute={() => soundEngine.toggleBgmMute()}
           isFirstTimePlayer={shouldAutoStartTutorial(onboarding)}
+          graphicsQuality={settings.graphicsQuality}
         />
       ) : (
         <>

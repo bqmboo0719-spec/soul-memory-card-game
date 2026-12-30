@@ -1603,6 +1603,19 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
 
         {/* MAIN SYMMETRIC DCG BATTLE TABLE MAT */}
         <div className="battle-table-mat">
+          {/* Playmat Specular Sheen & Ultra/High Ambient Soul Energy Motes (non-blocking) */}
+          <div className="battle-table-sheen" aria-hidden="true" />
+          <div className="battle-ambient-motes" aria-hidden="true">
+            <span className="battle-ambient-mote m1" />
+            <span className="battle-ambient-mote m2" />
+            <span className="battle-ambient-mote m3" />
+            <span className="battle-ambient-mote m4" />
+            <span className="battle-ambient-mote m5" />
+            <span className="battle-ambient-mote m6" />
+            <span className="battle-ambient-mote m7" />
+            <span className="battle-ambient-mote m8" />
+          </div>
+
           {/* UNOBTRUSIVE ACTION FEED TOAST (pointer-events: none, zero layout shift) */}
           {actionToast && (
             <div
@@ -2518,6 +2531,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
             <div className="play-cutin-card-frame">
               <CardView
                 card={playCutIn.card}
+                size="zoom"
                 effectiveKeywords={cutInKeywords}
                 overflowReady={playCutIn.viaOverflow}
                 disableInspector

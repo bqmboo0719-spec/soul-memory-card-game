@@ -437,9 +437,10 @@ export const CardView: React.FC<CardViewProps> = ({
         <>
           <div className="card-art-frame card-full-art-bg">
             <img
+              className="card-art-img"
               src={art.src}
               alt={card.name}
-              loading="lazy"
+              loading={size === 'zoom' ? 'eager' : 'lazy'}
               decoding="async"
               draggable={false}
               style={art.objectPosition ? { objectPosition: art.objectPosition } : undefined}

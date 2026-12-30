@@ -255,6 +255,7 @@ interface AceMote {
   size: number;
   delay: string;
   duration: string;
+  ultraOnly?: boolean;
 }
 
 const ACE_MOTES: readonly AceMote[] = [
@@ -266,6 +267,13 @@ const ACE_MOTES: readonly AceMote[] = [
   { id: 'm6', left: '62%', top: '74%', size: 6, delay: '-3.3s', duration: '9.9s' },
   { id: 'm7', left: '19%', top: '56%', size: 5, delay: '-6.4s', duration: '10.8s' },
   { id: 'm8', left: '78%', top: '44%', size: 6, delay: '-2.9s', duration: '9.2s' },
+  // Extra luminous sparks rendered in Ultra quality
+  { id: 'm9', left: '34%', top: '22%', size: 4, delay: '-1.1s', duration: '7.4s', ultraOnly: true },
+  { id: 'm10', left: '66%', top: '58%', size: 5, delay: '-3.7s', duration: '8.2s', ultraOnly: true },
+  { id: 'm11', left: '28%', top: '72%', size: 4, delay: '-4.9s', duration: '7.9s', ultraOnly: true },
+  { id: 'm12', left: '88%', top: '32%', size: 5, delay: '-2.4s', duration: '9.1s', ultraOnly: true },
+  { id: 'm13', left: '52%', top: '18%', size: 4, delay: '-5.2s', duration: '8.6s', ultraOnly: true },
+  { id: 'm14', left: '11%', top: '40%', size: 5, delay: '-0.7s', duration: '7.7s', ultraOnly: true },
 ];
 
 export type FavoritePickerOwnershipFilter = 'owned' | 'all';
@@ -422,15 +430,16 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
           aria-label="お気に入り切り札ショーケース"
         >
           <div className="home-ace-spotlight" aria-hidden="true" />
+          <div className="home-ace-light-rays" aria-hidden="true" />
           <div className="home-ace-ring" aria-hidden="true" />
           <div className="home-ace-ring is-inner" aria-hidden="true" />
 
-          {/* Floating Energy Motes (respects reducedMotion) */}
+          {/* Floating Energy Motes (respects reducedMotion & graphicsQuality) */}
           <div className="home-ace-motes" aria-hidden="true">
             {ACE_MOTES.map((m) => (
               <span
                 key={m.id}
-                className="home-ace-mote"
+                className={`home-ace-mote${m.ultraOnly ? ' is-ultra-mote' : ''}`}
                 style={{
                   left: m.left,
                   top: m.top,
@@ -551,13 +560,13 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
             </aside>
           )}
 
-          {/* Centerpiece Oversized Favorite Ace Card */}
+          {/* Centerpiece Oversized Favorite Ace Card (Native 1:1 HiDPI size, zero CSS scale blur!) */}
           <div className="home-ace-pedestal-wrap">
             {favoriteCard ? (
               <div className="home-ace-card-stage" data-testid="favorite-ace-card-frame">
                 <div className="home-ace-card-glow" aria-hidden="true" />
                 <div className="home-ace-card-float">
-                  <div className="home-ace-card-scale">
+                  <div className="home-ace-card-native" data-native-crisp="true">
                     <CardView
                       card={favoriteCard}
                       size="zoom"
@@ -569,6 +578,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                     />
                   </div>
                 </div>
+                <div className="home-ace-floor-reflection" aria-hidden="true" />
                 <div className="home-ace-pedestal-base" aria-hidden="true" />
               </div>
             ) : (

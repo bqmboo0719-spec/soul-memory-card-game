@@ -5,17 +5,62 @@ import {
   Database,
   Gamepad2,
   Home,
+  Monitor,
   Music,
   Play,
   Settings,
+  Sparkles,
   Trash2,
   User,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { getBgmTrackCredits } from '../assets/bgmTracks';
 import { soundEngine } from '../audio/sound';
-import { DEFAULT_PLAYER_NAME, GameSettings, sanitizePlayerName } from '../store/settings';
+import {
+  DEFAULT_PLAYER_NAME,
+  GameSettings,
+  GraphicsQuality,
+  sanitizePlayerName,
+} from '../store/settings';
+
+interface GraphicsQualityOption {
+  value: GraphicsQuality;
+  label: string;
+  tag?: string;
+  description: string;
+}
+
+export const GRAPHICS_QUALITY_OPTIONS: readonly GraphicsQualityOption[] = [
+  {
+    value: 'ultra',
+    label: '最高',
+    tag: 'ULTRA',
+    description:
+      '最高（Ultra）：最高精細カード描画＋多層ライティング・ホログラム光沢・環境パーティクル・重厚ガラス質感・全エフェクト最大演出',
+  },
+  {
+    value: 'high',
+    label: '高',
+    tag: 'おすすめ',
+    description:
+      '高（High / おすすめ・標準）：高精細ネイティブカード描画＋クリアなガラス質感・なめらか演出',
+  },
+  {
+    value: 'medium',
+    label: '中',
+    description:
+      '中（Medium）：鮮明なカード描画を維持しつつ、背景粒子やブラーを軽量化',
+  },
+  {
+    value: 'low',
+    label: '低',
+    tag: '省電力',
+    description:
+      '低（Low / 軽量省電力）：ブラー・粒子・発光影をオフにして動作軽快＆バッテリー節約',
+  },
+];
 
 export interface SettingsModalProps {
   settings: GameSettings;
@@ -112,6 +157,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!deleteAgreed) return;
     onDeleteAccount();
   };
+
+  const activeQualityOption =
+    GRAPHICS_QUALITY_OPTIONS.find((opt) => opt.value === settings.graphicsQuality) ??
+    GRAPHICS_QUALITY_OPTIONS[1];
+  const bgmCredits = getBgmTrackCredits();
 
   return (
     <div
@@ -250,6 +300,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <Gamepad2 size={16} color="#a78bfa" />
               🎮 ゲーム・表示設定
             </h3>
+
+            {/* Graphics Quality 4-Tier Segmented Selector */}
+            <div className="settings-row settings-graphics-row" data-testid="settings-graphics-row">
+              <div className="settings-graphics-top">
+                <div className="settings-row-info">
+                  <div className="settings-row-label">
+                    <Monitor size={14} color="#38bdf8" />
+                    <span>グラフィック画質</span>
+                    {settings.graphicsQuality === 'ultra' && (
+                      <span className="settings-quality-live-pill is-ultra font-display">
+                        <Sparkles size={11} /> ULTRA MAX
+                      </span>
+                    )}
+                  </div>
+                  <div className="settings-row-desc">
+                    変更は即座に反映されます。端末スペックや好みに合わせて4段階から選択できます
+                  </div>
+                </div>
+
+                <div
+                  className="settings-quality-segmented"
+                  role="group"
+                  aria-label="グラフィック画質"
+                  data-testid="settings-graphics-quality-group"
+                >
+                  {GRAPHICS_QUALITY_OPTIONS.map((opt) => {
+                    const isActive = settings.graphicsQuality === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={isActive}
+                        data-testid={`settings-graphics-quality-${opt.value}`}
+                        data-quality-tier={opt.value}
+                        className={`settings-quality-btn is-tier-${opt.value} ${
+                          isActive ? 'is-active' : ''
+                        }`}
+                        onClick={() => onUpdateSettings({ graphicsQuality: opt.value })}
+                      >
+                        <span className="settings-quality-btn-label">{opt.label}</span>
+                        {opt.tag && (
+                          <span className="settings-quality-btn-tag">{opt.tag}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div
+                className={`settings-quality-helper is-tier-${activeQualityOption.value}`}
+                data-testid="settings-graphics-quality-desc"
+              >
+                {activeQualityOption.description}
+              </div>
+            </div>
 
             {/* Player Name */}
             <form className="settings-row settings-name-row" onSubmit={handleSavePlayerName}>
@@ -449,6 +555,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
           </section>
+
+          {/* 4. SUBTLE SOUND CREDITS FOOTER */}
+          {bgmCredits.length > 0 && (
+            <footer
+              className="settings-credits-box"
+              data-testid="settings-sound-credits"
+              aria-label="サウンドクレジット"
+            >
+              <div className="settings-credits-title">
+                <Music size={12} color="#94a3b8" />
+                <span>サウンドクレジット</span>
+              </div>
+              <ul className="settings-credits-list">
+                {bgmCredits.map((entry) => (
+                  <li
+                    key={entry.mode}
+                    className="settings-credits-item"
+                    data-testid={`settings-sound-credit-${entry.mode}`}
+                  >
+                    <span className="settings-credits-track">{entry.trackLabel}</span>
+                    <span className="settings-credits-author">{entry.credit}</span>
+                  </li>
+                ))}
+              </ul>
+            </footer>
+          )}
         </div>
       </div>
     </div>
