@@ -61,6 +61,7 @@ interface BattleBoardProps {
   viewerId: PlayerId;
   mode: 'cpu' | 'pvp';
   isTutorial?: boolean;
+  confirmTurnEnd?: boolean;
   bgmTrack?: BattleBgmVariant;
   rewardCoins?: number;
   eventBadge?: string;
@@ -114,8 +115,12 @@ export interface TurnPassWarning {
 export function evaluateTurnPassWarning(
   state: GameState | ClientGameState,
   viewerId: PlayerId,
-  trigger: 'endTurn' | 'playCard'
+  trigger: 'endTurn' | 'playCard',
+  confirmTurnEnd = true
 ): TurnPassWarning | null {
+  if (!confirmTurnEnd) {
+    return null;
+  }
   if (state.phase !== 'main' || state.activePlayer !== viewerId || state.pendingPrompt !== null) {
     return null;
   }
@@ -227,6 +232,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   viewerId,
   mode,
   isTutorial = false,
+  confirmTurnEnd = true,
   bgmTrack = 'battle',
   rewardCoins,
   eventBadge,
@@ -564,7 +570,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       useOverflow
     );
     let turnPassWarning: TurnPassWarning | null = null;
-    if (!useOverflow) {
+    if (!useOverflow && confirmTurnEnd) {
       const guaranteedEnergyGain = selectedHandDef.effects.reduce(
         (sum, e) => sum + (e.type === 'memoryGain' ? e.amount : 0),
         0
@@ -574,7 +580,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         state.memory - selectedEffectiveCost + guaranteedEnergyGain
       );
       if (projectedEnergy < 0) {
-        turnPassWarning = evaluateTurnPassWarning(state, viewerId, 'playCard');
+        turnPassWarning = evaluateTurnPassWarning(state, viewerId, 'playCard', confirmTurnEnd);
       }
     }
     if (antiCheatWarning || turnPassWarning) {
@@ -593,7 +599,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   };
 
   const handleRequestEndTurn = () => {
-    const turnPassWarning = evaluateTurnPassWarning(state, viewerId, 'endTurn');
+    const turnPassWarning = evaluateTurnPassWarning(state, viewerId, 'endTurn', confirmTurnEnd);
     if (turnPassWarning) {
       soundEngine.playSe('select');
       setConfirmPassAction({ kind: 'endTurn', turnPassWarning, antiCheatWarning: null });

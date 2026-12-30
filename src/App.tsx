@@ -14,7 +14,7 @@ import {
   Layers,
   Music,
   PackageOpen,
-  Sparkles,
+  Settings,
   Swords,
   Ticket,
   Trophy,
@@ -31,11 +31,15 @@ import { BattleBoard } from './components/BattleBoard';
 import { CardView } from './components/CardView';
 import { CpuLobby } from './components/CpuLobby';
 import { DeckBuilder } from './components/DeckBuilder';
+import { GameLogo } from './components/GameLogo';
 import { GiftBoxModal, GiftClaimNotice } from './components/GiftBoxModal';
 import { PvPLobby } from './components/PvPLobby';
+import { SettingsModal } from './components/SettingsModal';
 import { ShopView } from './components/ShopView';
 import { SpiralTowerView } from './components/SpiralTowerView';
+import { TitleScreen } from './components/TitleScreen';
 import {
+  createDefaultProfile,
   getCollectionStats,
   getTotalPackTickets,
   loadProfile,
@@ -53,6 +57,7 @@ import {
 } from './store/gifts';
 import {
   chooseTutorialCpuAction,
+  createDefaultOnboardingState,
   dismissOnboardingGuide,
   loadOnboardingState,
   markTenPackOpened,
@@ -63,27 +68,88 @@ import {
   TUTORIAL_PLAYER_DECK,
 } from './store/onboarding';
 import {
+  clearAllAccountData,
+  createDefaultSettings,
+  DEFAULT_PLAYER_NAME,
+  GameSettings,
+  loadSettings,
+  saveSettings,
+  updateSettings as persistUpdatedSettings,
+} from './store/settings';
+import {
   resolveSpiralTowerMatch,
   SPIRAL_TOWER_FLOORS,
   SpiralTowerOutcome,
 } from './store/spiralTower';
 
-type NavPage = 'home' | 'cpu' | 'tower' | 'pvp' | 'deck' | 'shop' | 'rules';
+export type AppMode = 'title' | 'home' | 'cpu' | 'tower' | 'pvp' | 'deck' | 'shop' | 'rules';
 
-export const App: React.FC = () => {
-  const [page, setPage] = useState<NavPage>('home');
+export interface AppProps {
+  initialMode?: AppMode;
+}
+
+export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
+  const [mode, setMode] = useState<AppMode>(initialMode);
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
   const [claimedGifts, setClaimedGifts] = useState<ClaimedGiftRecord[]>(() =>
     loadClaimedGiftRecords()
   );
   const [onboarding, setOnboarding] = useState<OnboardingState>(() => loadOnboardingState());
+  const [settings, setSettings] = useState<GameSettings>(() => {
+    const loaded = loadSettings();
+    const loadedProfile = loadProfile();
+    if (
+      loaded.playerName === DEFAULT_PLAYER_NAME &&
+      loadedProfile.playerName &&
+      loadedProfile.playerName !== DEFAULT_PLAYER_NAME
+    ) {
+      return { ...loaded, playerName: loadedProfile.playerName };
+    }
+    return loaded;
+  });
   const [giftBoxOpen, setGiftBoxOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountResetEpoch, setAccountResetEpoch] = useState(0);
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     soundEngine.getSettings()
   );
 
+  // Sync saved audio volume & mute preferences to soundEngine on boot
   useEffect(() => {
-    return soundEngine.subscribe(setAudioSettings);
+    soundEngine.applySettings({
+      bgmVolume: settings.bgmVolume / 100,
+      seVolume: settings.seVolume / 100,
+      bgmMuted: settings.bgmMuted,
+      seMuted: settings.seMuted,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    return soundEngine.subscribe((nextAudio) => {
+      setAudioSettings(nextAudio);
+      setSettings((prev) => {
+        const nextBgmVol = Math.round(nextAudio.bgmVolume * 100);
+        const nextSeVol = Math.round(nextAudio.seVolume * 100);
+        if (
+          prev.bgmMuted === nextAudio.bgmMuted &&
+          prev.seMuted === nextAudio.seMuted &&
+          prev.bgmVolume === nextBgmVol &&
+          prev.seVolume === nextSeVol
+        ) {
+          return prev;
+        }
+        const synced: GameSettings = {
+          ...prev,
+          bgmMuted: nextAudio.bgmMuted,
+          seMuted: nextAudio.seMuted,
+          bgmVolume: nextBgmVol,
+          seVolume: nextSeVol,
+        };
+        saveSettings(synced);
+        return synced;
+      });
+    });
   }, []);
 
   // CPU Battle state (shared by standard CPU battles, Spiral Tower floors, and Interactive Tutorial)
@@ -100,14 +166,17 @@ export const App: React.FC = () => {
   const [cpuError, setCpuError] = useState<string | null>(null);
   const cpuTimerRef = useRef<number | null>(null);
 
-  // Warm Pokemon-Town BGM outside battles; automatically yields to Battle / Spiral Tower BGM during matches
+  // Warm lobby BGM outside title & battles; automatically yields to Battle / Spiral Tower BGM during matches
   useEffect(() => {
-    if (cpuMatch) {
+    if (mode === 'title') {
+      soundEngine.stopLobbyBgm();
+      soundEngine.stopBattleBgm();
+    } else if (cpuMatch) {
       soundEngine.stopLobbyBgm();
     } else {
       soundEngine.startLobbyBgm();
     }
-  }, [cpuMatch !== null]);
+  }, [mode === 'title', cpuMatch !== null]);
 
   useEffect(() => {
     return () => {
@@ -145,6 +214,65 @@ export const App: React.FC = () => {
   const updateProfile = (next: PlayerProfile) => {
     setProfile(next);
     saveProfile(next);
+    if (next.playerName && next.playerName !== settings.playerName) {
+      setSettings((prev) => persistUpdatedSettings(prev, { playerName: next.playerName }));
+    }
+  };
+
+  const handleUpdateSettings = (patch: Partial<GameSettings>) => {
+    setSettings((prev) => {
+      const next = persistUpdatedSettings(prev, patch);
+      if (patch.playerName !== undefined && next.playerName !== profile.playerName) {
+        const nextProfile = { ...profile, playerName: next.playerName };
+        setProfile(nextProfile);
+        saveProfile(nextProfile);
+      }
+      return next;
+    });
+  };
+
+  const handleStartFromTitle = () => {
+    soundEngine.playUiClick();
+    soundEngine.setBgmMode('lobby');
+    setMode('home');
+  };
+
+  const handleReturnToTitle = () => {
+    setCpuMatch(null);
+    setCpuError(null);
+    setSettingsOpen(false);
+    setGiftBoxOpen(false);
+    soundEngine.setBgmMode('none');
+    setMode('title');
+  };
+
+  const handleDeleteAccount = () => {
+    clearAllAccountData();
+    const freshProfile = createDefaultProfile();
+    const freshOnboarding = createDefaultOnboardingState();
+    const freshSettings = createDefaultSettings();
+
+    setCpuMatch(null);
+    setCpuError(null);
+    setTowerOutcome(null);
+    setGiftBoxOpen(false);
+    setSettingsOpen(false);
+
+    setProfile(freshProfile);
+    setClaimedGifts([]);
+    setOnboarding(freshOnboarding);
+    setSettings(freshSettings);
+    setAccountResetEpoch((n) => n + 1);
+
+    soundEngine.setBgmMode('none');
+    soundEngine.applySettings({
+      bgmVolume: freshSettings.bgmVolume / 100,
+      seVolume: freshSettings.seVolume / 100,
+      bgmMuted: freshSettings.bgmMuted,
+      seMuted: freshSettings.seMuted,
+    });
+
+    setMode('title');
   };
 
   const updateOnboarding = (next: OnboardingState) => {
@@ -333,167 +461,192 @@ export const App: React.FC = () => {
   const showBeginnerGuide = !onboarding.guideDismissed && onboardingStepsDoneCount < 3;
 
   return (
-    <div className="app-shell" onClick={handleUiClickDelegation}>
-      {/* TOP NAVIGATION */}
-      <header className="top-nav">
-        <div
-          className="brand-logo font-display"
-          onClick={() => {
-            setCpuMatch(null);
-            setPage('home');
-          }}
-        >
-          <Sparkles size={20} color="#38bdf8" />
-          SOUL ENERGY TCG
-        </div>
-
-        <nav className="nav-tabs">
-          <button
-            className={`nav-tab ${page === 'home' && !cpuMatch ? 'active' : ''}`}
-            onClick={() => {
-              setCpuMatch(null);
-              setPage('home');
-            }}
-          >
-            <Home size={15} /> ホーム
-          </button>
-          <button
-            className={`nav-tab ${
-              (page === 'cpu' && !cpuMatch) ||
-              (cpuMatch && !cpuMatch.towerFloor && !cpuMatch.isTutorial)
-                ? 'active'
-                : ''
-            }`}
-            onClick={() => {
-              setCpuMatch(null);
-              setPage('cpu');
-            }}
-          >
-            <Bot size={15} /> CPUバトル
-          </button>
-          <button
-            className={`nav-tab nav-tab-tower ${
-              (page === 'tower' && !cpuMatch) || Boolean(cpuMatch?.towerFloor) ? 'active' : ''
-            }`}
-            onClick={() => {
-              setCpuMatch(null);
-              setPage('tower');
-            }}
-          >
-            <Crown size={15} color="#fde047" /> 螺旋の塔
-            {profile.spiralTowerRun && (
-              <span className="nav-tower-badge">{profile.spiralTowerRun.wins + 1}F</span>
-            )}
-          </button>
-          <button
-            className={`nav-tab ${page === 'pvp' && !cpuMatch ? 'active' : ''}`}
-            onClick={() => {
-              setCpuMatch(null);
-              setPage('pvp');
-            }}
-          >
-            <Globe size={15} /> オンラインPvP
-          </button>
-          <button
-            className={`nav-tab ${page === 'deck' && !cpuMatch ? 'active' : ''}`}
-            onClick={() => {
-              setCpuMatch(null);
-              setPage('deck');
-            }}
-          >
-            <Layers size={15} /> デッキ構築
-          </button>
-          <button
-            className={`nav-tab ${page === 'shop' && !cpuMatch ? 'active' : ''}`}
-            onClick={() => {
-              setCpuMatch(null);
-              setPage('shop');
-            }}
-          >
-            <PackageOpen size={15} /> パックショップ
-          </button>
-          <button
-            className={`nav-tab ${page === 'rules' && !cpuMatch ? 'active' : ''}`}
-            onClick={() => {
-              setCpuMatch(null);
-              setPage('rules');
-            }}
-          >
-            <BookOpen size={15} /> ルール
-          </button>
-        </nav>
-
-        <div className="nav-status">
-          <button
-            type="button"
-            className={`nav-gift-btn ${unclaimedGifts.length > 0 ? 'has-unread' : ''}`}
-            data-testid="nav-gift-btn"
-            onClick={() => setGiftBoxOpen(true)}
-            title="運営からのプレゼントボックスを開く"
-          >
-            <Gift size={14} />
-            <span>プレゼント</span>
-            {unclaimedGifts.length > 0 && (
-              <span className="nav-gift-badge" data-testid="nav-gift-badge">
-                {unclaimedGifts.length}
-              </span>
-            )}
-          </button>
-          <button
-            className={`audio-toggle-btn ${audioSettings.bgmMuted ? 'muted' : 'active'}`}
-            onClick={() => soundEngine.toggleBgmMute()}
-            title={
-              audioSettings.bgmMuted
-                ? 'BGM（ホーム・バトル・螺旋の塔）をONにする'
-                : 'BGM（ホーム・バトル・螺旋の塔）をミュートする'
-            }
-          >
-            <Music size={13} />
-            BGM {audioSettings.bgmMuted ? 'OFF' : 'ON'}
-          </button>
-          <button
-            className={`audio-toggle-btn ${audioSettings.seMuted ? 'muted' : 'active'}`}
-            data-no-ui-se="true"
-            onClick={() => soundEngine.toggleSeMute()}
-            title={audioSettings.seMuted ? '効果音(SE)をONにする' : '効果音(SE)をミュートする'}
-          >
-            {audioSettings.seMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-            SE {audioSettings.seMuted ? 'OFF' : 'ON'}
-          </button>
-          <span style={{ color: '#94a3b8', fontWeight: 700 }}>
-            <Trophy size={14} style={{ verticalAlign: 'middle', marginRight: 4, color: '#fbbf24' }} />
-            {profile.wins}勝 {profile.losses}敗
-          </span>
-          <span style={{ color: '#94a3b8', fontWeight: 700 }}>
-            図鑑 {stats.uniqueOwned}/{stats.totalCards}
-          </span>
-          {totalPackTickets > 0 && (
-            <button
-              type="button"
-              className="ticket-pill"
+    <div
+      className={`app-shell${settings.reducedMotion ? ' reduced-motion' : ''}`}
+      data-reduced-motion={settings.reducedMotion ? 'true' : 'false'}
+      onClick={handleUiClickDelegation}
+    >
+      {mode === 'title' ? (
+        <TitleScreen
+          onStart={handleStartFromTitle}
+          onOpenSettings={() => setSettingsOpen(true)}
+          totalCards={ALL_CARDS.length}
+          playerName={settings.playerName}
+          bgmMuted={audioSettings.bgmMuted}
+          onToggleBgmMute={() => soundEngine.toggleBgmMute()}
+        />
+      ) : (
+        <>
+          {/* TOP NAVIGATION */}
+          <header className="top-nav">
+            <div
+              className="brand-logo font-display"
               onClick={() => {
                 setCpuMatch(null);
-                setPage('shop');
+                setMode('home');
               }}
-              title="所持中の無料パックチケットでパックショップへ"
             >
-              <Ticket size={14} /> {totalPackTickets}
-            </button>
-          )}
-          <span className="coin-pill">
-            <Coins size={15} /> {profile.coins}
-          </span>
-        </div>
-      </header>
+              <GameLogo variant="compact" />
+            </div>
 
-      {/* ACTIVE CPU / SPIRAL TOWER / TUTORIAL BATTLE SCREEN */}
-      {cpuMatch ? (
-        <BattleBoard
-          state={cpuMatch.state}
-          viewerId={0}
-          mode="cpu"
-          isTutorial={Boolean(cpuMatch.isTutorial)}
-          bgmTrack={cpuMatch.towerFloor ? 'tower' : 'battle'}
+            <nav className="nav-tabs">
+              <button
+                className={`nav-tab ${mode === 'home' && !cpuMatch ? 'active' : ''}`}
+                onClick={() => {
+                  setCpuMatch(null);
+                  setMode('home');
+                }}
+              >
+                <Home size={15} /> ホーム
+              </button>
+              <button
+                className={`nav-tab ${
+                  (mode === 'cpu' && !cpuMatch) ||
+                  (cpuMatch && !cpuMatch.towerFloor && !cpuMatch.isTutorial)
+                    ? 'active'
+                    : ''
+                }`}
+                onClick={() => {
+                  setCpuMatch(null);
+                  setMode('cpu');
+                }}
+              >
+                <Bot size={15} /> CPUバトル
+              </button>
+              <button
+                className={`nav-tab nav-tab-tower ${
+                  (mode === 'tower' && !cpuMatch) || Boolean(cpuMatch?.towerFloor) ? 'active' : ''
+                }`}
+                onClick={() => {
+                  setCpuMatch(null);
+                  setMode('tower');
+                }}
+              >
+                <Crown size={15} color="#fde047" /> 螺旋の塔
+                {profile.spiralTowerRun && (
+                  <span className="nav-tower-badge">{profile.spiralTowerRun.wins + 1}F</span>
+                )}
+              </button>
+              <button
+                className={`nav-tab ${mode === 'pvp' && !cpuMatch ? 'active' : ''}`}
+                onClick={() => {
+                  setCpuMatch(null);
+                  setMode('pvp');
+                }}
+              >
+                <Globe size={15} /> オンラインPvP
+              </button>
+              <button
+                className={`nav-tab ${mode === 'deck' && !cpuMatch ? 'active' : ''}`}
+                onClick={() => {
+                  setCpuMatch(null);
+                  setMode('deck');
+                }}
+              >
+                <Layers size={15} /> デッキ構築
+              </button>
+              <button
+                className={`nav-tab ${mode === 'shop' && !cpuMatch ? 'active' : ''}`}
+                onClick={() => {
+                  setCpuMatch(null);
+                  setMode('shop');
+                }}
+              >
+                <PackageOpen size={15} /> パックショップ
+              </button>
+              <button
+                className={`nav-tab ${mode === 'rules' && !cpuMatch ? 'active' : ''}`}
+                onClick={() => {
+                  setCpuMatch(null);
+                  setMode('rules');
+                }}
+              >
+                <BookOpen size={15} /> ルール
+              </button>
+            </nav>
+
+            <div className="nav-status">
+              <button
+                type="button"
+                className={`nav-gift-btn ${unclaimedGifts.length > 0 ? 'has-unread' : ''}`}
+                data-testid="nav-gift-btn"
+                onClick={() => setGiftBoxOpen(true)}
+                title="運営からのプレゼントボックスを開く"
+              >
+                <Gift size={14} />
+                <span>プレゼント</span>
+                {unclaimedGifts.length > 0 && (
+                  <span className="nav-gift-badge" data-testid="nav-gift-badge">
+                    {unclaimedGifts.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                className="audio-toggle-btn nav-settings-btn"
+                data-testid="nav-settings-btn"
+                onClick={() => setSettingsOpen(true)}
+                title="音量・表示・アカウント設定を開く"
+              >
+                <Settings size={13} />
+                設定
+              </button>
+              <button
+                className={`audio-toggle-btn ${audioSettings.bgmMuted ? 'muted' : 'active'}`}
+                onClick={() => soundEngine.toggleBgmMute()}
+                title={
+                  audioSettings.bgmMuted
+                    ? 'BGM（ホーム・バトル・螺旋の塔）をONにする'
+                    : 'BGM（ホーム・バトル・螺旋の塔）をミュートする'
+                }
+              >
+                <Music size={13} />
+                BGM {audioSettings.bgmMuted ? 'OFF' : 'ON'}
+              </button>
+              <button
+                className={`audio-toggle-btn ${audioSettings.seMuted ? 'muted' : 'active'}`}
+                data-no-ui-se="true"
+                onClick={() => soundEngine.toggleSeMute()}
+                title={audioSettings.seMuted ? '効果音(SE)をONにする' : '効果音(SE)をミュートする'}
+              >
+                {audioSettings.seMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                SE {audioSettings.seMuted ? 'OFF' : 'ON'}
+              </button>
+              <span style={{ color: '#94a3b8', fontWeight: 700 }}>
+                <Trophy size={14} style={{ verticalAlign: 'middle', marginRight: 4, color: '#fbbf24' }} />
+                {profile.wins}勝 {profile.losses}敗
+              </span>
+              <span style={{ color: '#94a3b8', fontWeight: 700 }}>
+                図鑑 {stats.uniqueOwned}/{stats.totalCards}
+              </span>
+              {totalPackTickets > 0 && (
+                <button
+                  type="button"
+                  className="ticket-pill"
+                  onClick={() => {
+                    setCpuMatch(null);
+                    setMode('shop');
+                  }}
+                  title="所持中の無料パックチケットでパックショップへ"
+                >
+                  <Ticket size={14} /> {totalPackTickets}
+                </button>
+              )}
+              <span className="coin-pill">
+                <Coins size={15} /> {profile.coins}
+              </span>
+            </div>
+          </header>
+
+          {/* ACTIVE CPU / SPIRAL TOWER / TUTORIAL BATTLE SCREEN */}
+          {cpuMatch ? (
+            <BattleBoard
+              state={cpuMatch.state}
+              viewerId={0}
+              mode="cpu"
+              isTutorial={Boolean(cpuMatch.isTutorial)}
+              confirmTurnEnd={settings.confirmTurnEnd}
+              bgmTrack={cpuMatch.towerFloor ? 'tower' : 'battle'}
           rewardCoins={
             cpuMatch.towerFloor || cpuMatch.isTutorial
               ? undefined
@@ -548,7 +701,7 @@ export const App: React.FC = () => {
               cpuMatch.isTutorial && cpuMatch.tutorialNewlyCompleted
             );
             setCpuMatch(null);
-            setPage(wasTower ? 'tower' : wasTutorial ? 'home' : 'cpu');
+            setMode(wasTower ? 'tower' : wasTutorial ? 'home' : 'cpu');
             if (shouldOpenGifts) {
               setGiftBoxOpen(true);
             }
@@ -557,7 +710,7 @@ export const App: React.FC = () => {
       ) : (
         <>
           {/* HOME */}
-          {page === 'home' && (
+          {mode === 'home' && (
             <div className="page-container">
               {/* Collapsible / Dismissible Beginner Onboarding Checklist Card */}
               {showBeginnerGuide && (
@@ -612,7 +765,7 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       className={`onboarding-step-item ${onboarding.openedTenPack ? 'is-done' : ''}`}
-                      onClick={() => setPage('shop')}
+                      onClick={() => setMode('shop')}
                     >
                       <span className="onboarding-step-check">
                         {onboarding.openedTenPack ? (
@@ -714,27 +867,35 @@ export const App: React.FC = () => {
                         <span className="nav-gift-badge">{unclaimedGifts.length}</span>
                       )}
                     </button>
-                    <button className="btn btn-primary" onClick={() => setPage('cpu')}>
+                    <button className="btn btn-primary" onClick={() => setMode('cpu')}>
                       <Swords size={16} /> CPUアリーナ（練習・コイン稼ぎ）
                     </button>
-                    <button className="btn btn-gold" onClick={() => setPage('tower')}>
+                    <button className="btn btn-gold" onClick={() => setMode('tower')}>
                       <Crown size={16} />{' '}
                       {profile.spiralTowerRun
                         ? `螺旋の塔を再開 (${profile.spiralTowerRun.wins + 1}F)`
                         : '螺旋の塔（本気NPC 5連戦）'}
                     </button>
-                    <button className="btn btn-emerald" onClick={() => setPage('pvp')}>
+                    <button className="btn btn-emerald" onClick={() => setMode('pvp')}>
                       <Globe size={16} /> オンライン1vs1対戦
                     </button>
-                    <button className="btn" onClick={() => setPage('shop')}>
+                    <button className="btn" onClick={() => setMode('shop')}>
                       <PackageOpen size={16} /> パック開封 (
                       {totalPackTickets > 0
                         ? `🎟️${totalPackTickets}パック / ${profile.coins}コイン`
                         : `${profile.coins}コイン`}
                       )
                     </button>
-                    <button className="btn" onClick={() => setPage('deck')}>
+                    <button className="btn" onClick={() => setMode('deck')}>
                       <Layers size={16} /> デッキを組む
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      data-testid="home-settings-btn"
+                      onClick={() => setSettingsOpen(true)}
+                    >
+                      <Settings size={16} /> ⚙️ 設定
                     </button>
                   </div>
                 </div>
@@ -796,19 +957,19 @@ export const App: React.FC = () => {
           )}
 
           {/* CPU LOBBY */}
-          {page === 'cpu' && (
+          {mode === 'cpu' && (
             <CpuLobby
               profile={profile}
               onSelectDeck={(deckId) =>
                 updateProfile({ ...profile, activeDeckId: deckId })
               }
               onStartBattle={(opp, deck) => startCpuBattle(opp, deck)}
-              onOpenSpiralTower={() => setPage('tower')}
+              onOpenSpiralTower={() => setMode('tower')}
             />
           )}
 
           {/* SPIRAL TOWER */}
-          {page === 'tower' && (
+          {mode === 'tower' && (
             <SpiralTowerView
               profile={profile}
               recentOutcome={towerOutcome}
@@ -823,9 +984,11 @@ export const App: React.FC = () => {
           )}
 
           {/* ONLINE PVP LOBBY */}
-          {page === 'pvp' && (
+          {mode === 'pvp' && (
             <PvPLobby
+              key={accountResetEpoch}
               profile={profile}
+              confirmTurnEnd={settings.confirmTurnEnd}
               onUpdateProfile={updateProfile}
               onRecordResult={(won, coinReward) =>
                 setProfile((prev) => {
@@ -843,12 +1006,12 @@ export const App: React.FC = () => {
           )}
 
           {/* DECK BUILDER */}
-          {page === 'deck' && (
+          {mode === 'deck' && (
             <DeckBuilder profile={profile} onUpdateProfile={updateProfile} />
           )}
 
           {/* PACK SHOP */}
-          {page === 'shop' && (
+          {mode === 'shop' && (
             <ShopView
               profile={profile}
               onUpdateProfile={updateProfile}
@@ -857,7 +1020,7 @@ export const App: React.FC = () => {
           )}
 
           {/* RULES GUIDE */}
-          {page === 'rules' && (
+          {mode === 'rules' && (
             <div className="page-container" style={{ maxWidth: 900 }}>
               <div className="glass-panel" style={{ padding: 24, lineHeight: 1.75 }}>
                 <h2 style={{ marginTop: 0 }}>📘 SOUL ENERGY 公式ルールガイド</h2>
@@ -945,9 +1108,23 @@ export const App: React.FC = () => {
           onClaimAll={handleClaimAllGifts}
           onOpenShop={() => {
             setCpuMatch(null);
-            setPage('shop');
+            setMode('shop');
           }}
           onClose={() => setGiftBoxOpen(false)}
+        />
+      )}
+        </>
+      )}
+
+      {/* GAME SETTINGS MODAL (Accessible from Title Screen, Top Nav, and Home) */}
+      {settingsOpen && (
+        <SettingsModal
+          settings={settings}
+          isOnTitleScreen={mode === 'title'}
+          onUpdateSettings={handleUpdateSettings}
+          onReturnToTitle={handleReturnToTitle}
+          onDeleteAccount={handleDeleteAccount}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
     </div>

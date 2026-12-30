@@ -48,6 +48,7 @@ interface PvPLobbyProps {
   onUpdateProfile: (next: PlayerProfile) => void;
   onRecordResult: (won: boolean, coinReward?: number) => void;
   initialPvpProfile?: PvpProfile;
+  confirmTurnEnd?: boolean;
 }
 
 interface ActiveMatchMeta {
@@ -76,6 +77,7 @@ export const PvPLobby: React.FC<PvPLobbyProps> = ({
   onUpdateProfile,
   onRecordResult,
   initialPvpProfile,
+  confirmTurnEnd = true,
 }) => {
   const [pvpProfile, setPvpProfile] = useState<PvpProfile>(
     () => initialPvpProfile ?? loadPvpProfile()
@@ -412,6 +414,7 @@ export const PvPLobby: React.FC<PvPLobbyProps> = ({
         state={matchState}
         viewerId={myPlayerId}
         mode="pvp"
+        confirmTurnEnd={confirmTurnEnd}
         pvpMatchMode={matchMeta?.matchMode}
         pvpPlayersInfo={matchMeta?.playersInfo ?? null}
         pvpRatingResult={ratingResult}

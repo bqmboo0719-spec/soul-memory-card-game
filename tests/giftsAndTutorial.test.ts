@@ -384,7 +384,7 @@ describe('SSR Rendering: GiftBoxModal, ShopView with Tickets, Tutorial BattleBoa
   });
 
   it('renders App Home SSR cleanly with unread Gift Box badge, Beginner Guide Card, and Tutorial CTA', () => {
-    const html = renderToStaticMarkup(React.createElement(App));
+    const html = renderToStaticMarkup(React.createElement(App, { initialMode: 'home' }));
     expect(html).toContain('data-testid="nav-gift-btn"');
     expect(html).toContain('data-testid="nav-gift-badge"');
     expect(html).toContain('data-testid="beginner-guide-card"');

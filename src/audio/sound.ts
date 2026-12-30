@@ -43,15 +43,24 @@ export type BattleBgmVariant = 'battle' | 'tower';
 export interface AudioSettings {
   bgmMuted: boolean;
   seMuted: boolean;
+  bgmVolume: number; // 0..1
+  seVolume: number; // 0..1
 }
 
 const AUDIO_STORAGE_KEY = 'soul_energy_audio_prefs_v1';
 const LEGACY_AUDIO_STORAGE_KEY = 'soul_memory_audio_prefs_v1';
 
+const DEFAULT_BGM_VOLUME = 0.75;
+const DEFAULT_SE_VOLUME = 0.8;
 const BGM_MASTER_GAIN = 0.28;
 const SE_MASTER_GAIN = 0.34;
 const LOOKAHEAD_SEC = 0.22;
 const SCHEDULER_INTERVAL_MS = 40;
+
+function clampUnitVolume(val: unknown, fallback: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(0, Math.min(1, val));
+}
 
 type AudioContextCtor = typeof AudioContext;
 
@@ -65,9 +74,15 @@ function getAudioContextCtor(): AudioContextCtor | null {
 }
 
 function loadAudioSettings(): AudioSettings {
+  const defaults: AudioSettings = {
+    bgmMuted: false,
+    seMuted: false,
+    bgmVolume: DEFAULT_BGM_VOLUME,
+    seVolume: DEFAULT_SE_VOLUME,
+  };
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
-      return { bgmMuted: false, seMuted: false };
+      return defaults;
     }
     let raw = window.localStorage.getItem(AUDIO_STORAGE_KEY);
     let migrated = false;
@@ -75,18 +90,20 @@ function loadAudioSettings(): AudioSettings {
       raw = window.localStorage.getItem(LEGACY_AUDIO_STORAGE_KEY);
       if (raw) migrated = true;
     }
-    if (!raw) return { bgmMuted: false, seMuted: false };
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<AudioSettings>;
     const settings: AudioSettings = {
       bgmMuted: Boolean(parsed.bgmMuted),
       seMuted: Boolean(parsed.seMuted),
+      bgmVolume: clampUnitVolume(parsed.bgmVolume, DEFAULT_BGM_VOLUME),
+      seVolume: clampUnitVolume(parsed.seVolume, DEFAULT_SE_VOLUME),
     };
     if (migrated) {
       saveAudioSettings(settings);
     }
     return settings;
   } catch {
-    return { bgmMuted: false, seMuted: false };
+    return defaults;
   }
 }
 
@@ -195,7 +212,7 @@ export class SoundEngine {
 
     // 2. Final output gain & optional glue DynamicsCompressorNode
     const bgmGain = ctx.createGain();
-    bgmGain.gain.value = this.settings.bgmMuted ? 0 : BGM_MASTER_GAIN;
+    bgmGain.gain.value = this.getEffectiveBgmGain();
     bgmGain.connect(ctx.destination);
 
     let postMixTarget: AudioNode = bgmGain;
@@ -277,7 +294,7 @@ export class SoundEngine {
         const { bgmBus, bgmGain } = this.buildBgmMasterChain(ctx);
 
         const seGain = ctx.createGain();
-        seGain.gain.value = this.settings.seMuted ? 0 : SE_MASTER_GAIN;
+        seGain.gain.value = this.getEffectiveSeGain();
         seGain.connect(ctx.destination);
 
         this.ctx = ctx;
@@ -296,8 +313,30 @@ export class SoundEngine {
     return this.ctx;
   }
 
+  private getEffectiveBgmGain(): number {
+    if (this.settings.bgmMuted) return 0;
+    return BGM_MASTER_GAIN * clampUnitVolume(this.settings.bgmVolume, DEFAULT_BGM_VOLUME);
+  }
+
+  private getEffectiveSeGain(): number {
+    if (this.settings.seMuted) return 0;
+    return SE_MASTER_GAIN * clampUnitVolume(this.settings.seVolume, DEFAULT_SE_VOLUME);
+  }
+
   getSettings(): AudioSettings {
     return { ...this.settings };
+  }
+
+  getBgmVolume(): number {
+    return this.settings.bgmVolume;
+  }
+
+  getSeVolume(): number {
+    return this.settings.seVolume;
+  }
+
+  isMuted(): boolean {
+    return this.settings.bgmMuted && this.settings.seMuted;
   }
 
   subscribe(fn: (settings: AudioSettings) => void): () => void {
@@ -314,6 +353,70 @@ export class SoundEngine {
     }
   }
 
+  setBgmVolume(volume: number): AudioSettings {
+    const clamped = clampUnitVolume(volume, this.settings.bgmVolume);
+    if (this.settings.bgmVolume === clamped) {
+      return this.getSettings();
+    }
+    this.settings = { ...this.settings, bgmVolume: clamped };
+    saveAudioSettings(this.settings);
+    if (this.bgmGain && this.ctx) {
+      this.bgmGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), this.ctx.currentTime, 0.03);
+    }
+    this.emitSettings();
+    return this.getSettings();
+  }
+
+  setSeVolume(volume: number): AudioSettings {
+    const clamped = clampUnitVolume(volume, this.settings.seVolume);
+    if (this.settings.seVolume === clamped) {
+      return this.getSettings();
+    }
+    this.settings = { ...this.settings, seVolume: clamped };
+    saveAudioSettings(this.settings);
+    if (this.seGain && this.ctx) {
+      this.seGain.gain.setTargetAtTime(this.getEffectiveSeGain(), this.ctx.currentTime, 0.02);
+    }
+    this.emitSettings();
+    return this.getSettings();
+  }
+
+  applySettings(partial: Partial<AudioSettings>): AudioSettings {
+    const next: AudioSettings = {
+      bgmMuted:
+        typeof partial.bgmMuted === 'boolean' ? partial.bgmMuted : this.settings.bgmMuted,
+      seMuted: typeof partial.seMuted === 'boolean' ? partial.seMuted : this.settings.seMuted,
+      bgmVolume:
+        partial.bgmVolume !== undefined
+          ? clampUnitVolume(partial.bgmVolume, this.settings.bgmVolume)
+          : this.settings.bgmVolume,
+      seVolume:
+        partial.seVolume !== undefined
+          ? clampUnitVolume(partial.seVolume, this.settings.seVolume)
+          : this.settings.seVolume,
+    };
+    const bgmMutedChanged = next.bgmMuted !== this.settings.bgmMuted;
+    this.settings = next;
+    saveAudioSettings(this.settings);
+    if (this.bgmGain && this.ctx) {
+      this.bgmGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), this.ctx.currentTime, 0.03);
+    }
+    if (this.seGain && this.ctx) {
+      this.seGain.gain.setTargetAtTime(this.getEffectiveSeGain(), this.ctx.currentTime, 0.02);
+    }
+    if (bgmMutedChanged) {
+      if (this.settings.bgmMuted) {
+        this.stopBgmScheduler();
+        this.teardownActiveTrackBus();
+        this.activeTrack = 'none';
+      } else {
+        this.syncBgmState();
+      }
+    }
+    this.emitSettings();
+    return this.getSettings();
+  }
+
   setBgmMuted(muted: boolean): AudioSettings {
     if (this.settings.bgmMuted === muted) {
       return this.getSettings();
@@ -321,11 +424,7 @@ export class SoundEngine {
     this.settings = { ...this.settings, bgmMuted: muted };
     saveAudioSettings(this.settings);
     if (this.bgmGain && this.ctx) {
-      this.bgmGain.gain.setTargetAtTime(
-        this.settings.bgmMuted ? 0 : BGM_MASTER_GAIN,
-        this.ctx.currentTime,
-        0.04
-      );
+      this.bgmGain.gain.setTargetAtTime(this.getEffectiveBgmGain(), this.ctx.currentTime, 0.04);
     }
     if (this.settings.bgmMuted) {
       this.stopBgmScheduler();
@@ -345,11 +444,7 @@ export class SoundEngine {
     this.settings = { ...this.settings, seMuted: muted };
     saveAudioSettings(this.settings);
     if (this.seGain && this.ctx) {
-      this.seGain.gain.setTargetAtTime(
-        this.settings.seMuted ? 0 : SE_MASTER_GAIN,
-        this.ctx.currentTime,
-        0.02
-      );
+      this.seGain.gain.setTargetAtTime(this.getEffectiveSeGain(), this.ctx.currentTime, 0.02);
     }
     if (!this.settings.seMuted) {
       this.playSe('uiClick');
@@ -364,6 +459,11 @@ export class SoundEngine {
 
   toggleSeMute(): AudioSettings {
     return this.setSeMuted(!this.settings.seMuted);
+  }
+
+  toggleMute(): AudioSettings {
+    const muteAll = !this.isMuted();
+    return this.applySettings({ bgmMuted: muteAll, seMuted: muteAll });
   }
 
   setBgmMode(mode: BgmTrack): void {
@@ -1791,11 +1891,15 @@ export class SoundEngine {
   // SOUND EFFECTS (100% Preserved!)
   // =========================================================================
 
+  playUiClick(): void {
+    this.playSe('uiClick');
+  }
+
   playUiClickIfQuiet(
     se: 'uiClick' | 'uiTab' | 'uiCancel',
     quietWindowMs = 60
   ): boolean {
-    if (this.settings.seMuted) return false;
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return false;
     const nowMs = Date.now();
     if (nowMs - this.lastSeTimestampMs < quietWindowMs) {
       return false;
@@ -1805,7 +1909,7 @@ export class SoundEngine {
   }
 
   playSe(se: SoundEffect): void {
-    if (this.settings.seMuted) return;
+    if (this.settings.seMuted || this.settings.seVolume <= 0) return;
     this.lastSeTimestampMs = Date.now();
     const ctx = this.ensureContext();
     if (!ctx || !this.seGain) return;
