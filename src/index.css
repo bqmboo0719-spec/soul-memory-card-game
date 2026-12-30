@@ -4693,12 +4693,6 @@ button.table-pile:hover .pile-count-badge {
   transform: scale(1.04) rotate(-1deg);
 }
 
-.pack-foil-card.is-hover-sweeping {
-  cursor: ew-resize;
-  filter: brightness(1.1);
-  transform: translateY(-6px) scale(1.035);
-}
-
 .pack-foil-card.is-tearing {
   animation: none;
   pointer-events: none;
