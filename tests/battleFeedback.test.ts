@@ -229,7 +229,7 @@ describe('Battle Feedback Delta Detection (CPU, Tutorial, and Online PvP)', () =
 describe('Readable CPU Battle Pacing & BattleBoard VFX Integration', () => {
   const simpleUnit = ALL_CARDS.find((c) => c.type === 'unit' && c.cost <= 2)!;
 
-  it('computes readable CPU step delays (750-950ms standard, ~920ms after attacks/spells/turns)', () => {
+  it('computes calm, readable CPU step delays (~1150ms turn/handoff, ~1200ms soul charge, ~1450ms play, ~1550ms combat)', () => {
     const mulligan = createInitialGameState({
       player0Name: 'ユウキ',
       player1Name: 'CPU',
@@ -252,9 +252,19 @@ describe('Readable CPU Battle Pacing & BattleBoard VFX Integration', () => {
       'PLAY_CARD',
       false
     );
+    const afterOverflowPlay = computeCpuStepDelayMs(
+      { ...mainState, logs: [] },
+      'PLAY_OVERFLOW',
+      false
+    );
     const afterAttack = computeCpuStepDelayMs(
       { ...mainState, logs: [] },
       'ATTACK',
+      false
+    );
+    const afterEndTurn = computeCpuStepDelayMs(
+      { ...mainState, logs: [] },
+      'END_TURN',
       false
     );
     const tutorialStep = computeCpuStepDelayMs(
@@ -263,11 +273,17 @@ describe('Readable CPU Battle Pacing & BattleBoard VFX Integration', () => {
       true
     );
 
-    expect(afterTurnStart).toBeGreaterThanOrEqual(850);
-    expect(afterSoulCharge).toBeGreaterThanOrEqual(750);
-    expect(afterSoulCharge).toBeLessThanOrEqual(950);
-    expect(afterPlayCard).toBeGreaterThanOrEqual(880);
-    expect(afterAttack).toBeGreaterThanOrEqual(880);
+    expect(afterTurnStart).toBeGreaterThanOrEqual(1050);
+    expect(afterTurnStart).toBeLessThanOrEqual(1200);
+    expect(afterSoulCharge).toBeGreaterThanOrEqual(1150);
+    expect(afterSoulCharge).toBeLessThanOrEqual(1300);
+    expect(afterPlayCard).toBeGreaterThanOrEqual(1400);
+    expect(afterPlayCard).toBeLessThanOrEqual(1550);
+    expect(afterOverflowPlay).toBeGreaterThan(afterPlayCard);
+    expect(afterAttack).toBeGreaterThanOrEqual(1500);
+    expect(afterAttack).toBeLessThanOrEqual(1650);
+    expect(afterEndTurn).toBeGreaterThanOrEqual(1100);
+    expect(afterEndTurn).toBeLessThanOrEqual(1250);
     expect(tutorialStep).toBeGreaterThan(afterSoulCharge);
   });
 
@@ -285,6 +301,7 @@ describe('Readable CPU Battle Pacing & BattleBoard VFX Integration', () => {
     expect(boardHtml).toContain('data-life-owner="me"');
     expect(boardHtml).toContain('data-life-owner="opp"');
     expect(boardHtml).toContain('data-zone="energy-gauge"');
+    expect(boardHtml).toContain('memory-slider-indicator');
     expect(boardHtml).toContain('data-zone="deck"');
     expect(boardHtml).toContain('data-zone="soul"');
     expect(boardHtml).not.toContain('メモリー');
@@ -300,8 +317,11 @@ describe('Readable CPU Battle Pacing & BattleBoard VFX Integration', () => {
     );
     expect(gaugeGainHtml).toContain('is-energy-gain');
     expect(gaugeGainHtml).toContain('+2 エナジー');
+    expect(gaugeGainHtml).toContain('memory-slider-indicator');
 
-    // Verify CSS keyframes and reduced-motion rules exist
+    // Verify CSS keyframes, smooth 550ms gauge transition, and reduced-motion rules exist
+    expect(INDEX_CSS).toContain('.memory-slider-indicator');
+    expect(INDEX_CSS).toContain('550ms cubic-bezier');
     expect(INDEX_CSS).toContain('@keyframes battleFloatPopUp');
     expect(INDEX_CSS).toContain('@keyframes battleDamagePopUp');
     expect(INDEX_CSS).toContain('@keyframes lifeHitShake');
@@ -314,5 +334,6 @@ describe('Readable CPU Battle Pacing & BattleBoard VFX Integration', () => {
     expect(INDEX_CSS).toContain('@keyframes battleActionToastAnim');
     expect(INDEX_CSS).toContain('.app-shell.reduced-motion .life-badge.life-hit-shake');
     expect(INDEX_CSS).toContain('.app-shell.reduced-motion .battle-float-pop');
+    expect(INDEX_CSS).toContain('.app-shell.reduced-motion .memory-slider-indicator');
   });
 });

@@ -67,9 +67,9 @@ function resolveCardFromLog(log: LogEntry): CardDef | undefined {
 }
 
 /**
- * Computes a readable, tactile CPU step delay (ms) based on the current game state
- * and the previous CPU action type so every play, spell, attack, and turn handoff
- * is unmistakable without feeling sluggish.
+ * Computes a calm, comfortable DCG CPU step delay (ms) based on the current game state
+ * and the previous CPU action type so every turn banner, soul charge, card play cut-in,
+ * attack clash, life damage popup, and turn handoff is effortless to read.
  */
 export function computeCpuStepDelayMs(
   state: GameState,
@@ -77,41 +77,50 @@ export function computeCpuStepDelayMs(
   isTutorial = false
 ): number {
   if (state.phase === 'mulligan') {
-    return 280;
+    return 300;
   }
 
-  const tutorialBonus = isTutorial ? 100 : 0;
+  const tutorialBonus = isTutorial ? 150 : 0;
 
   if (state.pendingPrompt !== null) {
-    return 780 + tutorialBonus;
+    return 1150 + tutorialBonus;
   }
 
   const lastLog = state.logs.length > 0 ? state.logs[state.logs.length - 1] : null;
   if (lastLog?.kind === 'turn') {
-    return 920 + tutorialBonus;
+    return 1150 + tutorialBonus;
   }
 
   if (lastCpuActionType === 'PLAY_OVERFLOW') {
-    return 1060 + tutorialBonus;
-  }
-
-  if (lastCpuActionType === 'PLAY_CARD') {
-    return 920 + tutorialBonus;
+    return 1650 + tutorialBonus;
   }
 
   if (lastCpuActionType === 'ATTACK' || lastCpuActionType === 'RESPOND_BLOCKER') {
-    return 920 + tutorialBonus;
+    return 1550 + tutorialBonus;
+  }
+
+  if (lastCpuActionType === 'PLAY_CARD') {
+    return 1450 + tutorialBonus;
   }
 
   if (lastCpuActionType === 'SOUL_CHARGE') {
-    return 820 + tutorialBonus;
+    return 1200 + tutorialBonus;
   }
 
-  if (lastLog?.kind === 'combat' || lastLog?.kind === 'play') {
-    return 920 + tutorialBonus;
+  if (lastCpuActionType === 'END_TURN') {
+    return 1150 + tutorialBonus;
   }
 
-  return 840 + tutorialBonus;
+  if (lastLog?.kind === 'combat') {
+    return 1550 + tutorialBonus;
+  }
+
+  if (lastLog?.kind === 'play') {
+    return 1450 + tutorialBonus;
+  }
+
+  // Turn start / initial think beat or simple setup step
+  return 1150 + tutorialBonus;
 }
 
 /**

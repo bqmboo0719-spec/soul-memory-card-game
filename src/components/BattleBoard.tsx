@@ -374,11 +374,11 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       return Date.now() + vfxSeqRef.current;
     };
 
-    // 1. Trigger crisp, non-blocking Action VFX popups & pulses
+    // 1. Trigger calm, readable, non-blocking Action VFX popups & pulses
     for (const d of delta.draws) {
       const k = nextKey();
       setDrawVfx((cur) => ({ ...cur, [d.side]: { key: k, amount: d.amount } }));
-      scheduleVfxSlot(`draw:${d.side}`, 680, () => {
+      scheduleVfxSlot(`draw:${d.side}`, 1250, () => {
         setDrawVfx((cur) => (cur[d.side]?.key === k ? { ...cur, [d.side]: null } : cur));
       });
     }
@@ -386,7 +386,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     for (const s of delta.soulCharges) {
       const k = nextKey();
       setSoulVfx((cur) => ({ ...cur, [s.side]: { key: k, amount: s.amount } }));
-      scheduleVfxSlot(`soul:${s.side}`, 680, () => {
+      scheduleVfxSlot(`soul:${s.side}`, 1250, () => {
         setSoulVfx((cur) => (cur[s.side]?.key === k ? { ...cur, [s.side]: null } : cur));
       });
     }
@@ -397,7 +397,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         ...cur,
         [hit.side]: { key: k, kind: 'damage', amount: hit.amount, heavy: hit.heavy },
       }));
-      scheduleVfxSlot(`life:${hit.side}`, hit.heavy ? 760 : 680, () => {
+      scheduleVfxSlot(`life:${hit.side}`, hit.heavy ? 1450 : 1350, () => {
         setLifeVfx((cur) => (cur[hit.side]?.key === k ? { ...cur, [hit.side]: null } : cur));
       });
     }
@@ -408,7 +408,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         ...cur,
         [heal.side]: { key: k, kind: 'heal', amount: heal.amount },
       }));
-      scheduleVfxSlot(`life:${heal.side}`, 680, () => {
+      scheduleVfxSlot(`life:${heal.side}`, 1350, () => {
         setLifeVfx((cur) => (cur[heal.side]?.key === k ? { ...cur, [heal.side]: null } : cur));
       });
     }
@@ -417,14 +417,14 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       const k = nextKey();
       const gain = delta.energyGain;
       setEnergyVfx({ key: k, kind: 'gain', side: gain.side, amount: gain.amount });
-      scheduleVfxSlot('energy', 720, () => {
+      scheduleVfxSlot('energy', 1320, () => {
         setEnergyVfx((cur) => (cur?.key === k ? null : cur));
       });
     } else if (delta.energyShifted) {
       const k = nextKey();
       const side = delta.energyShifted;
       setEnergyVfx({ key: k, kind: 'shift', side });
-      scheduleVfxSlot('energy', 420, () => {
+      scheduleVfxSlot('energy', 750, () => {
         setEnergyVfx((cur) => (cur?.key === k ? null : cur));
       });
     }
@@ -432,14 +432,14 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
     if (delta.destroyedMyCount > 0) {
       const k = nextKey();
       setClashVfx((cur) => ({ ...cur, me: { key: k, count: delta.destroyedMyCount } }));
-      scheduleVfxSlot('clash:me', 620, () => {
+      scheduleVfxSlot('clash:me', 1200, () => {
         setClashVfx((cur) => (cur.me?.key === k ? { ...cur, me: null } : cur));
       });
     }
     if (delta.destroyedOppCount > 0) {
       const k = nextKey();
       setClashVfx((cur) => ({ ...cur, opp: { key: k, count: delta.destroyedOppCount } }));
-      scheduleVfxSlot('clash:opp', 620, () => {
+      scheduleVfxSlot('clash:opp', 1200, () => {
         setClashVfx((cur) => (cur.opp?.key === k ? { ...cur, opp: null } : cur));
       });
     }
@@ -448,7 +448,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       const k = nextKey();
       const toast = delta.actionToast;
       setActionToast({ ...toast, key: k });
-      const toastMs = toast.tone === 'me' ? 880 : 1150;
+      const toastMs = toast.tone === 'me' ? 1700 : 1850;
       scheduleVfxSlot('toast', toastMs, () => {
         setActionToast((cur) => (cur?.key === k ? null : cur));
       });
@@ -491,7 +491,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
         });
         cutInTimerRef.current = setTimeout(
           () => setPlayCutIn(null),
-          viaOverflow ? 1200 : 1050
+          viaOverflow ? 1500 : 1380
         );
       }
     }
@@ -568,7 +568,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       const nextTurnNumber = state.turnNumber;
       const nextActiveName = state.players[state.activePlayer].name;
       const bannerKey = nextKey();
-      const delayMs = latestPlayLog ? 450 : 0;
+      const delayMs = latestPlayLog ? 650 : 0;
 
       if (turnDelayTimerRef.current) clearTimeout(turnDelayTimerRef.current);
       if (turnHideTimerRef.current) clearTimeout(turnHideTimerRef.current);
@@ -584,7 +584,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           isMyTurn: nextIsMyTurn,
           activePlayerName: nextActiveName,
         });
-        turnHideTimerRef.current = setTimeout(() => setTurnBanner(null), 950);
+        turnHideTimerRef.current = setTimeout(() => setTurnBanner(null), 1320);
       };
 
       if (delayMs > 0) {

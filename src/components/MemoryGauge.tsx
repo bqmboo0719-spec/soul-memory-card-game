@@ -60,6 +60,11 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
     .filter(Boolean)
     .join(' ');
 
+  const clampedMemory = Math.max(-5, Math.min(5, viewerMemory));
+  const currentSlotIndex = Math.max(0, SLOTS.indexOf(clampedMemory));
+  const sliderSideClass =
+    clampedMemory > 0 ? 'my-side' : clampedMemory < 0 ? 'opp-side' : 'center-zero';
+
   return (
     <div className={wrapClasses} data-zone="energy-gauge">
       {energyFeedback?.kind === 'gain' && energyFeedback.amount && (
@@ -99,8 +104,13 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
       </div>
 
       <div className="memory-track">
+        <div
+          className={`memory-slider-indicator ${sliderSideClass}`}
+          style={{ '--slot-index': currentSlotIndex } as React.CSSProperties}
+          aria-hidden="true"
+        />
         {SLOTS.map((val) => {
-          const isCurrent = val === viewerMemory;
+          const isCurrent = val === clampedMemory;
           const isPreview = previewLanding !== null && val === previewLanding && !isCurrent;
           const sideClass =
             val > 0 ? 'my-side' : val < 0 ? 'opp-side' : 'center-zero';
@@ -115,7 +125,7 @@ export const MemoryGauge: React.FC<MemoryGaugeProps> = ({
 
           return (
             <div key={val} className={classes}>
-              {Math.abs(val)}
+              <span className="memory-cell-val">{Math.abs(val)}</span>
             </div>
           );
         })}

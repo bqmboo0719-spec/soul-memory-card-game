@@ -572,12 +572,12 @@ export const ALL_CARDS: CardDef[] = [
     soulReq: { blue: 3 },
     keywords: [],
     effects: [
-      { type: 'draw', amount: 2 },
+      { type: 'draw', amount: 3 },
       { type: 'memoryGain', amount: 2 },
     ],
     passives: [],
     rarity: 'SR',
-    text: '2ドローし、自分のエナジーを+2する。',
+    text: '3ドローし、自分のエナジーを+2する。',
   },
   {
     id: 'blue_f01',

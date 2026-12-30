@@ -1226,9 +1226,42 @@ button:disabled {
 }
 
 .memory-track {
+  --memory-track-gap: 4px;
+  position: relative;
   display: grid;
   grid-template-columns: repeat(11, 1fr);
-  gap: 4px;
+  gap: var(--memory-track-gap);
+}
+
+.memory-slider-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc((100% - 10 * var(--memory-track-gap)) / 11);
+  border-radius: 7px;
+  border: 2px solid #ffffff;
+  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+  pointer-events: none;
+  z-index: 1;
+  transform: translateX(calc(var(--slot-index, 5) * (100% + var(--memory-track-gap)))) scale(1.07);
+  transition:
+    transform 550ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 550ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 550ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 550ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.memory-slider-indicator.opp-side {
+  background: linear-gradient(135deg, #f43f5e, #be123c);
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.9);
+}
+
+.memory-slider-indicator.center-zero {
+  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.85), 0 0 10px rgba(251, 191, 36, 0.55);
 }
 
 .memory-cell {
@@ -1243,7 +1276,17 @@ button:disabled {
   border: 1px solid rgba(148, 163, 184, 0.2);
   background: rgba(30, 41, 59, 0.55);
   color: #94a3b8;
-  transition: all 0.2s ease;
+  transition:
+    background 550ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 550ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 550ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 550ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.memory-cell-val {
+  position: relative;
+  z-index: 2;
 }
 
 .memory-cell.my-side {
@@ -1265,17 +1308,16 @@ button:disabled {
 }
 
 .memory-cell.current-marker {
-  background: linear-gradient(135deg, #38bdf8, #6366f1);
-  border: 2px solid #ffffff;
+  background: transparent;
+  border-color: transparent;
   color: #ffffff;
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
-  transform: scale(1.08);
-  z-index: 3;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+  transform: scale(1.07);
 }
 
 .memory-cell.opp-side.current-marker {
-  background: linear-gradient(135deg, #f43f5e, #be123c);
-  box-shadow: 0 0 18px rgba(244, 63, 94, 0.9);
+  background: transparent;
+  border-color: transparent;
 }
 
 .memory-cell.preview-marker {
@@ -2685,11 +2727,11 @@ button.table-pile:hover .pile-count-badge {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  animation: playCutInAnim 1.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: playCutInAnim 1.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .play-cutin-overlay.is-overflow .play-cutin-stage {
-  animation-duration: 1.2s;
+  animation-duration: 1.5s;
 }
 
 .play-cutin-aura {
@@ -2777,23 +2819,23 @@ button.table-pile:hover .pile-count-badge {
 @keyframes playCutInAnim {
   0% {
     opacity: 0;
-    transform: scale(0.72) translateY(18px);
+    transform: scale(0.76) translateY(18px);
   }
-  18% {
+  16% {
     opacity: 1;
     transform: scale(1.03) translateY(0);
   }
-  26% {
+  24% {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
-  78% {
+  80% {
     opacity: 1;
     transform: scale(1) translateY(-2px);
   }
   100% {
     opacity: 0;
-    transform: scale(1.08) translateY(-16px);
+    transform: scale(1.06) translateY(-14px);
   }
 }
 
@@ -2819,7 +2861,7 @@ button.table-pile:hover .pile-count-badge {
   text-align: center;
   position: relative;
   backdrop-filter: blur(8px);
-  animation: turnBannerAnim 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: turnBannerAnim 1.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .turn-banner-bar.your-turn {
@@ -2881,23 +2923,23 @@ button.table-pile:hover .pile-count-badge {
 @keyframes turnBannerAnim {
   0% {
     opacity: 0;
-    transform: scaleX(0.65) scaleY(0.85);
+    transform: scaleX(0.7) scaleY(0.88);
   }
-  18% {
+  16% {
     opacity: 1;
     transform: scaleX(1.02) scaleY(1);
   }
-  26% {
+  24% {
     opacity: 1;
     transform: scaleX(1) scaleY(1);
   }
-  78% {
+  80% {
     opacity: 1;
     transform: scaleX(1) scaleY(1);
   }
   100% {
     opacity: 0;
-    transform: scaleX(1.06) scaleY(0.92);
+    transform: scaleX(1.05) scaleY(0.94);
   }
 }
 
@@ -2922,7 +2964,7 @@ button.table-pile:hover .pile-count-badge {
   font-weight: 900;
   letter-spacing: 0.04em;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-  animation: battleFloatPopUp 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: battleFloatPopUp 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .battle-float-pop.is-draw-pop {
@@ -2947,7 +2989,7 @@ button.table-pile:hover .pile-count-badge {
   border: 1.5px solid #fef08a;
   color: #ffffff;
   box-shadow: 0 0 18px rgba(250, 204, 21, 0.75), 0 0 10px rgba(56, 189, 248, 0.7);
-  animation-duration: 0.72s;
+  animation-duration: 1.32s;
 }
 
 .battle-float-pop.is-energy-gain.side-opp {
@@ -2966,7 +3008,7 @@ button.table-pile:hover .pile-count-badge {
   border: 1.5px solid #fda4af;
   color: #fff1f2;
   box-shadow: 0 0 18px rgba(244, 63, 94, 0.92), 0 4px 14px rgba(0, 0, 0, 0.78);
-  animation: battleDamagePopUp 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: battleDamagePopUp 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .battle-float-pop.is-life-damage.is-heavy {
@@ -2977,7 +3019,7 @@ button.table-pile:hover .pile-count-badge {
     0 0 24px rgba(244, 63, 94, 0.98),
     0 0 12px rgba(250, 204, 21, 0.8),
     0 5px 18px rgba(0, 0, 0, 0.85);
-  animation-duration: 0.76s;
+  animation-duration: 1.45s;
 }
 
 .battle-float-pop.is-life-heal {
@@ -2990,6 +3032,7 @@ button.table-pile:hover .pile-count-badge {
   border: 1.5px solid #a7f3d0;
   color: #ecfdf5;
   box-shadow: 0 0 18px rgba(16, 185, 129, 0.85), 0 4px 12px rgba(0, 0, 0, 0.72);
+  animation-duration: 1.35s;
 }
 
 .battle-float-pop.is-destroy-pop {
@@ -3000,46 +3043,34 @@ button.table-pile:hover .pile-count-badge {
   border: 1.5px solid #fef08a;
   color: #ffffff;
   box-shadow: 0 0 20px rgba(249, 115, 22, 0.82), 0 4px 14px rgba(0, 0, 0, 0.75);
-  animation-duration: 0.62s;
+  animation-duration: 1.2s;
 }
 
 /* Life Damage Micro-Shake & Red Flash */
 .life-badge.life-hit-shake {
-  border-color: #fecdd3;
-  background: linear-gradient(135deg, rgba(244, 63, 94, 0.88), rgba(159, 18, 57, 0.92));
-  box-shadow: 0 0 22px rgba(244, 63, 94, 0.95), inset 0 0 10px rgba(255, 241, 242, 0.45);
-  animation: lifeHitShake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: lifeHitShake 0.8s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 .life-badge.life-hit-shake.is-heavy-hit {
-  box-shadow:
-    0 0 28px rgba(244, 63, 94, 1),
-    0 0 14px rgba(251, 191, 36, 0.75),
-    inset 0 0 12px rgba(255, 255, 255, 0.55);
-  animation: lifeHitShakeHeavy 0.56s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: lifeHitShakeHeavy 0.85s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 .life-badge.life-heal-pulse {
-  border-color: #6ee7b7;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.62), rgba(6, 95, 70, 0.78));
-  box-shadow: 0 0 20px rgba(52, 211, 153, 0.88), inset 0 0 10px rgba(209, 250, 229, 0.4);
-  animation: lifeHealPulse 0.6s ease-out both;
+  animation: lifeHealPulse 0.82s ease-out both;
 }
 
 .table-player-hud.hud-hit-flash {
-  border-color: rgba(244, 63, 94, 0.92);
-  box-shadow: 0 0 22px rgba(244, 63, 94, 0.58), inset 0 0 18px rgba(244, 63, 94, 0.22);
+  animation: hudHitFlashAnim 0.82s ease-out both;
 }
 
 .table-player-hud.hud-heal-flash {
-  border-color: rgba(52, 211, 153, 0.88);
-  box-shadow: 0 0 20px rgba(16, 185, 129, 0.45), inset 0 0 16px rgba(16, 185, 129, 0.18);
+  animation: hudHealFlashAnim 0.82s ease-out both;
 }
 
 /* Energy Gauge Luminous Gain & Shift Pulses */
 .memory-gauge-wrap.is-energy-gain {
   border-color: rgba(250, 204, 21, 0.9);
-  animation: energyGainPulse 0.68s ease-out both;
+  animation: energyGainPulse 1.25s ease-out both;
 }
 
 .memory-gauge-wrap.is-energy-gain.side-opp {
@@ -3047,12 +3078,12 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .memory-gauge-wrap.is-energy-shift .memory-cell.current-marker {
-  animation: energyShiftMarker 0.4s ease-out both;
+  animation: energyShiftMarker 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Deck Draw & Soul Charge Pile Pulses */
 .table-pile.deck-pile.is-draw-pulse .pile-stack-stage {
-  animation: drawPilePulse 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: drawPilePulse 1.15s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .table-pile.deck-pile.is-draw-pulse .pile-top-cardback {
@@ -3062,7 +3093,7 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .table-pile.soul-pile.is-soul-pulse .pile-stack-stage {
-  animation: soulPilePulse 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: soulPilePulse 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .table-pile.soul-pile.is-soul-pulse .pile-top-cardback {
@@ -3073,7 +3104,7 @@ button.table-pile:hover .pile-count-badge {
 
 /* Unit Clash / Destroy Lane Flash */
 .arena-center-lane.is-clash-flash {
-  animation: clashLaneFlash 0.54s ease-out both;
+  animation: clashLaneFlash 0.95s ease-out both;
 }
 
 /* Unobtrusive Battle Action Feed Toast */
@@ -3098,7 +3129,7 @@ button.table-pile:hover .pile-count-badge {
   letter-spacing: 0.03em;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(8px);
-  animation: battleActionToastAnim 1.12s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: battleActionToastAnim 1.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .battle-action-toast.tone-opp {
@@ -3111,6 +3142,7 @@ button.table-pile:hover .pile-count-badge {
   border-color: rgba(56, 189, 248, 0.72);
   background: linear-gradient(135deg, rgba(8, 47, 73, 0.92), rgba(15, 23, 42, 0.92));
   color: #e0f2fe;
+  animation-duration: 1.7s;
 }
 
 .battle-action-toast.tone-damage {
@@ -3153,101 +3185,170 @@ button.table-pile:hover .pile-count-badge {
 @keyframes battleFloatPopUp {
   0% {
     opacity: 0;
-    transform: translate(-50%, 6px) scale(0.8);
+    transform: translate(-50%, 6px) scale(0.84);
   }
-  20% {
+  15% {
     opacity: 1;
-    transform: translate(-50%, -6px) scale(1.06);
+    transform: translate(-50%, -6px) scale(1.05);
   }
-  72% {
+  24% {
     opacity: 1;
-    transform: translate(-50%, -18px) scale(1);
+    transform: translate(-50%, -10px) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -30px) scale(0.95);
+    transform: translate(-50%, -34px) scale(0.95);
   }
 }
 
 @keyframes battleDamagePopUp {
   0% {
     opacity: 0;
-    transform: translate(-50%, 4px) scale(0.65);
+    transform: translate(-50%, 4px) scale(0.68);
   }
-  18% {
+  14% {
     opacity: 1;
     transform: translate(-50%, -8px) scale(1.18);
   }
-  34% {
+  26% {
     opacity: 1;
     transform: translate(-50%, -12px) scale(1.02);
   }
-  76% {
+  80% {
     opacity: 1;
-    transform: translate(-50%, -22px) scale(1);
+    transform: translate(-50%, -24px) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -34px) scale(0.92);
+    transform: translate(-50%, -36px) scale(0.92);
   }
 }
 
 @keyframes lifeHitShake {
-  0%,
-  100% {
+  0% {
     transform: translate3d(0, 0, 0);
+    border-color: #fecdd3;
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.88), rgba(159, 18, 57, 0.92));
+    box-shadow: 0 0 22px rgba(244, 63, 94, 0.95), inset 0 0 10px rgba(255, 241, 242, 0.45);
   }
   16% {
     transform: translate3d(-4px, -1px, 0) scale(1.04);
+    border-color: #fecdd3;
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.88), rgba(159, 18, 57, 0.92));
+    box-shadow: 0 0 22px rgba(244, 63, 94, 0.95), inset 0 0 10px rgba(255, 241, 242, 0.45);
   }
   34% {
     transform: translate3d(4px, 1px, 0) scale(1.03);
+    border-color: #fda4af;
+    box-shadow: 0 0 20px rgba(244, 63, 94, 0.85), inset 0 0 8px rgba(255, 241, 242, 0.35);
   }
   52% {
     transform: translate3d(-3px, 1px, 0);
   }
   70% {
     transform: translate3d(2px, -1px, 0);
+    box-shadow: 0 0 12px rgba(244, 63, 94, 0.5);
   }
   86% {
     transform: translate3d(-1px, 0, 0);
   }
-}
-
-@keyframes lifeHitShakeHeavy {
-  0%,
   100% {
     transform: translate3d(0, 0, 0);
   }
+}
+
+@keyframes lifeHitShakeHeavy {
+  0% {
+    transform: translate3d(0, 0, 0);
+    border-color: #fecdd3;
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.92), rgba(159, 18, 57, 0.95));
+    box-shadow:
+      0 0 28px rgba(244, 63, 94, 1),
+      0 0 14px rgba(251, 191, 36, 0.75),
+      inset 0 0 12px rgba(255, 255, 255, 0.55);
+  }
   14% {
     transform: translate3d(-6px, -2px, 0) scale(1.08);
+    border-color: #fef08a;
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.92), rgba(159, 18, 57, 0.95));
+    box-shadow:
+      0 0 28px rgba(244, 63, 94, 1),
+      0 0 14px rgba(251, 191, 36, 0.75),
+      inset 0 0 12px rgba(255, 255, 255, 0.55);
   }
   28% {
     transform: translate3d(6px, 2px, 0) scale(1.06);
   }
   44% {
     transform: translate3d(-5px, 1px, 0) scale(1.04);
+    box-shadow:
+      0 0 22px rgba(244, 63, 94, 0.85),
+      0 0 10px rgba(251, 191, 36, 0.55);
   }
   60% {
     transform: translate3d(4px, -2px, 0);
   }
   76% {
     transform: translate3d(-3px, 1px, 0);
+    box-shadow: 0 0 12px rgba(244, 63, 94, 0.45);
   }
   90% {
     transform: translate3d(1px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes lifeHealPulse {
   0% {
     transform: scale(0.96);
+    border-color: #6ee7b7;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.62), rgba(6, 95, 70, 0.78));
+    box-shadow: 0 0 20px rgba(52, 211, 153, 0.88), inset 0 0 10px rgba(209, 250, 229, 0.4);
   }
   35% {
     transform: scale(1.09);
+    border-color: #a7f3d0;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.68), rgba(6, 95, 70, 0.82));
+    box-shadow: 0 0 24px rgba(52, 211, 153, 0.92), inset 0 0 12px rgba(209, 250, 229, 0.45);
   }
   100% {
     transform: scale(1);
+  }
+}
+
+@keyframes hudHitFlashAnim {
+  0% {
+    border-color: rgba(244, 63, 94, 0.92);
+    box-shadow: 0 0 22px rgba(244, 63, 94, 0.58), inset 0 0 18px rgba(244, 63, 94, 0.22);
+  }
+  30% {
+    border-color: rgba(244, 63, 94, 0.88);
+    box-shadow: 0 0 24px rgba(244, 63, 94, 0.54), inset 0 0 18px rgba(244, 63, 94, 0.2);
+  }
+  100% {
+    border-color: rgba(148, 163, 184, 0.22);
+    box-shadow: none;
+  }
+}
+
+@keyframes hudHealFlashAnim {
+  0% {
+    border-color: rgba(52, 211, 153, 0.88);
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.45), inset 0 0 16px rgba(16, 185, 129, 0.18);
+  }
+  35% {
+    border-color: rgba(52, 211, 153, 0.82);
+    box-shadow: 0 0 22px rgba(16, 185, 129, 0.42), inset 0 0 16px rgba(16, 185, 129, 0.16);
+  }
+  100% {
+    border-color: rgba(148, 163, 184, 0.22);
+    box-shadow: none;
   }
 }
 
@@ -3255,7 +3356,7 @@ button.table-pile:hover .pile-count-badge {
   0% {
     box-shadow: 0 0 0 rgba(250, 204, 21, 0), 0 4px 20px rgba(0, 0, 0, 0.45);
   }
-  30% {
+  26% {
     box-shadow:
       0 0 26px rgba(56, 189, 248, 0.72),
       0 0 16px rgba(250, 204, 21, 0.7),
@@ -3268,11 +3369,11 @@ button.table-pile:hover .pile-count-badge {
 
 @keyframes energyShiftMarker {
   0% {
-    transform: scale(1.22);
-    filter: brightness(1.3);
+    transform: scale(1.2);
+    filter: brightness(1.28);
   }
   100% {
-    transform: scale(1.08);
+    transform: scale(1.07);
     filter: brightness(1);
   }
 }
@@ -3281,7 +3382,7 @@ button.table-pile:hover .pile-count-badge {
   0% {
     transform: translateY(0) scale(1);
   }
-  35% {
+  30% {
     transform: translateY(-5px) scale(1.06);
   }
   100% {
@@ -3293,7 +3394,7 @@ button.table-pile:hover .pile-count-badge {
   0% {
     transform: scale(1);
   }
-  32% {
+  28% {
     transform: scale(1.09);
   }
   100% {
@@ -3306,7 +3407,7 @@ button.table-pile:hover .pile-count-badge {
     box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.32);
     border-color: rgba(148, 163, 184, 0.12);
   }
-  28% {
+  24% {
     box-shadow:
       inset 0 0 36px rgba(249, 115, 22, 0.42),
       0 0 18px rgba(244, 63, 94, 0.48);
@@ -3321,13 +3422,13 @@ button.table-pile:hover .pile-count-badge {
 @keyframes battleActionToastAnim {
   0% {
     opacity: 0;
-    transform: translate(-50%, -8px) scale(0.92);
+    transform: translate(-50%, -8px) scale(0.93);
   }
-  14% {
+  10% {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
   }
-  82% {
+  84% {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
   }
@@ -8421,6 +8522,10 @@ button.ticket-pill:hover {
 .app-shell.reduced-motion .life-badge.life-hit-shake,
 .app-shell.reduced-motion .life-badge.life-hit-shake.is-heavy-hit,
 .app-shell.reduced-motion .life-badge.life-heal-pulse,
+.app-shell.reduced-motion .table-player-hud.hud-hit-flash,
+.app-shell.reduced-motion .table-player-hud.hud-heal-flash,
+.app-shell.reduced-motion .play-cutin-stage,
+.app-shell.reduced-motion .turn-banner-bar,
 .app-shell.reduced-motion .memory-gauge-wrap.is-energy-gain,
 .app-shell.reduced-motion .memory-gauge-wrap.is-energy-shift .memory-cell.current-marker,
 .app-shell.reduced-motion .table-pile.deck-pile.is-draw-pulse .pile-stack-stage,
@@ -8429,11 +8534,34 @@ button.ticket-pill:hover {
 .app-shell[data-reduced-motion='true'] .life-badge.life-hit-shake,
 .app-shell[data-reduced-motion='true'] .life-badge.life-hit-shake.is-heavy-hit,
 .app-shell[data-reduced-motion='true'] .life-badge.life-heal-pulse,
+.app-shell[data-reduced-motion='true'] .table-player-hud.hud-hit-flash,
+.app-shell[data-reduced-motion='true'] .table-player-hud.hud-heal-flash,
+.app-shell[data-reduced-motion='true'] .play-cutin-stage,
+.app-shell[data-reduced-motion='true'] .turn-banner-bar,
 .app-shell[data-reduced-motion='true'] .memory-gauge-wrap.is-energy-gain,
 .app-shell[data-reduced-motion='true'] .table-pile.deck-pile.is-draw-pulse .pile-stack-stage,
 .app-shell[data-reduced-motion='true'] .table-pile.soul-pile.is-soul-pulse .pile-stack-stage,
 .app-shell[data-reduced-motion='true'] .arena-center-lane.is-clash-flash {
   animation: none !important;
+}
+
+.app-shell.reduced-motion .memory-slider-indicator,
+.app-shell[data-reduced-motion='true'] .memory-slider-indicator,
+.app-shell.reduced-motion .memory-cell,
+.app-shell[data-reduced-motion='true'] .memory-cell {
+  transition: none !important;
+}
+
+.app-shell.reduced-motion .life-badge.life-hit-shake,
+.app-shell[data-reduced-motion='true'] .life-badge.life-hit-shake {
+  border-color: #fecdd3;
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.72);
+}
+
+.app-shell.reduced-motion .life-badge.life-heal-pulse,
+.app-shell[data-reduced-motion='true'] .life-badge.life-heal-pulse {
+  border-color: #6ee7b7;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.72);
 }
 
 .app-shell.reduced-motion .battle-float-pop,
@@ -8459,6 +8587,10 @@ button.ticket-pill:hover {
   .life-badge.life-hit-shake,
   .life-badge.life-hit-shake.is-heavy-hit,
   .life-badge.life-heal-pulse,
+  .table-player-hud.hud-hit-flash,
+  .table-player-hud.hud-heal-flash,
+  .play-cutin-stage,
+  .turn-banner-bar,
   .memory-gauge-wrap.is-energy-gain,
   .memory-gauge-wrap.is-energy-shift .memory-cell.current-marker,
   .table-pile.deck-pile.is-draw-pulse .pile-stack-stage,
@@ -8467,6 +8599,11 @@ button.ticket-pill:hover {
   .battle-float-pop,
   .battle-action-toast {
     animation: none;
+  }
+
+  .memory-slider-indicator,
+  .memory-cell {
+    transition: none;
   }
 
   .battle-float-pop,

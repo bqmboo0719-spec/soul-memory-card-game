@@ -494,10 +494,10 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       cost: 3,
       soulReq: { blue: 3 },
       effects: [
-        { type: 'draw', amount: 2 },
+        { type: 'draw', amount: 3 },
         { type: 'memoryGain', amount: 2 },
       ],
-      text: '2ドローし、自分のエナジーを+2する。',
+      text: '3ドローし、自分のエナジーを+2する。',
     });
     expect(CARD_MAP['blue_u12']).toMatchObject({
       name: '星詠みの大賢者',
@@ -807,7 +807,7 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
     expect(CARD_MAP['blue_s01']).toMatchObject({ cost: 0, soulReq: { blue: 3 }, effects: [{ type: 'memoryGain', amount: 1 }] });
     expect(CARD_MAP['blue_u02']).toMatchObject({ cost: 2, power: 2, effects: [{ type: 'memoryGain', amount: 2 }] });
     expect(CARD_MAP['blue_u10']).toMatchObject({ cost: 4, power: 5, effects: [{ type: 'memoryGain', amount: 3 }] });
-    expect(CARD_MAP['blue_s05']).toMatchObject({ cost: 3, soulReq: { blue: 3 }, effects: [{ type: 'draw', amount: 2 }, { type: 'memoryGain', amount: 2 }] });
+    expect(CARD_MAP['blue_s05']).toMatchObject({ cost: 3, soulReq: { blue: 3 }, effects: [{ type: 'draw', amount: 3 }, { type: 'memoryGain', amount: 2 }] });
     expect(CARD_MAP['blue_u12']).toMatchObject({ cost: 5, power: 20, soulReq: { blue: 7 }, overflow: { type: 'cardsPlayedThisTurnAtLeast', count: 5 } });
     expect(CARD_MAP['black_u02']).toMatchObject({ cost: 2, power: 4, keywords: ['ブロッカー'] });
     expect(CARD_MAP['black_u04']).toMatchObject({ cost: 2, power: 1, soulReq: { black: 2 } });
@@ -1281,7 +1281,7 @@ describe('Core Rules Engine', () => {
     expect(state.cardsPlayedThisTurn).toBe(0);
   });
 
-  it('enforces updated Blue balance stats in engine resolution (blue_s01 Blue 3, blue_u02 P2, blue_u10 P5 +3 energy, blue_s05 2 draw +2 energy, blue_u12 Blue 7)', () => {
+  it('enforces updated Blue balance stats in engine resolution (blue_s01 Blue 3, blue_u02 P2, blue_u10 P5 +3 energy, blue_s05 3 draw +2 energy, blue_u12 Blue 7)', () => {
     let state = createInitialGameState({
       player0Name: 'P0',
       player1Name: 'P1',
@@ -1289,7 +1289,7 @@ describe('Core Rules Engine', () => {
         'blue_s01', // Cost 0 / Blue 3 / +1 energy
         'blue_u02', // Cost 2 / Blue 1 / Power 2 / +2 energy
         'blue_u10', // Cost 4 / Blue 3 / Power 5 / +3 energy
-        'blue_s05', // Cost 3 / Blue 3 / 2 draw +2 energy
+        'blue_s05', // Cost 3 / Blue 3 / 3 draw +2 energy
         'blue_u12', // Cost 5 / Blue 7 / Power 20
         ...makeDeckOf('blue_u01', 35),
       ],
@@ -1324,15 +1324,15 @@ describe('Core Rules Engine', () => {
     const u10Unit = state.players[0].battlefield.find((u) => u.cardId === 'blue_u10')!;
     expect(getUnitEffectivePower(state, 0, u10Unit)).toBe(5);
 
-    // 4. blue_s05 draws exactly 2 cards and grants +2 energy (Cost 3 -> net -1)
+    // 4. blue_s05 draws exactly 3 cards and grants +2 energy (Cost 3 -> net -1)
     const s05Id = state.players[0].hand.find((c) => c.cardId === 'blue_s05')!.instanceId;
     state.memory = 2;
     const handBeforeS05 = state.players[0].hand.length;
     const deckBeforeS05 = state.players[0].deck.length;
     state = applyAction(state, { type: 'PLAY_CARD', playerId: 0, handInstanceId: s05Id }).state;
     expect(state.memory).toBe(1); // 2 - 3 + 2
-    expect(state.players[0].deck.length).toBe(deckBeforeS05 - 2);
-    expect(state.players[0].hand.length).toBe(handBeforeS05 - 1 + 2); // played 1, drew 2
+    expect(state.players[0].deck.length).toBe(deckBeforeS05 - 3);
+    expect(state.players[0].hand.length).toBe(handBeforeS05 - 1 + 3); // played 1, drew 3
 
     // 5. blue_u12 normal play requires Blue 7 (blocked at Blue 6, allowed at Blue 7)
     const u12Id = state.players[0].hand.find((c) => c.cardId === 'blue_u12')!.instanceId;
