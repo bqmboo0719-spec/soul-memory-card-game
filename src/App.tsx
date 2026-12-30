@@ -20,7 +20,7 @@ import {
 import { chooseCpuAction } from '../shared/ai';
 import { ALL_CARDS, CpuOpponent } from '../shared/cards';
 import { applyAction, createInitialGameState } from '../shared/engine';
-import { getRankTier } from '../shared/rating';
+import { getRankTier, PVP_COIN_REWARDS } from '../shared/rating';
 import { BASE_COLORS, COLOR_META, GameAction, GameState, MAX_LIFE, STARTING_LIFE } from '../shared/types';
 import { AudioSettings, soundEngine } from './audio/sound';
 import { BattleBoard } from './components/BattleBoard';
@@ -780,22 +780,26 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
             cpuMatch.isTutorial
               ? '📖 チュートリアル実践バトル（VS 指南役ルミナ）'
               : cpuMatch.towerFloor
-              ? `🏰 螺旋の塔 第${cpuMatch.towerFloor}層 / 全${SPIRAL_TOWER_FLOORS}層（本気NPC）`
+              ? `🏰 螺旋の塔 第${cpuMatch.towerFloor}階層 / 全${SPIRAL_TOWER_FLOORS}階層（本気NPC）`
               : undefined
           }
           resultBanner={
             cpuMatch.isTutorial
               ? cpuMatch.state.winner === 0
                 ? cpuMatch.tutorialNewlyCompleted
-                  ? '🎉 チュートリアル完了！達成報酬（300コイン）がプレゼントボックスに届きました！'
+                  ? '🎉 チュートリアル完了！達成報酬（450コイン）がプレゼントボックスに届きました！'
                   : '🎉 チュートリアル実践バトル勝利！基本操作はバッチリです！'
                 : '💡 大丈夫！ソウルチャージとユニット展開を意識して再挑戦しよう！'
               : cpuMatch.towerFloor
               ? cpuMatch.state.winner === 0
                 ? cpuMatch.towerFloor >= SPIRAL_TOWER_FLOORS
-                  ? '👑 螺旋の塔 完全制覇！（5連勝達成）豪華報酬を受け取ろう！'
-                  : `✨ 第${cpuMatch.towerFloor}層 突破！ 第${cpuMatch.towerFloor + 1}層へ進もう！`
-                : `💀 第${cpuMatch.towerFloor}層で敗退… 獲得報酬を確認しよう`
+                  ? `👑 螺旋の塔 最上階 ${SPIRAL_TOWER_FLOORS}F 制覇！（${SPIRAL_TOWER_FLOORS}連勝達成）豪華報酬を受け取ろう！`
+                  : `✨ 第${cpuMatch.towerFloor}階層 突破！ ${
+                      cpuMatch.towerFloor + 1 === SPIRAL_TOWER_FLOORS
+                        ? '最上階 10F'
+                        : `第${cpuMatch.towerFloor + 1}階層`
+                    }へ進もう！`
+                : `💀 第${cpuMatch.towerFloor}階層で敗退… 獲得報酬を確認しよう`
               : undefined
           }
           exitLabel={
@@ -897,7 +901,10 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
                     ...prev,
                     wins: prev.wins + (won ? 1 : 0),
                     losses: prev.losses + (won ? 0 : 1),
-                    coins: prev.coins + (coinReward ?? (won ? 150 : 40)),
+                    coins:
+                      prev.coins +
+                      (coinReward ??
+                        (won ? PVP_COIN_REWARDS.ranked.win : PVP_COIN_REWARDS.ranked.lose)),
                   };
                   saveProfile(next);
                   return next;

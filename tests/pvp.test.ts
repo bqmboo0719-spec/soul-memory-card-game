@@ -395,14 +395,14 @@ describe('WebSocket Online PvP Server', () => {
     expect(end0.ratingResult?.tierBefore).toBe('silver');
     expect(end0.ratingResult?.tierAfter).toBe('gold');
     expect(end0.ratingResult?.promoted).toBe(true);
-    expect(end0.ratingResult?.coinReward).toBe(150);
+    expect(end0.ratingResult?.coinReward).toBe(225);
 
     expect(end1.ratingResult?.won).toBe(false);
     expect(end1.ratingResult?.ratingBefore).toBe(1540);
     expect(end1.ratingResult?.ratingAfter).toBe(1524);
     expect(end1.ratingResult?.ratingDelta).toBe(-16);
     expect(end1.ratingResult?.promoted).toBe(false);
-    expect(end1.ratingResult?.coinReward).toBe(40);
+    expect(end1.ratingResult?.coinReward).toBe(60);
 
     // Verify /api/leaderboard returns Alpha above Beta
     const lbRes = await fetch(`http://127.0.0.1:${port}/api/leaderboard`);
@@ -468,9 +468,9 @@ describe('WebSocket Online PvP Server', () => {
     if (end0.type !== 'STATE_UPDATE' || end1.type !== 'STATE_UPDATE') return;
     expect(end0.ratingResult?.matchMode).toBe('casual');
     expect(end0.ratingResult?.ratingDelta).toBe(0);
-    expect(end0.ratingResult?.coinReward).toBe(80);
+    expect(end0.ratingResult?.coinReward).toBe(120);
     expect(end1.ratingResult?.ratingDelta).toBe(0);
-    expect(end1.ratingResult?.coinReward).toBe(25);
+    expect(end1.ratingResult?.coinReward).toBe(40);
 
     c0.send({ type: 'LEAVE_ROOM' });
     c0.close();
@@ -508,7 +508,7 @@ describe('WebSocket Online PvP Server', () => {
     if (rmEnd0.type === 'STATE_UPDATE') {
       expect(rmEnd0.ratingResult?.matchMode).toBe('room');
       expect(rmEnd0.ratingResult?.ratingDelta).toBe(0);
-      expect(rmEnd0.ratingResult?.coinReward).toBe(30);
+      expect(rmEnd0.ratingResult?.coinReward).toBe(45);
     }
 
     rm0.send({ type: 'LEAVE_ROOM' });

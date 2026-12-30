@@ -18,8 +18,8 @@ export interface SpiralTowerRun {
   deckId: string;
   deckName: string;
   deckCards: string[];
-  opponentIds: string[]; // 5 distinct opponent IDs from TOWER_OPPONENTS (fallback: CPU_OPPONENTS)
-  wins: number; // 0..4 while run is active
+  opponentIds: string[]; // 10 opponent IDs from TOWER_OPPONENTS (Floors 1-6 all 6 classes, 7-10 4 distinct, no adjacent duplicates)
+  wins: number; // 0..9 while run is active
   startedAt: number;
 }
 
@@ -156,7 +156,7 @@ export function createDefaultProfile(): PlayerProfile {
   }));
   return {
     playerName: 'プレイヤー',
-    coins: 300, // Start with 300 coins so player can open 2 packs or enter Spiral Tower right away!
+    coins: 450, // Start with 450 coins (3 packs worth at 150 coins/pack, or Spiral Tower entry + 1 pack)
     wins: 0,
     losses: 0,
     ownedCards: buildStarterOwnedCards(),
@@ -287,8 +287,9 @@ export function loadProfile(storage: Storage | null = getProfileStorage()): Play
       ? (parsed.activeDeckId as string)
       : finalDecks[0].id;
 
-    // Guard persisted Spiral Tower run against corrupted data or removed opponents/cards
-    // Accepts TOWER_OPPONENTS IDs (and legacy CPU_OPPONENTS IDs for seamless backward compatibility)
+    // Guard persisted Spiral Tower run against legacy 5-floor runs, corrupted data, or removed opponents/cards
+    // Accepts TOWER_OPPONENTS IDs (and legacy CPU_OPPONENTS IDs for backward compatibility)
+    const TOWER_RUN_FLOORS = 10;
     const validOpponentIds = new Set([
       ...TOWER_OPPONENTS.map((c) => c.id),
       ...CPU_OPPONENTS.map((c) => c.id),
@@ -299,18 +300,18 @@ export function loadProfile(storage: Storage | null = getProfileStorage()): Play
       const oppIds = Array.isArray(r.opponentIds)
         ? r.opponentIds.filter((id): id is string => typeof id === 'string' && validOpponentIds.has(id))
         : [];
-      const distinctOppIds = new Set(oppIds);
+      const hasNoBackToBackDuplicates = oppIds.every((id, idx) => idx === 0 || id !== oppIds[idx - 1]);
       const deckCards = Array.isArray(r.deckCards)
         ? r.deckCards.filter((id): id is string => typeof id === 'string' && Boolean(CARD_MAP[id]))
         : [];
       if (
-        oppIds.length === 5 &&
-        distinctOppIds.size === 5 &&
+        oppIds.length === TOWER_RUN_FLOORS &&
+        hasNoBackToBackDuplicates &&
         deckCards.length === 40 &&
         typeof r.wins === 'number' &&
         Number.isInteger(r.wins) &&
         r.wins >= 0 &&
-        r.wins < 5
+        r.wins < TOWER_RUN_FLOORS
       ) {
         sanitizedTowerRun = {
           id: typeof r.id === 'string' && r.id ? r.id : `tower_${Date.now()}`,
@@ -340,7 +341,7 @@ export function loadProfile(storage: Storage | null = getProfileStorage()): Play
           : 0,
       spiralTowerBestWins:
         typeof parsed.spiralTowerBestWins === 'number' && parsed.spiralTowerBestWins >= 0
-          ? Math.min(5, Math.floor(parsed.spiralTowerBestWins))
+          ? Math.min(TOWER_RUN_FLOORS, Math.floor(parsed.spiralTowerBestWins))
           : 0,
       packTickets: sanitizePackTickets(parsed.packTickets),
     };

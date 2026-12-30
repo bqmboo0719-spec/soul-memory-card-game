@@ -954,7 +954,7 @@ describe('ShopView & SpiralTowerView Integration SSR Checks', () => {
     expect(html).not.toContain('メモリー');
   });
 
-  it('renders SpiralTowerView reward pack opening showcase cleanly on 5-win clear', () => {
+  it('renders SpiralTowerView reward pack opening showcase cleanly on 10-win clear', () => {
     const rng = makeSeededRng(888);
     let profile = { ...createDefaultProfile(), coins: 500 };
     const started = startSpiralTowerRun(profile, profile.activeDeckId, rng);
@@ -964,7 +964,7 @@ describe('ShopView & SpiralTowerView Integration SSR Checks', () => {
 
     let outcome = resolveSpiralTowerMatch(profile, true, rng)!.outcome;
     profile = resolveSpiralTowerMatch(started.nextProfile, true, rng)!.nextProfile;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 9; i++) {
       const step = resolveSpiralTowerMatch(profile, true, rng)!;
       profile = step.nextProfile;
       outcome = step.outcome;
@@ -981,10 +981,10 @@ describe('ShopView & SpiralTowerView Integration SSR Checks', () => {
         onStartFloorBattle: () => {},
       })
     );
-    expect(html).toContain('螺旋の塔 完全制覇！');
-    expect(html).toContain('報酬パックを開封する（4パック）');
-    expect(html).toContain('PACK 1 / 4');
-    expect(html).toContain('PACK 4 / 4');
+    expect(html).toContain('螺旋の塔 最上階 10F 制覇！（10連勝）');
+    expect(html).toContain('報酬パックを開封する（8パック）');
+    expect(html).toContain('PACK 1 / 8');
+    expect(html).toContain('PACK 8 / 8');
     expect(html).not.toContain('SOUL MEMORY');
     expect(html).not.toContain('メモリー');
   });

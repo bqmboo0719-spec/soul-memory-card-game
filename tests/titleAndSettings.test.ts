@@ -382,6 +382,10 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(html).toContain('サウンドクレジット');
     expect(html).toContain('ホーム（ロビー）BGM');
     expect(html).toContain('Music by AtlasAudio (Pixabay License)');
+    expect(html).toContain('通常バトルBGM');
+    expect(html).toContain('Music by Nunusev (Pixabay License)');
+    expect(html).toContain('螺旋の塔BGM');
+    expect(html).toContain('Music by NastelBom (Pixabay License)');
     expect(html).not.toContain('SOUL MEMORY');
     expect(html).not.toContain('メモリー');
 
@@ -605,7 +609,18 @@ describe('HomeLobby (Owned-Only Favorite Ace) & Persistence', () => {
         deckId: baseProfile.decks[0].id,
         deckName: baseProfile.decks[0].name,
         deckCards: [...baseProfile.decks[0].cards],
-        opponentIds: ['cpu_red', 'cpu_blue', 'cpu_green', 'cpu_pink', 'cpu_white'],
+        opponentIds: [
+          'tower_red',
+          'tower_blue',
+          'tower_green',
+          'tower_pink',
+          'tower_white',
+          'tower_black',
+          'tower_red',
+          'tower_blue',
+          'tower_green',
+          'tower_pink',
+        ],
         wins: 2,
         startedAt: 1700000000000,
       },
@@ -648,7 +663,7 @@ describe('HomeLobby (Owned-Only Favorite Ace) & Persistence', () => {
     expect(html).toContain('🤖 CPUアリーナ（6色練習・コイン稼ぎ）');
 
     expect(html).toContain('data-testid="home-tower-panel"');
-    expect(html).toContain('🗼 螺旋の塔（5連戦イベント）');
+    expect(html).toContain('🗼 螺旋の塔（全10階層・10連戦イベント）');
     expect(html).toContain('現在 2勝 / 進行中！');
 
     expect(html).toContain('data-testid="home-deck-panel"');
@@ -693,7 +708,9 @@ describe('HomeLobby (Owned-Only Favorite Ace) & Persistence', () => {
         initialPickerOpen: true,
       })
     );
-    expect(pickerOwnedOnlyHtml).toContain('本気6色NPC連戦・5連勝で1200コイン＋4パック');
+    expect(pickerOwnedOnlyHtml).toContain(
+      '本気6色NPC 10連戦・最上階10F制覇で3,180コイン＋8パック'
+    );
     expect(pickerOwnedOnlyHtml).toContain('150コイン / 10連1500コイン');
     // Auto-resolved active favorite is owned SR red_u12 (闘魂の連撃王), NOT unowned red_u05 (剣豪・武蔵)
     expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-ace-name">闘魂の連撃王');

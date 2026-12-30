@@ -154,7 +154,7 @@ export const TUTORIAL_OPPONENT: CpuOpponent = {
   name: '指南役ルミナ',
   title: 'チュートリアル指南役',
   difficulty: '初級',
-  rewardCoins: 0, // One-time 300-coin completion reward is delivered idempotently via Gift Box
+  rewardCoins: 0, // One-time 450-coin completion reward is delivered idempotently via Gift Box
   accentColor: 'blue',
   description:
     '基本ルールを優しく教えてくれる指南役。ソウルチャージ・エナジーゲージ・アタックの流れを実践バトルで体験しよう！',

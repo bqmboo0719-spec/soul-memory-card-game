@@ -223,7 +223,7 @@ export const TUTORIAL_STEPS: readonly TutorialStepDef[] = [
     step: 7,
     shortLabel: '実戦＆勝利',
     title: 'STEP 7：仕上げ実戦＆勝利（スペル・フィールド・OFのワンポイント）',
-    hint: '自由に戦って指南役ルミナに勝利しよう！クリアで300コイン報酬がプレゼントボックスに届きます！',
+    hint: '自由に戦って指南役ルミナに勝利しよう！クリアで450コイン報酬がプレゼントボックスに届きます！',
     badges: [
       {
         kind: 'cost',
@@ -307,7 +307,7 @@ export function computeTutorialProgress(
     currentStep = 7;
     contextTip =
       state.winner === viewerId
-        ? '🎉 お見事！チュートリアル実践バトルに勝利しました！報酬300コインを受け取ろう！'
+        ? '🎉 お見事！チュートリアル実践バトルに勝利しました！報酬450コインを受け取ろう！'
         : '💡 もう一度挑戦して、ソウルチャージ→展開→アタックの流れを掴もう！';
   } else if (state.phase === 'mulligan' && !me.mulliganDone && !introCompleted) {
     currentStep = 1;
@@ -496,7 +496,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
                   📖 SOUL ENERGY TCG チュートリアルへようこそ！
                 </h2>
                 <p className="tutorial-welcome-sub">
-                  指南役ルミナとの優しい実戦バトルで、カードの読み方・ソウル・共有エナジー・アタックを楽しくマスターしよう！（クリアで300コイン報酬）
+                  指南役ルミナとの優しい実戦バトルで、カードの読み方・ソウル・共有エナジー・アタックを楽しくマスターしよう！（クリアで450コイン報酬）
                 </p>
               </div>
               <button

@@ -55,12 +55,12 @@ export const OFFICIAL_GIFTS: OfficialGift[] = [
     title: 'チュートリアル達成報酬！',
     sender: '指南役ルミナ / 運営チーム',
     description:
-      'チュートリアル実践バトルのクリアおめでとうございます！基本ルールを習得したお祝いとして300コインをお届けします。',
+      'チュートリアル実践バトルのクリアおめでとうございます！基本ルールを習得したお祝いとして450コインをお届けします。',
     publishedAt: '2026-04-01',
     badge: '達成報酬',
     unlockCondition: 'tutorial_completed',
     rewards: {
-      coins: 300,
+      coins: 450,
     },
   },
 ];

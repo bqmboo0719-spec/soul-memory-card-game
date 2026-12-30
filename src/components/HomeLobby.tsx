@@ -31,7 +31,7 @@ import {
 } from '../store/collection';
 import { OnboardingState } from '../store/onboarding';
 import { PvpProfile } from '../store/pvpProfile';
-import { SPIRAL_TOWER_FLOORS } from '../store/spiralTower';
+import { getSpiralTowerReward, SPIRAL_TOWER_FLOORS } from '../store/spiralTower';
 import { useCardInspectGestures } from './CardInspectorContext';
 import { CardView } from './CardView';
 
@@ -371,6 +371,7 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
   const stats = getCollectionStats(profile);
   const totalPackTickets = getTotalPackTickets(profile);
   const rankTier = getRankTier(pvpProfile.rating);
+  const topTowerReward = getSpiralTowerReward(SPIRAL_TOWER_FLOORS);
 
   const activeDeck =
     profile.decks.find((d) => d.id === profile.activeDeckId) ?? profile.decks[0] ?? null;
@@ -718,19 +719,21 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                   👑 制覇 {profile.spiralTowerClears}回
                 </span>
               ) : (
-                <span className="home-tower-reward-badge">最大 1200🪙＋4パック</span>
+                <span className="home-tower-reward-badge">
+                  最大 {topTowerReward.coins.toLocaleString()}🪙＋{topTowerReward.packs}パック
+                </span>
               )}
             </div>
 
             <div className="home-panel-tower-main">
               <div>
                 <div className="home-panel-tower-title">
-                  🗼 螺旋の塔（5連戦イベント）
+                  🗼 螺旋の塔（全{SPIRAL_TOWER_FLOORS}階層・{SPIRAL_TOWER_FLOORS}連戦イベント）
                 </div>
                 <div className="home-panel-sub">
                   {profile.spiralTowerRun
-                    ? `第${profile.spiralTowerRun.wins + 1}層へ挑戦中（使用デッキ: ${profile.spiralTowerRun.deckName}）`
-                    : '本気6色NPC連戦・5連勝で1200コイン＋4パック'}
+                    ? `第${profile.spiralTowerRun.wins + 1}階層へ挑戦中（使用デッキ: ${profile.spiralTowerRun.deckName}）`
+                    : `本気6色NPC ${SPIRAL_TOWER_FLOORS}連戦・最上階10F制覇で${topTowerReward.coins.toLocaleString()}コイン＋${topTowerReward.packs}パック`}
                 </div>
               </div>
               <ChevronRight size={20} className="home-panel-arrow" />

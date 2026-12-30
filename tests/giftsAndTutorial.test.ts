@@ -190,7 +190,8 @@ describe('Official Gift Box & Pack Ticket System', () => {
 });
 
 describe('Tutorial Onboarding, Persistence & Reward Unlock', () => {
-  it('validates tutorial player and opponent decks and keeps tutorial completion & 300-coin reward idempotent', () => {
+  it('validates tutorial player and opponent decks and keeps tutorial completion & 450-coin reward idempotent', () => {
+    expect(createDefaultProfile().coins).toBe(450);
     expect(TUTORIAL_PLAYER_DECK).toHaveLength(40);
     expect(validateDeck(TUTORIAL_PLAYER_DECK).valid).toBe(true);
     expect(TUTORIAL_OPPONENT.name).toBe('指南役ルミナ');
@@ -220,7 +221,7 @@ describe('Tutorial Onboarding, Persistence & Reward Unlock', () => {
     expect(reloaded.openedTenPack).toBe(true);
     expect(reloaded.guideDismissed).toBe(true);
 
-    // Completing tutorial unlocks the 300-coin tutorial reward in the Gift Box
+    // Completing tutorial unlocks the 450-coin tutorial reward in the Gift Box
     const beforeUnlock = claimGift(createDefaultProfile(), [], 'tutorial_clear_reward', {
       tutorialCompleted: false,
     });
@@ -234,9 +235,9 @@ describe('Tutorial Onboarding, Persistence & Reward Unlock', () => {
       'welcome_standard_30packs',
       'tutorial_clear_reward',
     ]);
-    expect(afterUnlock.totalCoins).toBe(300);
+    expect(afterUnlock.totalCoins).toBe(450);
     expect(afterUnlock.totalTicketsByPack.standard).toBe(30);
-    expect(afterUnlock.nextProfile.coins).toBe(createDefaultProfile().coins + 300);
+    expect(afterUnlock.nextProfile.coins).toBe(createDefaultProfile().coins + 450);
     expect(getPackTickets(afterUnlock.nextProfile, 'standard')).toBe(30);
 
     // Claiming all again is strictly idempotent

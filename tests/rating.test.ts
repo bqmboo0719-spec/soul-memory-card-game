@@ -118,11 +118,11 @@ describe('Shared Rating & Rank Tier Module (shared/rating.ts)', () => {
     expect(clampInitialSyncRating(9999)).toBe(3000);
     expect(clampInitialSyncRating(1642.6)).toBe(1643);
 
-    expect(getPvpCoinReward('ranked', true)).toBe(150);
-    expect(getPvpCoinReward('ranked', false)).toBe(40);
-    expect(getPvpCoinReward('casual', true)).toBe(80);
-    expect(getPvpCoinReward('casual', false)).toBe(25);
-    expect(getPvpCoinReward('room', true)).toBe(30);
+    expect(getPvpCoinReward('ranked', true)).toBe(225);
+    expect(getPvpCoinReward('ranked', false)).toBe(60);
+    expect(getPvpCoinReward('casual', true)).toBe(120);
+    expect(getPvpCoinReward('casual', false)).toBe(40);
+    expect(getPvpCoinReward('room', true)).toBe(45);
     expect(getPvpCoinReward('room', false)).toBe(0);
   });
 
@@ -297,7 +297,7 @@ describe('Competitive PvP UI SSR Rendering', () => {
           tierBefore: 'silver',
           tierAfter: 'gold',
           promoted: true,
-          coinReward: 150,
+          coinReward: 225,
           winStreak: 2,
         },
         onAction: () => {},
@@ -310,7 +310,7 @@ describe('Competitive PvP UI SSR Rendering', () => {
     expect(html).toContain('1540');
     expect(html).toContain('1556');
     expect(html).toContain('+16');
-    expect(html).toContain('+150 コイン獲得');
+    expect(html).toContain('+225 コイン獲得');
     expect(html).not.toMatch(/メモリー|SOUL MEMORY/);
   });
 });

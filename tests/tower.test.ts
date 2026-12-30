@@ -141,8 +141,10 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
       expect(validateDeck(tower.deck).valid, tower.name).toBe(true);
       expect(cpu.deck.length).toBe(40);
       expect(tower.deck.length).toBe(40);
-      expect(cpu.rewardCoins).toBeGreaterThanOrEqual(120);
-      expect(cpu.rewardCoins).toBeLessThanOrEqual(200);
+      expect(cpu.rewardCoins).toBeGreaterThanOrEqual(180);
+      expect(cpu.rewardCoins).toBeLessThanOrEqual(300);
+      expect(tower.rewardCoins).toBeGreaterThanOrEqual(180);
+      expect(tower.rewardCoins).toBeLessThanOrEqual(330);
 
       // Tower opponents are strictly higher rarity/power than normal CPU arena opponents
       const cpuHigh = cpu.deck.filter((id) => ['SR', 'UR'].includes(CARD_MAP[id].rarity)).length;
@@ -243,30 +245,51 @@ describe('6-Class Starter Decks, Weaker CPU Arena & Full-Power Spiral Tower Rost
   });
 });
 
-describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () => {
-  it('matches exact calibrated reward table for 0~5 wins and entry fee 300 coins', () => {
+describe('Spiral Tower (螺旋の塔) 10-Floor Gauntlet Logic & Persistence', () => {
+  it('matches exact calibrated 10-floor distributed reward table, 150-coin CPU scaling, and entry fee 300 coins', () => {
+    expect(CPU_OPPONENTS.map((c) => c.rewardCoins)).toEqual([180, 210, 225, 240, 270, 300]);
+    expect(TOWER_OPPONENTS.map((c) => c.rewardCoins)).toEqual([180, 240, 240, 255, 300, 330]);
     expect(SPIRAL_TOWER_ENTRY_FEE).toBe(300);
-    expect(SPIRAL_TOWER_FLOORS).toBe(5);
-    expect(SPIRAL_TOWER_REWARDS.map((r) => [r.wins, r.coins, r.packs])).toEqual([
-      [0, 50, 0],
-      [1, 120, 0],
-      [2, 220, 0],
-      [3, 400, 1],
-      [4, 700, 2],
-      [5, 1200, 4],
+    expect(SPIRAL_TOWER_FLOORS).toBe(10);
+    expect(
+      SPIRAL_TOWER_REWARDS.map((r) => [r.wins, r.floorCoins, r.floorPacks, r.coins, r.packs])
+    ).toEqual([
+      [0, 0, 0, 80, 0],
+      [1, 120, 0, 120, 0],
+      [2, 150, 0, 270, 0],
+      [3, 180, 1, 450, 1],
+      [4, 200, 0, 650, 1],
+      [5, 250, 1, 900, 2],
+      [6, 280, 0, 1180, 2],
+      [7, 320, 1, 1500, 3],
+      [8, 360, 0, 1860, 3],
+      [9, 420, 1, 2280, 4],
+      [10, 900, 4, 3180, 8],
     ]);
-    expect(getSpiralTowerReward(5)).toMatchObject({ coins: 1200, packs: 4 });
-    expect(getSpiralTowerReward(0)).toMatchObject({ coins: 50, packs: 0 });
+    // Sum of all floor incremental rewards equals 10F grand total
+    const sumCoins = SPIRAL_TOWER_REWARDS.slice(1).reduce((s, r) => s + r.floorCoins, 0);
+    const sumPacks = SPIRAL_TOWER_REWARDS.slice(1).reduce((s, r) => s + r.floorPacks, 0);
+    expect(sumCoins).toBe(3180);
+    expect(sumPacks).toBe(8);
+    expect(getSpiralTowerReward(10)).toMatchObject({ coins: 3180, packs: 8, floorCoins: 900, floorPacks: 4 });
+    expect(getSpiralTowerReward(0)).toMatchObject({ coins: 80, packs: 0 });
   });
 
-  it('draws 5 distinct opponents exclusively from TOWER_OPPONENTS without duplicates', () => {
+  it('draws 10-floor schedule exclusively from TOWER_OPPONENTS (1-6F all 6 classes, 7-10F 4 distinct, zero back-to-back duplicates)', () => {
     const towerIds = new Set(TOWER_OPPONENTS.map((c) => c.id));
     const cpuIds = new Set(CPU_OPPONENTS.map((c) => c.id));
     const rng = makeSeededRng(42);
-    for (let trial = 0; trial < 30; trial++) {
+    for (let trial = 0; trial < 100; trial++) {
       const drawn = drawSpiralTowerOpponents(rng);
-      expect(drawn.length).toBe(5);
-      expect(new Set(drawn).size).toBe(5);
+      expect(drawn.length).toBe(10);
+      // Floors 1-6: all 6 colors appear once
+      expect(new Set(drawn.slice(0, 6)).size).toBe(6);
+      // Floors 7-10: 4 distinct colors
+      expect(new Set(drawn.slice(6, 10)).size).toBe(4);
+      // No back-to-back duplicates anywhere (including Floor 6 -> Floor 7!)
+      for (let i = 1; i < drawn.length; i++) {
+        expect(drawn[i], `Floor ${i + 1} must not repeat Floor ${i}`).not.toBe(drawn[i - 1]);
+      }
       for (const id of drawn) {
         expect(towerIds.has(id)).toBe(true);
         expect(cpuIds.has(id)).toBe(false);
@@ -296,8 +319,8 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     if (okRes.ok) {
       const towerIdSet = new Set(TOWER_OPPONENTS.map((o) => o.id));
       expect(okRes.nextProfile.coins).toBe(200);
-      expect(okRes.run.opponentIds.length).toBe(5);
-      expect(new Set(okRes.run.opponentIds).size).toBe(5);
+      expect(okRes.run.opponentIds.length).toBe(10);
+      expect(new Set(okRes.run.opponentIds.slice(0, 6)).size).toBe(6);
       expect(okRes.run.opponentIds.every((id) => towerIdSet.has(id))).toBe(true);
       expect(okRes.run.wins).toBe(0);
 
@@ -311,7 +334,7 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     }
   });
 
-  it('awards 1,200 coins + 4 random packs (20 cards added to ownedCards) and increments clears on 5 consecutive wins', () => {
+  it('awards 3,180 coins + 8 random packs (40 cards added to ownedCards) and increments clears on 10 consecutive wins', () => {
     const rng = makeSeededRng(777);
     let profile = { ...createDefaultProfile(), coins: 350 };
     const copiesBefore = countTotalOwnedCopies(profile.ownedCards);
@@ -322,28 +345,30 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     profile = startRes.nextProfile;
     expect(profile.coins).toBe(50);
 
-    // Win floors 1..4 -> advances each time
-    for (let floor = 1; floor <= 4; floor++) {
+    // Win floors 1..9 -> advances each time with floor milestone increments
+    for (let floor = 1; floor <= 9; floor++) {
       const step = resolveSpiralTowerMatch(profile, true, rng);
       expect(step).not.toBeNull();
       expect(step!.outcome.status).toBe('advanced');
       if (step!.outcome.status === 'advanced') {
         expect(step!.outcome.clearedFloor).toBe(floor);
         expect(step!.outcome.nextFloor).toBe(floor + 1);
+        expect(step!.outcome.floorCoins).toBe(getSpiralTowerReward(floor).floorCoins);
+        expect(step!.outcome.floorPacks).toBe(getSpiralTowerReward(floor).floorPacks);
       }
       profile = step!.nextProfile;
       expect(profile.spiralTowerRun?.wins).toBe(floor);
       expect(profile.spiralTowerBestWins).toBe(floor);
     }
 
-    // Win floor 5 -> Complete Clear!
+    // Win floor 10 -> Top Floor Complete Clear!
     const finalStep = resolveSpiralTowerMatch(profile, true, rng);
     expect(finalStep).not.toBeNull();
     expect(finalStep!.outcome.status).toBe('cleared');
     if (finalStep!.outcome.status === 'cleared') {
-      expect(finalStep!.outcome.wins).toBe(5);
-      expect(finalStep!.outcome.rewardCoins).toBe(1200);
-      expect(finalStep!.outcome.rewardPacks.length).toBe(4);
+      expect(finalStep!.outcome.wins).toBe(10);
+      expect(finalStep!.outcome.rewardCoins).toBe(3180);
+      expect(finalStep!.outcome.rewardPacks.length).toBe(8);
       expect(finalStep!.outcome.totalClears).toBe(1);
 
       for (const pack of finalStep!.outcome.rewardPacks) {
@@ -355,11 +380,11 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     }
 
     const clearedProfile = finalStep!.nextProfile;
-    expect(clearedProfile.coins).toBe(50 + 1200);
+    expect(clearedProfile.coins).toBe(50 + 3180);
     expect(clearedProfile.spiralTowerRun).toBeNull();
     expect(clearedProfile.spiralTowerClears).toBe(1);
-    expect(clearedProfile.spiralTowerBestWins).toBe(5);
-    expect(countTotalOwnedCopies(clearedProfile.ownedCards)).toBe(copiesBefore + 20);
+    expect(clearedProfile.spiralTowerBestWins).toBe(10);
+    expect(countTotalOwnedCopies(clearedProfile.ownedCards)).toBe(copiesBefore + 40);
   });
 
   it('ends run immediately on defeat and awards exact current win-tier coins & random packs', () => {
@@ -372,32 +397,32 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     if (!started.ok) return;
     profile = started.nextProfile; // 100 coins left
 
-    // Win 3 matches (3 wins -> 400 coins + 1 random pack guaranteed)
+    // Win 3 matches (3 wins -> 450 coins + 1 random pack guaranteed)
     for (let i = 0; i < 3; i++) {
       profile = resolveSpiralTowerMatch(profile, true, rng)!.nextProfile;
     }
     expect(profile.spiralTowerRun?.wins).toBe(3);
 
-    // Lose on Floor 4 -> ends immediately with 3-win reward (400 coins + 1 pack = 5 cards)
+    // Lose on Floor 4 -> ends immediately with 3-win reward (450 coins + 1 pack = 5 cards)
     const lossRes = resolveSpiralTowerMatch(profile, false, rng);
     expect(lossRes).not.toBeNull();
     expect(lossRes!.outcome.status).toBe('defeated');
     if (lossRes!.outcome.status === 'defeated') {
       expect(lossRes!.outcome.wins).toBe(3);
       expect(lossRes!.outcome.failedFloor).toBe(4);
-      expect(lossRes!.outcome.rewardCoins).toBe(400);
+      expect(lossRes!.outcome.rewardCoins).toBe(450);
       expect(lossRes!.outcome.rewardPacks.length).toBe(1);
     }
 
     const ended = lossRes!.nextProfile;
     expect(ended.spiralTowerRun).toBeNull();
-    expect(ended.coins).toBe(100 + 400);
+    expect(ended.coins).toBe(100 + 450);
     expect(ended.spiralTowerClears).toBe(0);
     expect(ended.spiralTowerBestWins).toBe(3);
     expect(countTotalOwnedCopies(ended.ownedCards)).toBe(copiesBefore + 5);
   });
 
-  it('persists active Spiral Tower run across localStorage save/load and sanitizes stale/invalid runs', () => {
+  it('persists active 10-floor Spiral Tower run across localStorage save/load and safely resets legacy 5-floor or invalid runs', () => {
     const storageMap = new Map<string, string>();
     const mockLS = {
       getItem: (k: string) => storageMap.get(k) ?? null,
@@ -431,26 +456,53 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
       expect(reloaded.spiralTowerRun?.opponentIds).toEqual(after2Wins.spiralTowerRun?.opponentIds);
       expect(reloaded.spiralTowerBestWins).toBe(2);
 
-      // Retire run awards 2-win reward (220 coins + 0 packs) cleanly
+      // Persisted spiralTowerBestWins up to 10 is preserved without clamping to 5
+      saveProfile({ ...reloaded, spiralTowerBestWins: 10 });
+      expect(loadProfile().spiralTowerBestWins).toBe(10);
+
+      // Retire run awards 2-win reward (270 coins + 0 packs) cleanly
       const retired = retireSpiralTowerRun(reloaded, rng);
       expect(retired?.outcome.status).toBe('defeated');
-      expect(retired?.nextProfile.coins).toBe(reloaded.coins + 220);
+      expect(retired?.nextProfile.coins).toBe(reloaded.coins + 270);
       expect(retired?.nextProfile.spiralTowerRun).toBeNull();
 
-      // Legacy persisted run using cpu_* opponentIds is preserved cleanly and resolves via fallback
+      // Legacy 5-floor saved tower run is safely reset to null without crashing
       mockLS.setItem(
         'soul_energy_tcg_profile_v1',
         JSON.stringify({
           ...reloaded,
           spiralTowerRun: {
             ...reloaded.spiralTowerRun,
-            opponentIds: ['cpu_red', 'cpu_blue', 'cpu_green', 'cpu_pink', 'cpu_white'],
+            opponentIds: ['tower_red', 'tower_blue', 'tower_green', 'tower_pink', 'tower_white'],
           },
         })
       );
-      const legacyReloaded = loadProfile();
-      expect(legacyReloaded.spiralTowerRun).not.toBeNull();
-      expect(getTowerOpponentById(legacyReloaded.spiralTowerRun!.opponentIds[0])?.id).toBe('cpu_red');
+      const legacy5FloorReloaded = loadProfile();
+      expect(legacy5FloorReloaded.spiralTowerRun).toBeNull();
+
+      // Saved 10-floor run with back-to-back duplicate opponents is sanitized to null
+      mockLS.setItem(
+        'soul_energy_tcg_profile_v1',
+        JSON.stringify({
+          ...reloaded,
+          spiralTowerRun: {
+            ...reloaded.spiralTowerRun,
+            opponentIds: [
+              'tower_red',
+              'tower_blue',
+              'tower_green',
+              'tower_pink',
+              'tower_white',
+              'tower_black',
+              'tower_black',
+              'tower_red',
+              'tower_blue',
+              'tower_green',
+            ],
+          },
+        })
+      );
+      expect(loadProfile().spiralTowerRun).toBeNull();
 
       // Legacy/corrupt run referencing removed cpu_rainbow_boss or cpu_arcadia is sanitized to null
       for (const removedId of ['cpu_rainbow_boss', 'cpu_arcadia']) {
@@ -460,7 +512,18 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
             ...reloaded,
             spiralTowerRun: {
               ...reloaded.spiralTowerRun,
-              opponentIds: ['cpu_red', 'cpu_blue', 'cpu_green', 'cpu_pink', removedId],
+              opponentIds: [
+                'tower_red',
+                'tower_blue',
+                'tower_green',
+                'tower_pink',
+                'tower_white',
+                'tower_black',
+                'tower_red',
+                'tower_blue',
+                'tower_green',
+                removedId,
+              ],
             },
           })
         );
@@ -476,11 +539,11 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     }
   });
 
-  it('renders SpiralTowerView (entry, climb, and clear pack-opening modal) and updated CpuLobby via SSR cleanly', () => {
+  it('renders SpiralTowerView (entry, 10-floor climb, and 10F clear pack-opening modal) and updated CpuLobby via SSR cleanly', () => {
     const rng = makeSeededRng(555);
     const baseProfile = { ...createDefaultProfile(), coins: 500 };
 
-    // 1. Updated CpuLobby SSR: 6 class rivals (no Arcadia or BOSS fluff), Spiral Tower promo banner
+    // 1. Updated CpuLobby SSR: 6 class rivals (no Arcadia or BOSS fluff), 10-floor Spiral Tower promo banner
     const lobbyHtml = renderToStaticMarkup(
       React.createElement(CpuLobby, {
         profile: baseProfile,
@@ -491,12 +554,16 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
     );
     expect(lobbyHtml).toContain('全6体のライバル');
     expect(lobbyHtml).toContain('練習・コイン稼ぎ向け');
-    expect(lobbyHtml).toContain('本気NPC 5連戦・高報酬イベント');
+    expect(lobbyHtml).toContain('本気NPC 10連戦・高報酬イベント');
+    expect(lobbyHtml).toContain('全10階層');
+    expect(lobbyHtml).toContain('3,180コイン＋ランダムパック8個');
     expect(lobbyHtml).not.toContain('アルカディア');
     expect(lobbyHtml).not.toContain('ファイナルフラッシュ');
     expect(lobbyHtml).not.toContain('FINAL BOSS');
     expect(lobbyHtml).not.toContain('BOSS //');
     expect(lobbyHtml).not.toContain('超越者');
+    expect(lobbyHtml).not.toContain('SOUL MEMORY');
+    expect(lobbyHtml).not.toContain('メモリー');
     expect(lobbyHtml).toContain('螺旋の塔');
 
     // 2. SpiralTowerView Entry Screen SSR
@@ -511,14 +578,20 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
       })
     );
     expect(entryHtml).toContain('螺旋の塔');
-    expect(entryHtml).toContain('本気NPC 5連戦・高報酬イベント');
+    expect(entryHtml).toContain('本気NPC 10連戦・高報酬イベント');
+    expect(entryHtml).toContain('全10階層');
     expect(entryHtml).toContain('300 コインで螺旋の塔に挑む');
-    expect(entryHtml).toContain('1,200 コイン');
-    expect(entryHtml).toContain('パック 4個');
+    expect(entryHtml).toContain('最上階 10F');
+    expect(entryHtml).toContain('3,180');
+    expect(entryHtml).toContain('パック 8個');
     expect(entryHtml).toContain('1パック=150コイン相当');
-    expect(entryHtml).toContain('+1,500相当');
+    expect(entryHtml).toContain('+4,080相当');
+    expect(entryHtml).not.toContain('FINAL BOSS');
+    expect(entryHtml).not.toContain('FINAL FLOOR');
+    expect(entryHtml).not.toContain('SOUL MEMORY');
+    expect(entryHtml).not.toContain('メモリー');
 
-    // 3. SpiralTowerView Active Climb Screen SSR
+    // 3. SpiralTowerView Active 10-Floor Climb Screen SSR
     const started = startSpiralTowerRun(baseProfile, baseProfile.activeDeckId, rng);
     expect(started.ok).toBe(true);
     if (!started.ok) return;
@@ -534,14 +607,18 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
         onStartFloorBattle: () => {},
       })
     );
-    expect(climbHtml).toContain('第1層 突破');
+    expect(climbHtml).toContain('第1階層 突破');
     expect(climbHtml).toContain('次の階層へ挑む');
-    expect(climbHtml).toContain('5F 頂上');
+    expect(climbHtml).toContain('最上階 10F');
+    expect(climbHtml).toContain('data-floor="10"');
+    expect(climbHtml).toContain('data-floor="1"');
+    expect(climbHtml).not.toContain('FINAL BOSS');
+    expect(climbHtml).not.toContain('FINAL FLOOR');
 
-    // 4. SpiralTowerView 5-Win Clear Result & Reward Pack Opening Modal SSR
+    // 4. SpiralTowerView 10-Win Clear Result & Reward Pack Opening Modal SSR
     let p = after1Win.nextProfile;
     let finalOutcome = after1Win.outcome;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 9; i++) {
       const step = resolveSpiralTowerMatch(p, true, rng)!;
       p = step.nextProfile;
       finalOutcome = step.outcome;
@@ -558,10 +635,10 @@ describe('Spiral Tower (螺旋の塔) 5-Match Gauntlet Logic & Persistence', () 
         onStartFloorBattle: () => {},
       })
     );
-    expect(clearHtml).toContain('螺旋の塔 完全制覇！');
-    expect(clearHtml).toContain('+1,200 コイン獲得！');
-    expect(clearHtml).toContain('ランダムパック 4個獲得！');
-    expect(clearHtml).toContain('PACK 4 / 4');
+    expect(clearHtml).toContain('螺旋の塔 最上階 10F 制覇！（10連勝）');
+    expect(clearHtml).toContain('+3,180 コイン獲得！');
+    expect(clearHtml).toContain('ランダムパック 8個獲得！');
+    expect(clearHtml).toContain('PACK 8 / 8');
     expect(PACK_CATALOG.length).toBeGreaterThanOrEqual(4);
   });
 });

@@ -568,26 +568,44 @@ describe('Studio Audio File BGM Engine, Fallback & Server MIME Support', () => {
     vi.unstubAllGlobals();
   });
 
-  it('resolves getBgmAudioUrl with registered lobby home.mp3, physical MP3 file, credits registry, and custom maps', () => {
-    // Home (lobby) BGM is wired to real studio MP3; battle & tower stay unregistered until added
-    expect(BGM_AUDIO_FILES).toEqual({ lobby: '/audio/home.mp3' });
+  it('resolves getBgmAudioUrl with registered home/battle/tower MP3s, physical MP3 files, credits registry, and custom maps', () => {
+    // All 3 BGM modes (lobby, battle, tower) are wired to real studio MP3 files
+    expect(BGM_AUDIO_FILES).toEqual({
+      lobby: '/audio/home.mp3',
+      battle: '/audio/battle.mp3',
+      tower: '/audio/tower.mp3',
+    });
     expect(getBgmAudioUrl('lobby')).toBe('/audio/home.mp3');
-    expect(getBgmAudioUrl('battle')).toBeNull();
-    expect(getBgmAudioUrl('tower')).toBeNull();
+    expect(getBgmAudioUrl('battle')).toBe('/audio/battle.mp3');
+    expect(getBgmAudioUrl('tower')).toBe('/audio/tower.mp3');
 
-    // Physical MP3 file exists in public/audio/home.mp3 and is non-empty
-    const homeMp3Path = path.resolve(__dirname, '../public/audio/home.mp3');
-    expect(fs.existsSync(homeMp3Path)).toBe(true);
-    expect(fs.statSync(homeMp3Path).size).toBeGreaterThan(100_000);
+    // Physical MP3 files exist in public/audio/ and are non-empty
+    for (const filename of ['home.mp3', 'battle.mp3', 'tower.mp3']) {
+      const mp3Path = path.resolve(__dirname, '../public/audio', filename);
+      expect(fs.existsSync(mp3Path), `${filename} should exist`).toBe(true);
+      expect(fs.statSync(mp3Path).size, `${filename} should be non-empty`).toBeGreaterThan(100_000);
+    }
 
-    // Credits registry tracks lobby BGM attribution cleanly
+    // Credits registry tracks all 3 BGM attributions cleanly
     expect(BGM_TRACK_CREDITS.lobby).toBe('Music by AtlasAudio (Pixabay License)');
+    expect(BGM_TRACK_CREDITS.battle).toBe('Music by Nunusev (Pixabay License)');
+    expect(BGM_TRACK_CREDITS.tower).toBe('Music by NastelBom (Pixabay License)');
     const credits = getBgmTrackCredits();
     expect(credits).toEqual([
       {
         mode: 'lobby',
         trackLabel: 'ホーム（ロビー）BGM',
         credit: 'Music by AtlasAudio (Pixabay License)',
+      },
+      {
+        mode: 'battle',
+        trackLabel: '通常バトルBGM',
+        credit: 'Music by Nunusev (Pixabay License)',
+      },
+      {
+        mode: 'tower',
+        trackLabel: '螺旋の塔BGM',
+        credit: 'Music by NastelBom (Pixabay License)',
       },
     ]);
     expect(getBgmTrackCredits({ lobby: '  ', battle: 'Battle Composer' })).toEqual([

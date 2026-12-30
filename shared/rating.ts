@@ -8,9 +8,9 @@ export const MAX_INITIAL_SYNC_RATING = 3000;
 export const K_FACTOR = 32;
 
 export const PVP_COIN_REWARDS: Record<PvpMatchMode, { win: number; lose: number }> = {
-  ranked: { win: 150, lose: 40 },
-  casual: { win: 80, lose: 25 },
-  room: { win: 30, lose: 0 },
+  ranked: { win: 225, lose: 60 },
+  casual: { win: 120, lose: 40 },
+  room: { win: 45, lose: 0 },
 };
 
 export interface RankTierInfo {

@@ -30,8 +30,8 @@ const BGM_TRACK_ORDER: readonly BgmTrackMode[] = ['lobby', 'battle', 'tower'];
  */
 export const BGM_AUDIO_FILES: BgmTrackFileMap = {
   lobby: '/audio/home.mp3',
-  // battle: '/audio/battle.mp3',
-  // tower: '/audio/tower.mp3',
+  battle: '/audio/battle.mp3',
+  tower: '/audio/tower.mp3',
 };
 
 /**
@@ -40,8 +40,8 @@ export const BGM_AUDIO_FILES: BgmTrackFileMap = {
  */
 export const BGM_TRACK_CREDITS: BgmTrackCreditMap = {
   lobby: 'Music by AtlasAudio (Pixabay License)',
-  // battle: '...',
-  // tower: '...',
+  battle: 'Music by Nunusev (Pixabay License)',
+  tower: 'Music by NastelBom (Pixabay License)',
 };
 
 /**

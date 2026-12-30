@@ -2149,7 +2149,7 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
     name: '紅蓮の闘士・ガルド',
     title: 'ファイター代表（アリーナ）',
     difficulty: '初級',
-    rewardCoins: 120,
+    rewardCoins: 180,
     accentColor: 'red',
     description:
       '赤の基本ユニットと軽量バーンで素直に攻めてくる入門ビートダウン。まずはここから勝利してコインを稼ごう！',
@@ -2176,7 +2176,7 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
     name: '蒼の魔導師・リリア',
     title: 'マジシャン代表（アリーナ）',
     difficulty: '初級',
-    rewardCoins: 140,
+    rewardCoins: 210,
     accentColor: 'blue',
     description:
       'ドローとタップ・バウンスで堅実に立ち回る青の基本構築。UR切札は未採用のため、初期デッキでも十分勝負できる。',
@@ -2201,7 +2201,7 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
     name: '翠の森番・アルフ',
     title: 'サモナー代表（アリーナ）',
     difficulty: '初級',
-    rewardCoins: 150,
+    rewardCoins: 225,
     accentColor: 'green',
     description:
       'ソウルを溜めてソウル・トレントや中量級ソウル召喚に繋ぐ穏やかな緑デッキ。ソウルの仕組みを学ぶ練習相手に最適。',
@@ -2225,7 +2225,7 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
     name: '桜花の舞姫・ミレイ',
     title: 'ダンサー代表（アリーナ）',
     difficulty: '中級',
-    rewardCoins: 160,
+    rewardCoins: 240,
     accentColor: 'pink',
     description:
       '小型ダンサーを並べて少しずつパワーを底上げする桃の標準構築。盤面が広がり切る前に処理すれば勝機が見える。',
@@ -2251,7 +2251,7 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
     name: '白銀の聖騎士・セレス',
     title: 'プリースト代表（アリーナ）',
     difficulty: '中級',
-    rewardCoins: 180,
+    rewardCoins: 270,
     accentColor: 'white',
     description:
       'ブロッカーと回復を中心に粘り強く守る白の標準構築。URの全体凍結や過剰な妨害は控えており、正面から突破可能。',
@@ -2275,10 +2275,10 @@ export const CPU_OPPONENTS: CpuOpponent[] = [
     name: '冥府の死霊術師・ノクス',
     title: 'ウィザード代表（アリーナ）',
     difficulty: '中級',
-    rewardCoins: 200,
+    rewardCoins: 300,
     accentColor: 'black',
     description:
-      '墓地肥やしからグールや軽量蘇生で粘る黒の標準構築。200コイン報酬が狙える好敵手！',
+      '墓地肥やしからグールや軽量蘇生で粘る黒の標準構築。300コイン報酬が狙える好敵手！',
     deck: buildDeck([
       ['black_u01', 4],
       ['black_u03', 4],
@@ -2305,7 +2305,7 @@ export const TOWER_OPPONENTS: CpuOpponent[] = [
     name: '紅蓮の闘士・ガルド（本気）',
     title: 'ファイター代表・本気構築',
     difficulty: '上級',
-    rewardCoins: 120,
+    rewardCoins: 180,
     accentColor: 'red',
     description:
       '超高パワーの赤バニラ軍団と「覇者の戦場」の全体強化＆赤速攻付与、業火の除去、そして「炎の宴」のバーン火力で正面突破する本気の紅蓮ビートダウン。',
@@ -2332,7 +2332,7 @@ export const TOWER_OPPONENTS: CpuOpponent[] = [
     name: '蒼の魔導師・リリア（本気）',
     title: 'マジシャン代表・本気構築',
     difficulty: '上級',
-    rewardCoins: 160,
+    rewardCoins: 240,
     accentColor: 'blue',
     description:
       '「星辰の天文台」の全体強化と軽量ドロー・エナジー加速・バウンス＆タップを連鎖させ、5枚プレイで切札「星詠みの大賢者」をOF降臨させる本気のコンボデッキ。',
@@ -2360,7 +2360,7 @@ export const TOWER_OPPONENTS: CpuOpponent[] = [
     name: '翠の森番・アルフ（本気）',
     title: 'サモナー代表・本気構築',
     difficulty: '上級',
-    rewardCoins: 160,
+    rewardCoins: 240,
     accentColor: 'green',
     description:
       '「豊穣の霊樹林」と「万色共鳴の祭壇」による高速ソウル加速＆全体強化、ブロッカー「ソウル・トレント」の鉄壁から、切札「世界樹の創世獣ユグドラ」を降臨させる本気のサモナーデッキ。',
@@ -2387,7 +2387,7 @@ export const TOWER_OPPONENTS: CpuOpponent[] = [
     name: '桜花の舞姫・ミレイ（本気）',
     title: 'ダンサー代表・本気構築',
     difficulty: '上級',
-    rewardCoins: 170,
+    rewardCoins: 255,
     accentColor: 'pink',
     description:
       '山札リクルート＆バフでコスト1桃ダンサー軍団を展開し、切札「瞬姫カルメン」の全体速攻＋パワー+3で一気に決める本気のダンサーデッキ。',
@@ -2412,7 +2412,7 @@ export const TOWER_OPPONENTS: CpuOpponent[] = [
     name: '白銀の聖騎士・セレス（本気）',
     title: 'プリースト代表・本気構築',
     difficulty: 'BOSS',
-    rewardCoins: 200,
+    rewardCoins: 300,
     accentColor: 'white',
     description:
       '鉄壁ブロッカー・踏み倒しメタ・スペル妨害と的確な追放除去で盤面を制し、切札「聖光の裁定天使セラフィム」で全体を凍結制圧する本気のプリーストデッキ。',
@@ -2437,7 +2437,7 @@ export const TOWER_OPPONENTS: CpuOpponent[] = [
     name: '冥府の死霊術師・ノクス（本気）',
     title: 'ウィザード代表・本気構築',
     difficulty: 'BOSS',
-    rewardCoins: 220,
+    rewardCoins: 330,
     accentColor: 'black',
     description:
       '高速墓地肥やしとブロッカー防衛から連鎖蘇生を繋ぎ、ハデス＆「インフェルノ・サモン」で冥界軍団を一斉展開する本気のウィザードデッキ。',

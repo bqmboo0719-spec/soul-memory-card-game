@@ -8,22 +8,27 @@ import {
 } from './collection';
 
 export const SPIRAL_TOWER_ENTRY_FEE = 300;
-export const SPIRAL_TOWER_FLOORS = 5;
+export const SPIRAL_TOWER_FLOORS = 10;
 
 export interface SpiralTowerRewardTier {
   wins: number;
   coins: number;
   packs: number;
+  floorCoins: number;
+  floorPacks: number;
   label: string;
   subLabel: string;
   highlight?: string;
+  isMilestone?: boolean;
 }
 
 export const SPIRAL_TOWER_REWARDS: SpiralTowerRewardTier[] = [
   {
     wins: 0,
-    coins: 50,
+    coins: 80,
     packs: 0,
+    floorCoins: 0,
+    floorPacks: 0,
     label: '0勝',
     subLabel: '1F敗退',
   },
@@ -31,39 +36,101 @@ export const SPIRAL_TOWER_REWARDS: SpiralTowerRewardTier[] = [
     wins: 1,
     coins: 120,
     packs: 0,
+    floorCoins: 120,
+    floorPacks: 0,
     label: '1勝',
-    subLabel: '2F敗退',
+    subLabel: '1F突破（2F敗退）',
   },
   {
     wins: 2,
-    coins: 220,
+    coins: 270,
     packs: 0,
+    floorCoins: 150,
+    floorPacks: 0,
     label: '2勝',
-    subLabel: '3F敗退',
+    subLabel: '2F突破（3F敗退）',
   },
   {
     wins: 3,
-    coins: 400,
+    coins: 450,
     packs: 1,
+    floorCoins: 180,
+    floorPacks: 1,
     label: '3勝',
-    subLabel: '4F敗退',
+    subLabel: '3F突破（4F敗退）',
     highlight: '黒字転換！',
+    isMilestone: true,
   },
   {
     wins: 4,
-    coins: 700,
-    packs: 2,
+    coins: 650,
+    packs: 1,
+    floorCoins: 200,
+    floorPacks: 0,
     label: '4勝',
-    subLabel: '5F敗退',
-    highlight: '大黒字！',
+    subLabel: '4F突破（5F敗退）',
   },
   {
     wins: 5,
-    coins: 1200,
+    coins: 900,
+    packs: 2,
+    floorCoins: 250,
+    floorPacks: 1,
+    label: '5勝',
+    subLabel: '5F突破（6F敗退）',
+    highlight: '折り返し報酬！',
+    isMilestone: true,
+  },
+  {
+    wins: 6,
+    coins: 1180,
+    packs: 2,
+    floorCoins: 280,
+    floorPacks: 0,
+    label: '6勝',
+    subLabel: '6F突破（7F敗退）',
+  },
+  {
+    wins: 7,
+    coins: 1500,
+    packs: 3,
+    floorCoins: 320,
+    floorPacks: 1,
+    label: '7勝',
+    subLabel: '7F突破（8F敗退）',
+    highlight: '後半マイルストーン！',
+    isMilestone: true,
+  },
+  {
+    wins: 8,
+    coins: 1860,
+    packs: 3,
+    floorCoins: 360,
+    floorPacks: 0,
+    label: '8勝',
+    subLabel: '8F突破（9F敗退）',
+  },
+  {
+    wins: 9,
+    coins: 2280,
     packs: 4,
-    label: '5連勝',
-    subLabel: '完全制覇！',
-    highlight: '完全制覇ボーナス！',
+    floorCoins: 420,
+    floorPacks: 1,
+    label: '9勝',
+    subLabel: '9F突破（10F敗退）',
+    highlight: '最上階前哨戦！',
+    isMilestone: true,
+  },
+  {
+    wins: 10,
+    coins: 3180,
+    packs: 8,
+    floorCoins: 900,
+    floorPacks: 4,
+    label: '10連勝',
+    subLabel: '最上階 10F 制覇！',
+    highlight: '最上階制覇・大報酬！',
+    isMilestone: true,
   },
 ];
 
@@ -75,10 +142,12 @@ export type SpiralTowerOutcome =
       nextFloor: number;
       defeatedOpponentId: string;
       nextOpponentId: string;
+      floorCoins: number;
+      floorPacks: number;
     }
   | {
       status: 'cleared';
-      wins: 5;
+      wins: number;
       defeatedOpponentId: string;
       rewardCoins: number;
       rewardPacks: RewardPackOpening[];
@@ -110,19 +179,38 @@ export function getCpuOpponentById(opponentId: string): CpuOpponent | undefined 
   return getTowerOpponentById(opponentId);
 }
 
+function shuffleOpponentIds(ids: string[], rng: () => number): string[] {
+  const copy = [...ids];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1)) % (i + 1);
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
 /**
- * Randomly draws 5 distinct full-power opponents (shuffled without duplicates)
- * exclusively from the 6 competitive class NPC decks in TOWER_OPPONENTS.
+ * Draws a 10-floor opponent schedule exclusively from the 6 full-power class NPC decks in TOWER_OPPONENTS:
+ * - Floors 1–6: shuffled permutation of all 6 colors (every color appears once in the first 6 floors).
+ * - Floors 7–10: 4 distinct shuffled colors from the 6 classes, guaranteed so Floor 7 !== Floor 6
+ *   (no back-to-back duplicate opponents anywhere across all 10 floors).
  */
 export function drawSpiralTowerOpponents(rng: () => number = Math.random): string[] {
-  const ids = TOWER_OPPONENTS.map((opp) => opp.id);
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1)) % (i + 1);
-    const tmp = ids[i];
-    ids[i] = ids[j];
-    ids[j] = tmp;
+  const allIds = TOWER_OPPONENTS.map((opp) => opp.id);
+  const firstSix = shuffleOpponentIds(allIds, rng);
+  const floor6Id = firstSix[firstSix.length - 1];
+
+  const secondPool = shuffleOpponentIds(allIds, rng);
+  if (secondPool.length > 1 && secondPool[0] === floor6Id) {
+    const swapIdx = 1 + (Math.floor(rng() * (secondPool.length - 1)) % (secondPool.length - 1));
+    const tmp = secondPool[0];
+    secondPool[0] = secondPool[swapIdx];
+    secondPool[swapIdx] = tmp;
   }
-  return ids.slice(0, SPIRAL_TOWER_FLOORS);
+
+  const remainingCount = Math.max(0, SPIRAL_TOWER_FLOORS - firstSix.length);
+  return [...firstSix, ...secondPool.slice(0, remainingCount)];
 }
 
 export function startSpiralTowerRun(
@@ -190,6 +278,7 @@ export function resolveSpiralTowerMatch(
     const nextBestWins = Math.max(profile.spiralTowerBestWins, newWins);
 
     if (newWins < SPIRAL_TOWER_FLOORS) {
+      const unlockedTier = getSpiralTowerReward(newWins);
       const updatedRun: SpiralTowerRun = {
         ...run,
         wins: newWins,
@@ -209,11 +298,13 @@ export function resolveSpiralTowerMatch(
           nextFloor: newWins + 1,
           defeatedOpponentId: currentOpponentId,
           nextOpponentId: run.opponentIds[newWins],
+          floorCoins: unlockedTier.floorCoins,
+          floorPacks: unlockedTier.floorPacks,
         },
       };
     }
 
-    // 5 Consecutive Wins — Complete Clear!
+    // 10 Consecutive Wins — Top Floor Complete Clear!
     const reward = getSpiralTowerReward(SPIRAL_TOWER_FLOORS);
     const { nextOwned, packs } = grantRandomRewardPacks(profile.ownedCards, reward.packs, rng);
     const totalClears = profile.spiralTowerClears + 1;
@@ -230,7 +321,7 @@ export function resolveSpiralTowerMatch(
       nextProfile,
       outcome: {
         status: 'cleared',
-        wins: 5,
+        wins: SPIRAL_TOWER_FLOORS,
         defeatedOpponentId: currentOpponentId,
         rewardCoins: reward.coins,
         rewardPacks: packs,

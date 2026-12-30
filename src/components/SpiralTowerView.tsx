@@ -125,6 +125,11 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
   const currentOpponent = run ? getTowerOpponentById(run.opponentIds[run.wins]) : undefined;
   const currentGuaranteedReward = run ? getSpiralTowerReward(run.wins) : null;
   const nextWinReward = run ? getSpiralTowerReward(run.wins + 1) : null;
+  const topFloorReward = getSpiralTowerReward(SPIRAL_TOWER_FLOORS);
+  const floorIndicesDescending = Array.from(
+    { length: SPIRAL_TOWER_FLOORS },
+    (_, i) => SPIRAL_TOWER_FLOORS - 1 - i
+  );
 
   const isTerminalOutcome =
     recentOutcome !== null &&
@@ -136,15 +141,15 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
       <div className="glass-panel tower-hero-header">
         <div>
           <div className="tower-kicker font-display">
-            <Crown size={14} /> HIGH-STAKES EVENT // 本気NPC 5連戦・高報酬イベント
+            <Crown size={14} /> HIGH-STAKES EVENT // 本気NPC {SPIRAL_TOWER_FLOORS}連戦・高報酬イベント
           </div>
           <h2 style={{ margin: '4px 0 6px', fontSize: 24, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Flame size={22} color="#fbbf24" />
-            螺旋の塔（全5層・本気NPC 5連戦ガントレット）
+            螺旋の塔（全{SPIRAL_TOWER_FLOORS}階層・本気NPC {SPIRAL_TOWER_FLOORS}連戦ガントレット）
           </h2>
           <p style={{ margin: 0, fontSize: 13, color: '#cbd5e1', lineHeight: 1.55 }}>
-            参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong> で挑むハイリスク・ハイリターンの高報酬イベント！
-            通常CPUアリーナより強力な<strong>本気構築（UR・SR満載）の6クラスNPC</strong>からランダムに選ばれる5体を撃破し、頂上制覇の豪華報酬を掴み取れ！
+            参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong> で挑む全{SPIRAL_TOWER_FLOORS}階層のハイリターンイベント！
+            通常CPUアリーナより強力な<strong>本気構築（UR・SR満載）の6クラスNPC</strong>を連破し、道中のマイルストーン報酬（3F・5F・7F・9F）と<strong>最上階 10F の豪華大報酬</strong>を掴み取れ！
           </p>
         </div>
 
@@ -172,14 +177,16 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
             <CheckCircle2 size={20} color="#34d399" />
             <div>
               <strong>
-                第{recentOutcome.clearedFloor}層 突破！（現在 {recentOutcome.wins}連勝中）
+                第{recentOutcome.clearedFloor}階層 突破！（現在 {recentOutcome.wins}連勝中）
               </strong>
               <div style={{ fontSize: 12, color: '#cbd5e1' }}>
-                保証報酬が「{getSpiralTowerReward(recentOutcome.wins).coins}コイン
+                階層報酬 +{recentOutcome.floorCoins.toLocaleString()}コイン
+                {recentOutcome.floorPacks > 0 ? `＋パック×${recentOutcome.floorPacks}` : ''} 加算！
+                保証報酬が「{getSpiralTowerReward(recentOutcome.wins).coins.toLocaleString()}コイン
                 {getSpiralTowerReward(recentOutcome.wins).packs > 0
                   ? ` ＋ ランダムパック${getSpiralTowerReward(recentOutcome.wins).packs}個`
                   : ''}
-                」にランクアップ！ 次は第{recentOutcome.nextFloor}層です。
+                」にランクアップ！ 次は{recentOutcome.nextFloor === SPIRAL_TOWER_FLOORS ? '最上階 10F' : `第${recentOutcome.nextFloor}階層`}です。
               </div>
             </div>
           </div>
@@ -192,19 +199,21 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
       {/* MAIN BODY: EITHER ACTIVE CLIMB OR ENTRY SCREEN */}
       {run && currentOpponent && currentGuaranteedReward && nextWinReward ? (
         <div className="tower-active-grid">
-          {/* LEFT: 5-FLOOR VERTICAL STEPPED TOWER VISUAL */}
+          {/* LEFT: 10-FLOOR VERTICAL STEPPED TOWER VISUAL */}
           <div className="glass-panel tower-ladder-panel">
             <div className="tower-panel-title">
               <Sparkles size={16} color="#c084fc" />
-              <span>螺旋の塔 進行状況（{run.wins} / {SPIRAL_TOWER_FLOORS} 勝）</span>
+              <span>螺旋の塔 全{SPIRAL_TOWER_FLOORS}階層 進行状況（{run.wins} / {SPIRAL_TOWER_FLOORS} 勝）</span>
             </div>
 
-            <div className="tower-floor-list">
-              {[4, 3, 2, 1, 0].map((floorIdx) => {
+            <div className="tower-floor-list" data-testid="tower-floor-list">
+              {floorIndicesDescending.map((floorIdx) => {
                 const floorNum = floorIdx + 1;
                 const opp = getTowerOpponentById(run.opponentIds[floorIdx]);
                 const oppMeta = opp ? COLOR_META[opp.accentColor] : COLOR_META.red;
                 const winReward = getSpiralTowerReward(floorNum);
+                const isTopFloor = floorNum === SPIRAL_TOWER_FLOORS;
+                const isMilestone = Boolean(winReward.isMilestone && !isTopFloor);
                 const status: 'cleared' | 'current' | 'locked' =
                   floorIdx < run.wins
                     ? 'cleared'
@@ -215,7 +224,10 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                 return (
                   <div
                     key={floorNum}
-                    className={`tower-floor-step is-${status}`}
+                    className={`tower-floor-step is-${status}${
+                      isTopFloor ? ' is-top-floor' : isMilestone ? ' is-milestone' : ''
+                    }`}
+                    data-floor={floorNum}
                     style={
                       status === 'current'
                         ? { borderColor: oppMeta.hex, boxShadow: `0 0 22px ${oppMeta.glow}` }
@@ -223,7 +235,7 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                     }
                   >
                     <div className="tower-floor-badge font-display">
-                      {floorNum === 5 ? '5F 頂上' : `${floorNum}F`}
+                      {isTopFloor ? '最上階 10F' : `${floorNum}F`}
                     </div>
 
                     <div className="tower-floor-body">
@@ -231,6 +243,9 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                         <>
                           <div className="tower-floor-status cleared">
                             <CheckCircle2 size={13} /> 撃破済み
+                            {winReward.highlight && (
+                              <span className="tower-floor-milestone-tag">{winReward.highlight}</span>
+                            )}
                           </div>
                           <div className="tower-floor-opp-name">
                             <span
@@ -246,6 +261,11 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                         <>
                           <div className="tower-floor-status current">
                             <Swords size={13} /> NEXT BATTLE
+                            {winReward.highlight && (
+                              <span className="tower-floor-milestone-tag is-active">
+                                {winReward.highlight}
+                              </span>
+                            )}
                           </div>
                           <div className="tower-floor-opp-name">
                             <span
@@ -264,6 +284,9 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                         <>
                           <div className="tower-floor-status locked">
                             <Lock size={12} /> 未到達
+                            {winReward.highlight && (
+                              <span className="tower-floor-milestone-tag">{winReward.highlight}</span>
+                            )}
                           </div>
                           <div className="tower-floor-opp-name locked-text">
                             ？？？ （ランダムライバル）
@@ -273,15 +296,15 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                     </div>
 
                     <div className="tower-floor-reward-chip">
-                      <span style={{ color: '#fde68a' }}>
-                        <Coins size={12} style={{ verticalAlign: 'middle', marginRight: 2 }} />
-                        {winReward.coins.toLocaleString()}
+                      <span className="tower-floor-delta-reward">
+                        +{winReward.floorCoins.toLocaleString()}
+                        {winReward.floorPacks > 0 ? ` / +${winReward.floorPacks}パック` : 'コイン'}
                       </span>
-                      {winReward.packs > 0 && (
-                        <span style={{ color: '#c084fc', fontWeight: 800 }}>
-                          +{winReward.packs}パック
-                        </span>
-                      )}
+                      <span className="tower-floor-cum-reward">
+                        <Coins size={11} style={{ verticalAlign: 'middle', marginRight: 2 }} />
+                        累計 {winReward.coins.toLocaleString()}
+                        {winReward.packs > 0 ? `＋${winReward.packs}P` : ''}
+                      </span>
                     </div>
                   </div>
                 );
@@ -302,8 +325,8 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
             >
               <div className="tower-next-header">
                 <span className="tower-floor-pill font-display">
-                  第{currentFloor}層 / 全{SPIRAL_TOWER_FLOORS}層
-                  {currentFloor === 5 ? ' — FINAL FLOOR' : ''}
+                  第{currentFloor}階層 / 全{SPIRAL_TOWER_FLOORS}階層
+                  {currentFloor === SPIRAL_TOWER_FLOORS ? ' — 最上階 10F' : ''}
                 </span>
                 <span
                   style={{
@@ -350,7 +373,11 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
 
                 <div className="tower-reward-box next-tier">
                   <div className="tower-reward-box-label">
-                    第{currentFloor}層 勝利でランクアップ！（{run.wins + 1}勝）
+                    {currentFloor === SPIRAL_TOWER_FLOORS
+                      ? `最上階 10F 制覇で大報酬！（+${nextWinReward.floorCoins.toLocaleString()}🪙＋${nextWinReward.floorPacks}パック）`
+                      : `第${currentFloor}階層 突破で加算！（+${nextWinReward.floorCoins.toLocaleString()}🪙${
+                          nextWinReward.floorPacks > 0 ? `＋${nextWinReward.floorPacks}パック` : ''
+                        }）`}
                   </div>
                   <div className="tower-reward-box-val">
                     <Coins size={15} color="#fde047" /> {nextWinReward.coins.toLocaleString()} コイン
@@ -369,9 +396,11 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                   onClick={handleChallengeNextFloor}
                 >
                   <Swords size={18} />
-                  {run.wins > 0
-                    ? `次の階層へ挑む（第${currentFloor}層に挑戦する）`
-                    : `第${currentFloor}層に挑戦する`}
+                  {currentFloor === SPIRAL_TOWER_FLOORS
+                    ? '最上階 10F に挑戦する'
+                    : run.wins > 0
+                    ? `次の階層へ挑む（第${currentFloor}階層に挑戦する）`
+                    : `第${currentFloor}階層に挑戦する`}
                 </button>
 
                 <button className="btn btn-sm tower-retire-btn" onClick={handleRetireRun}>
@@ -401,17 +430,20 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
               </li>
               <li>
                 <strong>形式：</strong>
-                1F → 2F → 3F → 4F → 5F頂上の<strong>本気NPC 5連戦</strong>。通常CPUアリーナより強力なフルパワー6クラスNPCからランダムに5体（重複なし）が選出されます。まずは通常アリーナ＆パック開封でデッキを強化して挑もう！
+                1F → … → 最上階 10F の<strong>全{SPIRAL_TOWER_FLOORS}階層・本気NPC {SPIRAL_TOWER_FLOORS}連戦</strong>。1〜6Fはフルパワー6クラスNPC全員が重複なしで登場し、7〜10Fは6クラスから4体が選出されます（連続して同じ相手と当たることはありません）。
               </li>
               <li>
-                <strong>敗退ルール：</strong>
-                1度でも敗北するとその時点で<strong>敗退で中断</strong>となり、到達した勝利数に応じた報酬を獲得します。
+                <strong>道中マイルストーン＆敗退ルール：</strong>
+                各階層突破ごとに報酬が積み上がり、<strong>3F・5F・7F・9F</strong>ではパック報酬も加算！ 1度敗北するとその時点で終了となり、到達勝数に応じた累計報酬を受け取ります。
               </li>
               <li>
-                <strong>完全制覇報酬：</strong>
-                5連勝達成で
-                <strong style={{ color: '#fde047' }}> 1,200コイン ＋ ランダムパック4個</strong>
-                （20枚）を即座に獲得！
+                <strong>最上階 10F 制覇報酬：</strong>
+                {SPIRAL_TOWER_FLOORS}連勝達成で最上階ボーナス（+{topFloorReward.floorCoins.toLocaleString()}コイン＋パック×{topFloorReward.floorPacks}）が加算され、合計
+                <strong style={{ color: '#fde047' }}>
+                  {' '}
+                  {topFloorReward.coins.toLocaleString()}コイン ＋ ランダムパック{topFloorReward.packs}個
+                </strong>
+                （{topFloorReward.packs * 5}枚）を即座に獲得！
               </li>
               <li>
                 <strong>途中保存：</strong>
@@ -466,36 +498,57 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
             </button>
           </div>
 
-          {/* RIGHT: FULL 0~5 WINS REWARD TABLE */}
+          {/* RIGHT: FULL 0~10 WINS REWARD TABLE */}
           <div className="glass-panel tower-reward-table-panel">
             <div className="tower-panel-title">
               <Trophy size={17} color="#fde047" />
-              <span>報酬テーブル（0勝〜5連勝）</span>
+              <span>全{SPIRAL_TOWER_FLOORS}階層 報酬テーブル（0勝〜{SPIRAL_TOWER_FLOORS}連勝）</span>
             </div>
             <p style={{ margin: '0 0 12px', fontSize: 12, color: '#94a3b8' }}>
-              3勝以上で黒字転換！ ランダムパックは全ブースタープールから抽選されます（1パック={PACK_PRICE}コイン相当・5枚入り・R以上1枚確定）。
+              3F突破（3勝）で黒字転換！道中（3F・5F・7F・9F）にもパック報酬を配置し、最上階10Fでは一気に+{topFloorReward.floorCoins.toLocaleString()}コイン＋{topFloorReward.floorPacks}パック加算！（1パック={PACK_PRICE}コイン相当・5枚入り・R以上1枚確定）
             </p>
 
-            <div className="tower-reward-rows">
+            <div className="tower-reward-rows" data-testid="tower-reward-table">
               {SPIRAL_TOWER_REWARDS.map((tier) => {
                 const isProfit = tier.wins >= 3;
-                const isGrand = tier.wins === 5;
+                const isGrand = tier.wins === SPIRAL_TOWER_FLOORS;
+                const isMilestone = Boolean(tier.isMilestone && !isGrand);
                 const totalValue = tier.coins + tier.packs * PACK_PRICE;
                 const net = totalValue - SPIRAL_TOWER_ENTRY_FEE;
 
                 return (
                   <div
                     key={tier.wins}
-                    className={`tower-reward-row ${isGrand ? 'is-grand' : isProfit ? 'is-profit' : ''}`}
+                    className={`tower-reward-row ${
+                      isGrand
+                        ? 'is-grand'
+                        : isMilestone
+                        ? 'is-milestone'
+                        : isProfit
+                        ? 'is-profit'
+                        : ''
+                    }`}
                   >
                     <div className="tower-reward-tier-label">
-                      <span className="tower-tier-wins">{tier.label}</span>
+                      <span className="tower-tier-wins">
+                        {tier.wins === SPIRAL_TOWER_FLOORS
+                          ? '最上階 10F'
+                          : tier.wins === 0
+                          ? tier.label
+                          : `${tier.wins}F（${tier.label}）`}
+                      </span>
                       <span className="tower-tier-sub">{tier.subLabel}</span>
                     </div>
 
                     <div className="tower-reward-tier-prizes">
+                      {tier.wins > 0 && (
+                        <span className="tower-floor-step-gain">
+                          +{tier.floorCoins.toLocaleString()}
+                          {tier.floorPacks > 0 ? `＋${tier.floorPacks}P` : '🪙'}
+                        </span>
+                      )}
                       <span className="tower-prize-coins">
-                        <Coins size={14} color="#fde047" /> {tier.coins.toLocaleString()} コイン
+                        <Coins size={13} color="#fde047" /> 累計 {tier.coins.toLocaleString()}
                       </span>
                       <span
                         className={`tower-prize-packs ${tier.packs > 0 ? 'has-packs' : ''}`}
@@ -563,14 +616,14 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                 }}
               >
                 {recentOutcome.status === 'cleared'
-                  ? '螺旋の塔 完全制覇！（5連勝）'
+                  ? `螺旋の塔 最上階 10F 制覇！（${SPIRAL_TOWER_FLOORS}連勝）`
                   : recentOutcome.retired
                   ? `リタイア終了（${recentOutcome.wins}勝）`
-                  : `第${recentOutcome.failedFloor}層で敗退（${recentOutcome.wins}勝）`}
+                  : `第${recentOutcome.failedFloor}階層で敗退（${recentOutcome.wins}勝）`}
               </h2>
               <p style={{ margin: 0, fontSize: 13, color: '#cbd5e1' }}>
                 {recentOutcome.status === 'cleared'
-                  ? `全5層の強敵を撃破しました！（通算制覇 ${recentOutcome.totalClears}回目）`
+                  ? `全${SPIRAL_TOWER_FLOORS}階層の強敵を撃破しました！（通算制覇 ${recentOutcome.totalClears}回目）`
                   : `最終到達勝数「${recentOutcome.wins}勝」の報酬を獲得しました。`}
               </p>
             </div>

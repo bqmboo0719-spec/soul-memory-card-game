@@ -695,8 +695,10 @@ describe('Card Pool & Deck Validation (120 Cards)', () => {
       expect(validateDeck(tower.deck).valid, tower.name).toBe(true);
       expect(cpu.id).not.toBe(tower.id);
       expect(cpu.accentColor).toBe(tower.accentColor);
-      expect(cpu.rewardCoins).toBeGreaterThanOrEqual(120);
-      expect(cpu.rewardCoins).toBeLessThanOrEqual(200);
+      expect(cpu.rewardCoins).toBeGreaterThanOrEqual(180);
+      expect(cpu.rewardCoins).toBeLessThanOrEqual(300);
+      expect(tower.rewardCoins).toBeGreaterThanOrEqual(180);
+      expect(tower.rewardCoins).toBeLessThanOrEqual(330);
 
       // Tower opponents must have strictly stronger rarity composition than normal arena CPU opponents
       const cpuHighRarity = cpu.deck.filter((id) => ['SR', 'UR'].includes(CARD_MAP[id].rarity)).length;

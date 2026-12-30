@@ -4,7 +4,11 @@ import { CPU_OPPONENTS, CpuOpponent } from '../../shared/cards';
 import { validateDeck } from '../../shared/engine';
 import { COLOR_META } from '../../shared/types';
 import { PlayerProfile } from '../store/collection';
-import { SPIRAL_TOWER_ENTRY_FEE } from '../store/spiralTower';
+import {
+  getSpiralTowerReward,
+  SPIRAL_TOWER_ENTRY_FEE,
+  SPIRAL_TOWER_FLOORS,
+} from '../store/spiralTower';
 
 interface CpuLobbyProps {
   profile: PlayerProfile;
@@ -23,6 +27,8 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
     profile.decks.find((d) => d.id === profile.activeDeckId) ?? profile.decks[0];
   const deckValidation = validateDeck(activeDeck?.cards ?? []);
   const activeTowerRun = profile.spiralTowerRun;
+  const milestone3Reward = getSpiralTowerReward(3);
+  const topTowerReward = getSpiralTowerReward(SPIRAL_TOWER_FLOORS);
 
   return (
     <div className="page-container">
@@ -114,26 +120,26 @@ export const CpuLobby: React.FC<CpuLobbyProps> = ({
                 marginBottom: 4,
               }}
             >
-              <Crown size={13} /> 本気NPC 5連戦・高報酬イベント // HIGH-STAKES GAUNTLET
+              <Crown size={13} /> 本気NPC {SPIRAL_TOWER_FLOORS}連戦・高報酬イベント // HIGH-STAKES GAUNTLET
             </div>
             <h3 style={{ margin: '0 0 4px', fontSize: 18, display: 'flex', alignItems: 'center', gap: 7 }}>
               <Flame size={18} color="#fbbf24" />
-              螺旋の塔（本気NPC 5連戦・高報酬イベント）
+              螺旋の塔（全{SPIRAL_TOWER_FLOORS}階層・本気NPC {SPIRAL_TOWER_FLOORS}連戦イベント）
               {activeTowerRun && (
                 <span className="tower-active-mini-badge">
-                  挑戦中 第{activeTowerRun.wins + 1}層
+                  挑戦中 第{activeTowerRun.wins + 1}階層
                 </span>
               )}
             </h3>
             <p style={{ margin: 0, fontSize: 12.5, color: '#e2e8f0', lineHeight: 1.5 }}>
-              通常アリーナより遥かに強力な<strong>本気構築（UR・SR満載）の6クラスNPC</strong>からランダム5体と連戦！
-              参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong>、3勝で黒字転換（400コイン＋1パック）、<strong>5連勝完全制覇で1,200コイン＋ランダムパック4個</strong>を獲得！
+              通常アリーナより遥かに強力な<strong>本気構築（UR・SR満載）の6クラスNPC</strong>と全{SPIRAL_TOWER_FLOORS}階層連戦！
+              参加費 <strong>{SPIRAL_TOWER_ENTRY_FEE}コイン</strong>、3勝で黒字転換（{milestone3Reward.coins}コイン＋{milestone3Reward.packs}パック）、<strong>{SPIRAL_TOWER_FLOORS}連勝・最上階10F制覇で{topTowerReward.coins.toLocaleString()}コイン＋ランダムパック{topTowerReward.packs}個</strong>を獲得！
             </p>
           </div>
           <button className="btn btn-gold" onClick={onOpenSpiralTower}>
             <Crown size={15} />
             {activeTowerRun
-              ? `螺旋の塔を再開（第${activeTowerRun.wins + 1}層へ）`
+              ? `螺旋の塔を再開（第${activeTowerRun.wins + 1}階層へ）`
               : '螺旋の塔に挑む'}
           </button>
         </div>

@@ -4989,29 +4989,50 @@ button.table-pile:hover .pile-count-badge {
 .tower-reward-rows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .tower-reward-row {
   display: grid;
-  grid-template-columns: 108px 1fr auto;
+  grid-template-columns: 118px 1fr auto;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 7px 11px;
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.78);
   border: 1px solid rgba(148, 163, 184, 0.18);
 }
 
 .tower-reward-row.is-profit {
-  background: rgba(16, 185, 129, 0.1);
-  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+.tower-reward-row.is-milestone {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(139, 92, 246, 0.14));
+  border-color: rgba(167, 139, 250, 0.45);
 }
 
 .tower-reward-row.is-grand {
-  background: linear-gradient(135deg, rgba(217, 119, 6, 0.24), rgba(168, 85, 247, 0.22));
-  border-color: rgba(251, 191, 36, 0.65);
-  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.18);
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.28), rgba(168, 85, 247, 0.25));
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow: 0 4px 18px rgba(245, 158, 11, 0.22);
+}
+
+.tower-floor-step-gain {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.tower-reward-row.is-grand .tower-floor-step-gain {
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(253, 224, 71, 0.65);
+  color: #fef08a;
 }
 
 .tower-reward-tier-label {
@@ -5080,23 +5101,35 @@ button.table-pile:hover .pile-count-badge {
   border-color: #fde047;
 }
 
-/* 5-Floor Ladder */
+/* 10-Floor Ladder */
 .tower-floor-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
+  max-height: 640px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .tower-floor-step {
   display: grid;
-  grid-template-columns: 74px 1fr auto;
+  grid-template-columns: 88px 1fr auto;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 11px;
   background: rgba(15, 23, 42, 0.8);
   border: 1.5px solid rgba(148, 163, 184, 0.2);
   transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.tower-floor-step.is-milestone {
+  border-color: rgba(192, 132, 252, 0.42);
+}
+
+.tower-floor-step.is-top-floor {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.2), rgba(126, 34, 206, 0.22));
+  border-color: rgba(251, 191, 36, 0.62);
 }
 
 .tower-floor-step.is-cleared {
@@ -5110,7 +5143,36 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .tower-floor-step.is-locked {
-  opacity: 0.65;
+  opacity: 0.72;
+}
+
+.tower-floor-milestone-tag {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.2);
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  color: #e9d5ff;
+  margin-left: 4px;
+}
+
+.tower-floor-milestone-tag.is-active {
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(253, 224, 71, 0.6);
+  color: #fef08a;
+}
+
+.tower-floor-delta-reward {
+  color: #fde68a;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+.tower-floor-cum-reward {
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-weight: 700;
 }
 
 .tower-floor-badge {
