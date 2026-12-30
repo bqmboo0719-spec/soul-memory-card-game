@@ -688,7 +688,6 @@ export const SpiralTowerView: React.FC<SpiralTowerViewProps> = ({
                               <CardView
                                 card={item.card}
                                 size="compact"
-                                playable={item.card.rarity === 'SR' || item.card.rarity === 'UR'}
                                 ownedBadge={`所持 ${item.newCount}`}
                               />
                               <div

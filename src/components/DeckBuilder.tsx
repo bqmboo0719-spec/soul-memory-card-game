@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -40,6 +40,7 @@ import { CardView } from './CardView';
 interface DeckBuilderProps {
   profile: PlayerProfile;
   onUpdateProfile: (next: PlayerProfile) => void;
+  initialDeckId?: string;
   initialView?: 'catalog' | 'overview';
   initialSort?: CardSortOption;
   initialDeckSort?: CardSortOption;
@@ -170,16 +171,47 @@ const CARD_TYPE_LABEL: Record<CardType, string> = {
   field: 'フィールド',
 };
 
+export function getCurrentDeckCardCounts(
+  deck: Pick<SavedDeck, 'cards'> | undefined
+): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const id of deck?.cards ?? []) {
+    map[id] = (map[id] ?? 0) + 1;
+  }
+  return map;
+}
+
+export function isCardInCurrentDeck(
+  deckCounts: Readonly<Record<string, number>>,
+  cardId: string
+): boolean {
+  return (deckCounts[cardId] ?? 0) > 0;
+}
+
 export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   profile,
   onUpdateProfile,
+  initialDeckId,
   initialView = 'catalog',
   initialSort = 'default',
   initialDeckSort = 'cost_asc',
 }) => {
   const [selectedDeckId, setSelectedDeckId] = useState<string>(
-    profile.activeDeckId || profile.decks[0]?.id || ''
+    initialDeckId || profile.activeDeckId || profile.decks[0]?.id || ''
   );
+  const prevActiveDeckIdRef = useRef<string>(profile.activeDeckId);
+
+  useEffect(() => {
+    if (profile.activeDeckId !== prevActiveDeckIdRef.current) {
+      prevActiveDeckIdRef.current = profile.activeDeckId;
+      if (
+        profile.activeDeckId &&
+        profile.decks.some((d) => d.id === profile.activeDeckId)
+      ) {
+        setSelectedDeckId(profile.activeDeckId);
+      }
+    }
+  }, [profile.activeDeckId, profile.decks]);
   const [viewMode, setViewMode] = useState<'catalog' | 'overview'>(initialView);
   const [colorFilter, setColorFilter] = useState<Color | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all');
@@ -218,13 +250,10 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
 
   const deckTotalCount = currentDeck?.cards.length ?? 0;
 
-  const deckCounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const id of currentDeck?.cards ?? []) {
-      map[id] = (map[id] ?? 0) + 1;
-    }
-    return map;
-  }, [currentDeck]);
+  const deckCounts = useMemo(
+    () => getCurrentDeckCardCounts(currentDeck),
+    [currentDeck]
+  );
 
   const validation = useMemo(
     () => validateDeck(currentDeck?.cards ?? []),
@@ -693,6 +722,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
               </h3>
               <select
                 className="select-field"
+                aria-label="編集中のデッキを選択"
+                data-testid="deck-overview-selector"
                 value={currentDeck?.id ?? ''}
                 onChange={(e) => {
                   setSelectedDeckId(e.target.value);
@@ -892,7 +923,7 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                       </span>
                       <CardView
                         card={card}
-                        playable
+                        inDeck={count > 0}
                         onClick={() => setZoomedCard(card)}
                         onZoom={() => setZoomedCard(card)}
                       />
@@ -1070,20 +1101,22 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
             {/* Card Grid */}
             <div
               className="card-catalog-grid"
+              data-testid="deck-catalog-grid"
               style={{ maxHeight: 680, overflowY: 'auto', padding: '16px 10px 18px' }}
             >
               {filteredCards.map((card) => {
                 const owned = getOwnedCount(profile, card.id);
-                const inDeck = deckCounts[card.id] ?? 0;
+                const inDeckCount = deckCounts[card.id] ?? 0;
+                const inCurrentDeck = isCardInCurrentDeck(deckCounts, card.id);
                 const canAdd =
-                  owned > inDeck && inDeck < 4 && deckTotalCount < 40;
+                  owned > inDeckCount && inDeckCount < 4 && deckTotalCount < 40;
                 return (
                   <div key={card.id} style={{ position: 'relative' }}>
                     <CardView
                       card={card}
                       dimmed={owned === 0}
-                      playable={inDeck > 0}
-                      ownedBadge={`所持${owned} / 採用${inDeck}`}
+                      inDeck={inCurrentDeck}
+                      ownedBadge={`所持${owned} / 採用${inDeckCount}`}
                       onClick={() => {
                         if (canAdd) addCardToDeck(card);
                       }}
@@ -1100,6 +1133,8 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
             <div style={{ display: 'flex', gap: 6 }}>
               <select
                 className="select-field"
+                aria-label="編集中のデッキを選択"
+                data-testid="deck-selector"
                 style={{ flex: 1 }}
                 value={currentDeck?.id ?? ''}
                 onChange={(e) => {
@@ -1577,7 +1612,10 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
                 <div className="zoom-modal-layout">
                   <div className="zoom-card-showcase">
                     <div className="zoom-card-scale">
-                      <CardView card={zoomedCard} />
+                      <CardView
+                        card={zoomedCard}
+                        inDeck={isCardInCurrentDeck(deckCounts, zoomedCard.id)}
+                      />
                     </div>
                   </div>
 

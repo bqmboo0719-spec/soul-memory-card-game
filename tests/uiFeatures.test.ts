@@ -11,9 +11,13 @@ import { CardView } from '../src/components/CardView';
 import {
   CARD_RARITY_ORDER,
   DeckBuilder,
+  getCurrentDeckCardCounts,
+  isCardInCurrentDeck,
   sortCards,
 } from '../src/components/DeckBuilder';
-import { createDefaultProfile } from '../src/store/collection';
+import { OpeningPackItem, PackOpeningModal } from '../src/components/PackOpeningModal';
+import { ShopView } from '../src/components/ShopView';
+import { createDefaultProfile, PACK_INFO_MAP, PlayerProfile } from '../src/store/collection';
 
 const INDEX_CSS = fs.readFileSync(
   path.resolve(__dirname, '../src/index.css'),
@@ -244,5 +248,222 @@ describe('DeckBuilder Rarity Sorting & SSR Integration', () => {
     );
     expect(overviewHtml).toContain('data-testid="deck-overview-view"');
     expect(overviewHtml).toContain('レア度高い順（UR→SR→R→C）');
+  });
+});
+
+describe('In-Deck Blue Card Rim Scoping (DeckBuilder Only & Currently Edited Deck Only)', () => {
+  function extractCardTag(html: string, cardId: string): string {
+    const escaped = cardId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`<div[^>]*data-card-id="${escaped}"[^>]*>`);
+    const match = html.match(regex);
+    if (!match) {
+      throw new Error(`Could not find rendered CardView tag for cardId="${cardId}"`);
+    }
+    return match[0];
+  }
+
+  function buildTwoDeckProfile(deckACards: string[], deckBCards: string[], activeDeckId: string): PlayerProfile {
+    const base = createDefaultProfile();
+    return {
+      ...base,
+      unlockAllTestMode: true,
+      activeDeckId,
+      decks: [
+        { id: 'deck_a', name: 'デッキA', cards: deckACards },
+        { id: 'deck_b', name: 'デッキB', cards: deckBCards },
+      ],
+    };
+  }
+
+  it('highlights ONLY cards in Deck A when editing Deck A, and ONLY cards in Deck B when editing Deck B', () => {
+    const cardOnlyInA = ALL_CARDS[0];
+    const cardOnlyInB = ALL_CARDS[1];
+    const cardInNeither = ALL_CARDS[2];
+
+    const profileA = buildTwoDeckProfile([cardOnlyInA.id, cardOnlyInA.id], [cardOnlyInB.id], 'deck_a');
+    const htmlEditingA = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile: profileA,
+        onUpdateProfile: () => {},
+        initialDeckId: 'deck_a',
+      })
+    );
+
+    const tagAWhenEditingA = extractCardTag(htmlEditingA, cardOnlyInA.id);
+    const tagBWhenEditingA = extractCardTag(htmlEditingA, cardOnlyInB.id);
+    const tagNeitherWhenEditingA = extractCardTag(htmlEditingA, cardInNeither.id);
+
+    expect(tagAWhenEditingA).toContain('card-in-current-deck');
+    expect(tagAWhenEditingA).toContain('data-in-current-deck="true"');
+    expect(tagAWhenEditingA).not.toContain(' playable');
+
+    expect(tagBWhenEditingA).not.toContain('card-in-current-deck');
+    expect(tagBWhenEditingA).not.toContain('data-in-current-deck');
+
+    expect(tagNeitherWhenEditingA).not.toContain('card-in-current-deck');
+    expect(tagNeitherWhenEditingA).not.toContain('data-in-current-deck');
+
+    // Switch to editing Deck B: Deck A's exclusive card loses the blue rim and Deck B's card gains it
+    const profileB = buildTwoDeckProfile([cardOnlyInA.id, cardOnlyInA.id], [cardOnlyInB.id], 'deck_b');
+    const htmlEditingB = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile: profileB,
+        onUpdateProfile: () => {},
+        initialDeckId: 'deck_b',
+      })
+    );
+
+    const tagAWhenEditingB = extractCardTag(htmlEditingB, cardOnlyInA.id);
+    const tagBWhenEditingB = extractCardTag(htmlEditingB, cardOnlyInB.id);
+    const tagNeitherWhenEditingB = extractCardTag(htmlEditingB, cardInNeither.id);
+
+    expect(tagBWhenEditingB).toContain('card-in-current-deck');
+    expect(tagBWhenEditingB).toContain('data-in-current-deck="true"');
+    expect(tagBWhenEditingB).not.toContain(' playable');
+
+    expect(tagAWhenEditingB).not.toContain('card-in-current-deck');
+    expect(tagAWhenEditingB).not.toContain('data-in-current-deck');
+
+    expect(tagNeitherWhenEditingB).not.toContain('card-in-current-deck');
+    expect(tagNeitherWhenEditingB).not.toContain('data-in-current-deck');
+  });
+
+  it('adds the in-deck blue rim immediately when a card is added and removes it when count drops to 0', () => {
+    const targetCard = ALL_CARDS[3];
+    const otherDeckCard = ALL_CARDS[4];
+
+    // Before adding targetCard to Deck A (only in Deck B)
+    const beforeProfile = buildTwoDeckProfile([], [otherDeckCard.id, targetCard.id], 'deck_a');
+    const countsBefore = getCurrentDeckCardCounts(beforeProfile.decks[0]);
+    expect(isCardInCurrentDeck(countsBefore, targetCard.id)).toBe(false);
+    const htmlBefore = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile: beforeProfile,
+        onUpdateProfile: () => {},
+        initialDeckId: 'deck_a',
+      })
+    );
+    expect(extractCardTag(htmlBefore, targetCard.id)).not.toContain('card-in-current-deck');
+
+    // After adding 1 copy of targetCard to Deck A
+    const afterAddProfile = buildTwoDeckProfile([targetCard.id], [otherDeckCard.id, targetCard.id], 'deck_a');
+    const countsAfterAdd = getCurrentDeckCardCounts(afterAddProfile.decks[0]);
+    expect(isCardInCurrentDeck(countsAfterAdd, targetCard.id)).toBe(true);
+    const htmlAfterAdd = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile: afterAddProfile,
+        onUpdateProfile: () => {},
+        initialDeckId: 'deck_a',
+      })
+    );
+    expect(extractCardTag(htmlAfterAdd, targetCard.id)).toContain('card-in-current-deck');
+    expect(extractCardTag(htmlAfterAdd, targetCard.id)).toContain('data-in-current-deck="true"');
+
+    // After removing the last copy of targetCard from Deck A (still present in Deck B)
+    const afterRemoveProfile = buildTwoDeckProfile([], [otherDeckCard.id, targetCard.id], 'deck_a');
+    const countsAfterRemove = getCurrentDeckCardCounts(afterRemoveProfile.decks[0]);
+    expect(isCardInCurrentDeck(countsAfterRemove, targetCard.id)).toBe(false);
+    const htmlAfterRemove = renderToStaticMarkup(
+      React.createElement(DeckBuilder, {
+        profile: afterRemoveProfile,
+        onUpdateProfile: () => {},
+        initialDeckId: 'deck_a',
+      })
+    );
+    expect(extractCardTag(htmlAfterRemove, targetCard.id)).not.toContain('card-in-current-deck');
+    expect(extractCardTag(htmlAfterRemove, targetCard.id)).not.toContain('data-in-current-deck');
+  });
+
+  it('never renders the in-deck blue highlight on non-DeckBuilder views (BattleBoard, ShopView, PackOpeningModal, plain CardView)', () => {
+    const cCard = findCardByRarity('C');
+    const rCard = findCardByRarity('R');
+    const srCard = findCardByRarity('SR');
+    const urCard = findCardByRarity('UR');
+
+    // 1. Plain CardView (used on Home showcase, etc.)
+    for (const card of [cCard, rCard, srCard, urCard]) {
+      const plainHtml = renderToStaticMarkup(React.createElement(CardView, { card }));
+      expect(plainHtml).not.toContain('card-in-current-deck');
+      expect(plainHtml).not.toContain('data-in-current-deck');
+    }
+
+    // 2. BattleBoard
+    let state = createInitialGameState({
+      player0Name: 'ユウキ',
+      player1Name: 'ライバル',
+      player0Deck: Array.from({ length: 40 }, (_, i) =>
+        [cCard.id, rCard.id, srCard.id, urCard.id][i % 4]
+      ),
+      player1Deck: Array.from({ length: 40 }, () => cCard.id),
+      firstPlayer: 0,
+      skipShuffle: true,
+    });
+    state = applyAction(state, { type: 'MULLIGAN', playerId: 0, returnInstanceIds: [] }).state;
+    state = applyAction(state, { type: 'MULLIGAN', playerId: 1, returnInstanceIds: [] }).state;
+
+    const battleHtml = renderToStaticMarkup(
+      React.createElement(BattleBoard, {
+        state,
+        viewerId: 0,
+        mode: 'cpu',
+        onAction: () => {},
+        onExit: () => {},
+      })
+    );
+    expect(battleHtml).not.toContain('card-in-current-deck');
+    expect(battleHtml).not.toContain('data-in-current-deck');
+
+    // 3. ShopView
+    const shopHtml = renderToStaticMarkup(
+      React.createElement(ShopView, {
+        profile: createDefaultProfile(),
+        onUpdateProfile: () => {},
+      })
+    );
+    expect(shopHtml).not.toContain('card-in-current-deck');
+    expect(shopHtml).not.toContain('data-in-current-deck');
+
+    // 4. PackOpeningModal (complete & batchSummary stages) — must NOT show in-deck OR playable blue rim on SR/UR!
+    const packInfo = PACK_INFO_MAP.standard;
+    const samplePack: OpeningPackItem = {
+      packType: 'standard',
+      packName: packInfo.name,
+      shortName: packInfo.shortName,
+      subtitle: packInfo.subtitle,
+      gradient: packInfo.gradient,
+      border: packInfo.border,
+      pulled: [
+        { card: cCard, isNew: false, newCount: 2 },
+        { card: rCard, isNew: false, newCount: 1 },
+        { card: srCard, isNew: true, newCount: 1 },
+        { card: urCard, isNew: true, newCount: 1 },
+        { card: cCard, isNew: false, newCount: 3 },
+      ],
+    };
+
+    const packCompleteHtml = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [samplePack],
+        onClose: () => {},
+        initialStage: 'complete',
+      })
+    );
+    expect(packCompleteHtml).not.toContain('card-in-current-deck');
+    expect(packCompleteHtml).not.toContain('data-in-current-deck');
+    expect(packCompleteHtml).not.toMatch(/class="tcg-card[^"]*\bplayable\b/);
+
+    const packBatchHtml = renderToStaticMarkup(
+      React.createElement(PackOpeningModal, {
+        packs: [samplePack, samplePack],
+        onClose: () => {},
+        initialStage: 'batchSummary',
+      })
+    );
+    expect(packBatchHtml).not.toContain('card-in-current-deck');
+    expect(packBatchHtml).not.toContain('data-in-current-deck');
+    expect(packBatchHtml).not.toMatch(/class="tcg-card[^"]*\bplayable\b/);
+
+    // 5. CSS rule check
+    expect(INDEX_CSS).toContain('.tcg-card.card-in-current-deck');
   });
 });

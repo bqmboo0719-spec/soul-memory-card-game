@@ -875,6 +875,20 @@ button:disabled {
   box-shadow: 0 0 22px rgba(251, 191, 36, 0.7), inset 0 0 18px rgba(255, 255, 255, 0.25);
 }
 
+/* DeckBuilder ONLY: subtle sky-blue outer rim/glow indicating membership in the currently edited deck */
+.tcg-card.card-in-current-deck {
+  outline: 2px solid rgba(56, 189, 248, 0.8);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 2px rgba(56, 189, 248, 0.28),
+    0 0 14px rgba(56, 189, 248, 0.45),
+    0 6px 18px rgba(0, 0, 0, 0.6);
+}
+
+.tcg-card.card-in-current-deck.card-rarity-c {
+  border-color: rgba(56, 189, 248, 0.82);
+}
+
 @keyframes pulseTarget {
   0%,
   100% {
@@ -2973,8 +2987,8 @@ button.table-pile:hover .pile-count-badge {
 
 .card-catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 14px 12px;
   justify-items: center;
 }
 

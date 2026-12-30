@@ -914,7 +914,6 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                       <div className="pack-flip-face is-front">
                         <CardView
                           card={slot.item.card}
-                          playable={slot.trueRarity === 'SR' || slot.trueRarity === 'UR'}
                           ownedBadge={`所持 ${slot.item.newCount}`}
                           onClick={() => setZoomedItem(slot.item)}
                           onZoom={() => setZoomedItem(slot.item)}
@@ -1089,7 +1088,6 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                       <CardView
                         card={item.card}
                         size="compact"
-                        playable={item.card.rarity === 'SR' || item.card.rarity === 'UR'}
                         ownedBadge={`所持 ${item.newCount}`}
                         onClick={() => setZoomedItem(item)}
                         onZoom={() => setZoomedItem(item)}
@@ -1163,7 +1161,6 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                 <div className="zoom-card-scale">
                   <CardView
                     card={zoomedItem.card}
-                    playable={zoomedItem.card.rarity === 'SR' || zoomedItem.card.rarity === 'UR'}
                     ownedBadge={`所持 ${zoomedItem.newCount}`}
                   />
                 </div>

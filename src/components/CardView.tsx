@@ -120,6 +120,7 @@ interface CardViewProps {
   overflowReady?: boolean;
   size?: 'normal' | 'compact' | 'mini';
   playable?: boolean;
+  inDeck?: boolean;
   selected?: boolean;
   targetable?: boolean;
   blockerHighlight?: boolean;
@@ -147,6 +148,7 @@ export const CardView: React.FC<CardViewProps> = ({
   overflowReady = false,
   size = 'normal',
   playable = false,
+  inDeck = false,
   selected = false,
   targetable = false,
   blockerHighlight = false,
@@ -227,6 +229,7 @@ export const CardView: React.FC<CardViewProps> = ({
     onClick || onLongPress ? 'clickable' : '',
     onLongPress ? 'long-pressable' : '',
     playable ? 'playable' : '',
+    inDeck ? 'card-in-current-deck' : '',
     selected ? 'selected' : '',
     targetable ? 'targetable' : '',
     blockerHighlight ? 'blocker-highlight' : '',
@@ -249,7 +252,9 @@ export const CardView: React.FC<CardViewProps> = ({
   return (
     <div
       className={classes}
+      data-card-id={card.id}
       data-rarity={card.rarity}
+      data-in-current-deck={inDeck ? 'true' : undefined}
       data-blocker={isBlocker ? 'true' : undefined}
       data-haste={isHaste ? 'true' : undefined}
       data-overflow={isOverflow ? 'true' : undefined}
