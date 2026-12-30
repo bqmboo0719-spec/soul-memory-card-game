@@ -8,6 +8,7 @@ const KNOWN_ACCOUNT_STORAGE_KEYS: readonly string[] = [
   'soul_energy_claimed_gifts_v1',
   'soul_energy_onboarding_v1',
   'soul_energy_pvp_profile_v1',
+  'soul_energy_favorite_card_v1',
   'soul_energy_audio_prefs_v1',
   'soul_memory_audio_prefs_v1',
   SETTINGS_STORAGE_KEY,

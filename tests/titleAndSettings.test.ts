@@ -7,9 +7,23 @@ import { App } from '../src/App';
 import { SoundEngine, soundEngine } from '../src/audio/sound';
 import { evaluateTurnPassWarning } from '../src/components/BattleBoard';
 import { GameLogo } from '../src/components/GameLogo';
+import {
+  CLASS_TRUMP_CARD_IDS,
+  DEFAULT_FAVORITE_CARD_ID,
+  FAVORITE_CARD_STORAGE_KEY,
+  HomeLobby,
+  loadFavoriteCardId,
+  saveFavoriteCardId,
+} from '../src/components/HomeLobby';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { TitleScreen } from '../src/components/TitleScreen';
-import { TUTORIAL_OPPONENT, TUTORIAL_PLAYER_DECK } from '../src/store/onboarding';
+import { createDefaultProfile, grantGiftRewards } from '../src/store/collection';
+import {
+  createDefaultOnboardingState,
+  TUTORIAL_OPPONENT,
+  TUTORIAL_PLAYER_DECK,
+} from '../src/store/onboarding';
+import { createDefaultPvpProfile } from '../src/store/pvpProfile';
 import {
   clearAllAccountData,
   createDefaultSettings,
@@ -337,19 +351,185 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(confirmHtml).not.toContain('メモリー');
   });
 
-  it('mounts App on TitleScreen by default and exposes Settings on Home', () => {
+  it('mounts App on TitleScreen by default and renders consolidated HomeLobby header & Rules 6-class showcase', () => {
     const defaultHtml = renderToStaticMarkup(React.createElement(App));
     expect(defaultHtml).toContain('data-testid="title-screen"');
     expect(defaultHtml).toContain('data-testid="title-start-btn"');
     expect(defaultHtml).toContain('data-reduced-motion="false"');
     expect(defaultHtml).not.toContain('SOUL MEMORY');
     expect(defaultHtml).not.toContain('メモリー');
+    expect(defaultHtml).not.toContain('121枚');
 
     const homeHtml = renderToStaticMarkup(React.createElement(App, { initialMode: 'home' }));
     expect(homeHtml).toContain('data-testid="nav-settings-btn"');
-    expect(homeHtml).toContain('data-testid="home-settings-btn"');
+    expect(homeHtml).toContain('data-testid="nav-player-pill"');
+    expect(homeHtml).toContain('data-testid="nav-audio-toggle"');
     expect(homeHtml).toContain('data-testid="game-logo-compact"');
+    expect(homeHtml).toContain('data-testid="home-lobby"');
+    expect(homeHtml).toContain('data-testid="favorite-ace-showcase"');
+    expect(homeHtml).toContain('剣豪スカーレット');
+    expect(homeHtml).not.toContain('data-testid="home-settings-btn"');
     expect(homeHtml).not.toContain('SOUL MEMORY');
     expect(homeHtml).not.toContain('メモリー');
+    expect(homeHtml).not.toContain('121枚');
+
+    const rulesHtml = renderToStaticMarkup(React.createElement(App, { initialMode: 'rules' }));
+    expect(rulesHtml).toContain('data-testid="rules-classes-showcase"');
+    expect(rulesHtml).toContain('ファイター');
+    expect(rulesHtml).toContain('ウィザード');
+    expect(rulesHtml).not.toContain('SOUL MEMORY');
+    expect(rulesHtml).not.toContain('メモリー');
+    expect(rulesHtml).not.toContain('121枚');
+  });
+});
+
+describe('HomeLobby (Concept 1: Favorite Ace Classic DCG Lobby) & Persistence', () => {
+  it('persists favorite card ID safely across storage, stays SSR-safe, and falls back to red_u05 on invalid/removed IDs', () => {
+    const storage = createMemoryStorage();
+
+    // Default when storage is empty
+    expect(loadFavoriteCardId(storage)).toBe(DEFAULT_FAVORITE_CARD_ID);
+    expect(DEFAULT_FAVORITE_CARD_ID).toBe('red_u05');
+
+    // Save & reload valid card ID
+    const saved = saveFavoriteCardId('blue_u12', storage);
+    expect(saved).toBe('blue_u12');
+    expect(storage.getItem(FAVORITE_CARD_STORAGE_KEY)).toBe('blue_u12');
+    expect(loadFavoriteCardId(storage)).toBe('blue_u12');
+
+    // Falls back cleanly to red_u05 if stored value is removed/invalid/blank
+    storage.setItem(FAVORITE_CARD_STORAGE_KEY, 'removed_legacy_card_999');
+    expect(loadFavoriteCardId(storage)).toBe('red_u05');
+
+    storage.setItem(FAVORITE_CARD_STORAGE_KEY, '   ');
+    expect(loadFavoriteCardId(storage)).toBe('red_u05');
+
+    // Attempting to save invalid ID falls back cleanly to red_u05
+    expect(saveFavoriteCardId('non_existent_card', storage)).toBe('red_u05');
+    expect(storage.getItem(FAVORITE_CARD_STORAGE_KEY)).toBe('red_u05');
+
+    // clearAllAccountData wipes favorite card preference as part of soul_energy_* cleanup
+    saveFavoriteCardId('green_u12', storage);
+    const removed = clearAllAccountData(storage);
+    expect(removed).toContain(FAVORITE_CARD_STORAGE_KEY);
+    expect(loadFavoriteCardId(storage)).toBe('red_u05');
+
+    // SSR / Node safety (no window / null storage)
+    expect(() => loadFavoriteCardId()).not.toThrow();
+    expect(loadFavoriteCardId(null)).toBe('red_u05');
+    expect(() => saveFavoriteCardId('pink_u12')).not.toThrow();
+    expect(saveFavoriteCardId('pink_u12', null)).toBe('pink_u12');
+  });
+
+  it('renders HomeLobby SSR with Favorite Ace showcase, all mode panels, ticket badge, active tower run, dock items, picker modal, and zero legacy strings', () => {
+    const baseProfile = grantGiftRewards(createDefaultProfile(), {
+      packTickets: { standard: 30 },
+    });
+    const profileWithTowerRun = {
+      ...baseProfile,
+      wins: 7,
+      losses: 3,
+      spiralTowerRun: {
+        id: 'tower_test_run',
+        deckId: baseProfile.decks[0].id,
+        deckName: baseProfile.decks[0].name,
+        deckCards: [...baseProfile.decks[0].cards],
+        opponentIds: ['cpu_red', 'cpu_blue', 'cpu_green', 'cpu_pink', 'cpu_white'],
+        wins: 2,
+        startedAt: 1700000000000,
+      },
+    };
+    const pvpProfile = { ...createDefaultPvpProfile('p_test'), rating: 1580 };
+    const onboarding = { ...createDefaultOnboardingState(), tutorialCompleted: true };
+
+    const html = renderToStaticMarkup(
+      React.createElement(HomeLobby, {
+        profile: profileWithTowerRun,
+        pvpProfile,
+        onboarding,
+        welcomeGiftClaimed: false,
+        favoriteCardId: 'red_u05',
+        onChangeFavoriteCard: () => {},
+        onNavigate: () => {},
+        onStartTutorial: () => {},
+        onOpenGiftBox: () => {},
+        onDismissBeginnerGuide: () => {},
+        onReturnToTitle: () => {},
+      })
+    );
+
+    // Favorite Ace Showcase
+    expect(html).toContain('data-testid="favorite-ace-showcase"');
+    expect(html).toContain('FAVORITE ACE');
+    expect(html).toContain('剣豪スカーレット');
+    expect(html).toContain('紅蓮のマフラーを翻し、ただ強者を求めて放浪する最強の剣豪。');
+    expect(html).toContain('推しカード変更');
+
+    // Mode Panels
+    expect(html).toContain('data-testid="home-pvp-panel"');
+    expect(html).toContain('⚔️ オンライン対戦');
+    expect(html).toContain('レート戦・通常戦・合言葉マッチ');
+    expect(html).toContain('ゴールド');
+    expect(html).toContain('1580');
+
+    expect(html).toContain('data-testid="home-cpu-panel"');
+    expect(html).toContain('🤖 CPUアリーナ（6色練習・コイン稼ぎ）');
+
+    expect(html).toContain('data-testid="home-tower-panel"');
+    expect(html).toContain('🗼 螺旋の塔（5連戦イベント）');
+    expect(html).toContain('現在 2勝 / 進行中！');
+
+    expect(html).toContain('data-testid="home-deck-panel"');
+    expect(html).toContain('🃏 デッキ編成');
+    expect(html).toContain('40/40');
+    expect(html).toContain(baseProfile.decks[0].name);
+
+    expect(html).toContain('data-testid="home-shop-panel"');
+    expect(html).toContain('✨ パックショップ');
+    expect(html).toContain('data-testid="home-shop-ticket-badge"');
+    expect(html).toContain('🎟️ 無料チケット 30枚！');
+
+    // Bottom Dock
+    expect(html).toContain('data-testid="home-lobby-dock"');
+    expect(html).toContain(`/ ${ALL_CARDS.length}`);
+    expect(html).toContain('7勝');
+    expect(html).toContain('3敗');
+    expect(html).toContain('現在レート');
+    expect(html).toContain('📖 チュートリアル');
+    expect(html).toContain('クリア済');
+    expect(html).toContain('📘 ルール・6大クラス解説');
+    expect(html).toContain('🏠 タイトルへ');
+
+    // Zero legacy strings
+    expect(html).not.toContain('SOUL MEMORY');
+    expect(html).not.toContain('メモリー');
+    expect(html).not.toContain('121枚');
+
+    // Default (no tower run, no tickets) + open favorite picker modal
+    const pickerHtml = renderToStaticMarkup(
+      React.createElement(HomeLobby, {
+        profile: createDefaultProfile(),
+        pvpProfile: createDefaultPvpProfile('p_default'),
+        onboarding: createDefaultOnboardingState(),
+        welcomeGiftClaimed: false,
+        favoriteCardId: 'invalid_card_id',
+        onChangeFavoriteCard: () => {},
+        onNavigate: () => {},
+        onStartTutorial: () => {},
+        onOpenGiftBox: () => {},
+        onDismissBeginnerGuide: () => {},
+        onReturnToTitle: () => {},
+        initialPickerOpen: true,
+      })
+    );
+    expect(pickerHtml).toContain('本気6色NPC連戦・5連勝で1200コイン＋4パック');
+    expect(pickerHtml).toContain('150コイン / 10連1500コイン');
+    expect(pickerHtml).toContain('data-testid="favorite-picker-modal"');
+    for (const trumpId of CLASS_TRUMP_CARD_IDS) {
+      expect(pickerHtml).toContain(`data-testid="favorite-option-${trumpId}"`);
+    }
+    expect(pickerHtml).not.toContain('SOUL MEMORY');
+    expect(pickerHtml).not.toContain('メモリー');
+    expect(pickerHtml).not.toContain('121枚');
   });
 });

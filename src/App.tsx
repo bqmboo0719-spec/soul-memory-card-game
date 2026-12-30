@@ -2,38 +2,39 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Bot,
-  CheckCircle2,
-  ChevronRight,
-  Circle,
   Coins,
   Crown,
   Gift,
   Globe,
-  GraduationCap,
   Home,
   Layers,
   Music,
   PackageOpen,
   Settings,
-  Swords,
   Ticket,
   Trophy,
+  User,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import { chooseCpuAction } from '../shared/ai';
-import { ALL_CARDS, CARD_MAP, CpuOpponent } from '../shared/cards';
+import { ALL_CARDS, CpuOpponent } from '../shared/cards';
 import { applyAction, createInitialGameState } from '../shared/engine';
+import { getRankTier } from '../shared/rating';
 import { BASE_COLORS, COLOR_META, GameAction, GameState, MAX_LIFE, STARTING_LIFE } from '../shared/types';
 import { AudioSettings, soundEngine } from './audio/sound';
 import { BattleBoard } from './components/BattleBoard';
 import { computeCpuStepDelayMs } from './components/battleFeedback';
-import { CardView } from './components/CardView';
 import { CpuLobby } from './components/CpuLobby';
 import { DeckBuilder } from './components/DeckBuilder';
 import { GameLogo } from './components/GameLogo';
 import { GiftBoxModal, GiftClaimNotice } from './components/GiftBoxModal';
+import {
+  DEFAULT_FAVORITE_CARD_ID,
+  HomeLobby,
+  loadFavoriteCardId,
+  saveFavoriteCardId,
+} from './components/HomeLobby';
 import { PvPLobby } from './components/PvPLobby';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopView } from './components/ShopView';
@@ -70,6 +71,7 @@ import {
   TUTORIAL_OPPONENT,
   TUTORIAL_PLAYER_DECK,
 } from './store/onboarding';
+import { createDefaultPvpProfile, loadPvpProfile, PvpProfile } from './store/pvpProfile';
 import {
   clearAllAccountData,
   createDefaultSettings,
@@ -113,9 +115,16 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
   const [giftBoxOpen, setGiftBoxOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountResetEpoch, setAccountResetEpoch] = useState(0);
+  const [pvpProfile, setPvpProfile] = useState<PvpProfile>(() => loadPvpProfile());
+  const [favoriteCardId, setFavoriteCardId] = useState<string>(() => loadFavoriteCardId());
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     soundEngine.getSettings()
   );
+
+  // Refresh PvP rank/rating whenever returning from PvP or after account reset
+  useEffect(() => {
+    setPvpProfile(loadPvpProfile());
+  }, [mode, accountResetEpoch]);
 
   // Sync saved audio volume & mute preferences to soundEngine on boot
   useEffect(() => {
@@ -289,6 +298,8 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
     setClaimedGifts([]);
     setOnboarding(freshOnboarding);
     setSettings(freshSettings);
+    setFavoriteCardId(DEFAULT_FAVORITE_CARD_ID);
+    setPvpProfile(createDefaultPvpProfile());
     setAccountResetEpoch((n) => n + 1);
 
     soundEngine.setBgmMode('none');
@@ -305,6 +316,11 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
   const updateOnboarding = (next: OnboardingState) => {
     setOnboarding(next);
     saveOnboardingState(next);
+  };
+
+  const handleChangeFavoriteCard = (cardId: string) => {
+    const saved = saveFavoriteCardId(cardId);
+    setFavoriteCardId(saved);
   };
 
   const handleClaimGift = (giftId: string): GiftClaimNotice | null => {
@@ -497,11 +513,10 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
   });
   const totalPackTickets = getTotalPackTickets(profile);
   const welcomeGiftClaimed = isGiftClaimed(claimedGifts, 'welcome_standard_30packs');
-  const onboardingStepsDoneCount =
-    (welcomeGiftClaimed ? 1 : 0) +
-    (onboarding.openedTenPack ? 1 : 0) +
-    (onboarding.tutorialCompleted ? 1 : 0);
-  const showBeginnerGuide = !onboarding.guideDismissed && onboardingStepsDoneCount < 3;
+  const isHomeLobbyView = mode === 'home' && !cpuMatch;
+  const pvpRankTier = getRankTier(pvpProfile.rating);
+  const allAudioMuted = audioSettings.bgmMuted && audioSettings.seMuted;
+  const displayPlayerName = settings.playerName || profile.playerName || DEFAULT_PLAYER_NAME;
 
   return (
     <div
@@ -522,70 +537,101 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
       ) : (
         <>
           {/* TOP NAVIGATION */}
-          <header className="top-nav">
-            <div
-              className="brand-logo font-display"
-              onClick={() => navigateFromTopNav('home')}
-            >
-              <GameLogo variant="compact" />
-            </div>
-
-            <nav className="nav-tabs">
-              <button
-                className={`nav-tab ${mode === 'home' && !cpuMatch ? 'active' : ''}`}
+          <header className={`top-nav ${isHomeLobbyView ? 'top-nav-home' : ''}`}>
+            <div className="top-nav-left">
+              <div
+                className="brand-logo font-display"
                 onClick={() => navigateFromTopNav('home')}
               >
-                <Home size={15} /> ホーム
-              </button>
-              <button
-                className={`nav-tab ${
-                  (mode === 'cpu' && !cpuMatch) ||
-                  (cpuMatch && !cpuMatch.towerFloor && !cpuMatch.isTutorial)
-                    ? 'active'
-                    : ''
-                }`}
-                onClick={() => navigateFromTopNav('cpu')}
-              >
-                <Bot size={15} /> CPUバトル
-              </button>
-              <button
-                className={`nav-tab nav-tab-tower ${
-                  (mode === 'tower' && !cpuMatch) || Boolean(cpuMatch?.towerFloor) ? 'active' : ''
-                }`}
-                onClick={() => navigateFromTopNav('tower')}
-              >
-                <Crown size={15} color="#fde047" /> 螺旋の塔
-                {profile.spiralTowerRun && (
-                  <span className="nav-tower-badge">{profile.spiralTowerRun.wins + 1}F</span>
-                )}
-              </button>
-              <button
-                className={`nav-tab ${mode === 'pvp' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => navigateFromTopNav('pvp')}
-              >
-                <Globe size={15} /> オンラインPvP
-              </button>
-              <button
-                className={`nav-tab ${mode === 'deck' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => navigateFromTopNav('deck')}
-              >
-                <Layers size={15} /> デッキ構築
-              </button>
-              <button
-                className={`nav-tab ${mode === 'shop' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => navigateFromTopNav('shop')}
-              >
-                <PackageOpen size={15} /> パックショップ
-              </button>
-              <button
-                className={`nav-tab ${mode === 'rules' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => navigateFromTopNav('rules')}
-              >
-                <BookOpen size={15} /> ルール
-              </button>
-            </nav>
+                <GameLogo variant="compact" />
+              </div>
 
-            <div className="nav-status">
+              {isHomeLobbyView && (
+                <div
+                  className="nav-player-pill"
+                  data-testid="nav-player-pill"
+                  title="プレイヤープロフィールと現在のPvPランク・レート"
+                >
+                  <span className="nav-player-name">
+                    <User size={13} color="#38bdf8" />
+                    <span>{displayPlayerName}</span>
+                  </span>
+                  <span className="nav-player-divider" aria-hidden="true" />
+                  <span
+                    className="nav-player-rank"
+                    data-testid="nav-player-rank"
+                    style={{
+                      background: pvpRankTier.badgeBg,
+                      borderColor: pvpRankTier.borderColor,
+                      color: pvpRankTier.color,
+                    }}
+                  >
+                    <span>{pvpRankTier.emblem}</span>
+                    <span>{pvpRankTier.name}</span>
+                    <strong className="font-display">{pvpProfile.rating}</strong>
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {!isHomeLobbyView && (
+              <nav className="nav-tabs">
+                <button
+                  className={`nav-tab ${mode === 'home' && !cpuMatch ? 'active' : ''}`}
+                  onClick={() => navigateFromTopNav('home')}
+                >
+                  <Home size={15} /> ホーム
+                </button>
+                <button
+                  className={`nav-tab ${
+                    (mode === 'cpu' && !cpuMatch) ||
+                    (cpuMatch && !cpuMatch.towerFloor && !cpuMatch.isTutorial)
+                      ? 'active'
+                      : ''
+                  }`}
+                  onClick={() => navigateFromTopNav('cpu')}
+                >
+                  <Bot size={15} /> CPUバトル
+                </button>
+                <button
+                  className={`nav-tab nav-tab-tower ${
+                    (mode === 'tower' && !cpuMatch) || Boolean(cpuMatch?.towerFloor) ? 'active' : ''
+                  }`}
+                  onClick={() => navigateFromTopNav('tower')}
+                >
+                  <Crown size={15} color="#fde047" /> 螺旋の塔
+                  {profile.spiralTowerRun && (
+                    <span className="nav-tower-badge">{profile.spiralTowerRun.wins + 1}F</span>
+                  )}
+                </button>
+                <button
+                  className={`nav-tab ${mode === 'pvp' && !cpuMatch ? 'active' : ''}`}
+                  onClick={() => navigateFromTopNav('pvp')}
+                >
+                  <Globe size={15} /> オンラインPvP
+                </button>
+                <button
+                  className={`nav-tab ${mode === 'deck' && !cpuMatch ? 'active' : ''}`}
+                  onClick={() => navigateFromTopNav('deck')}
+                >
+                  <Layers size={15} /> デッキ構築
+                </button>
+                <button
+                  className={`nav-tab ${mode === 'shop' && !cpuMatch ? 'active' : ''}`}
+                  onClick={() => navigateFromTopNav('shop')}
+                >
+                  <PackageOpen size={15} /> パックショップ
+                </button>
+                <button
+                  className={`nav-tab ${mode === 'rules' && !cpuMatch ? 'active' : ''}`}
+                  onClick={() => navigateFromTopNav('rules')}
+                >
+                  <BookOpen size={15} /> ルール
+                </button>
+              </nav>
+            )}
+
+            <div className={`nav-status ${isHomeLobbyView ? 'nav-status-home' : ''}`}>
               <button
                 type="button"
                 className={`nav-gift-btn ${unclaimedGifts.length > 0 ? 'has-unread' : ''}`}
@@ -601,60 +647,96 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
                   </span>
                 )}
               </button>
-              <button
-                type="button"
-                className="audio-toggle-btn nav-settings-btn"
-                data-testid="nav-settings-btn"
-                onClick={() => setSettingsOpen(true)}
-                title="音量・表示・アカウント設定を開く"
-              >
-                <Settings size={13} />
-                設定
-              </button>
-              <button
-                className={`audio-toggle-btn ${audioSettings.bgmMuted ? 'muted' : 'active'}`}
-                onClick={() => soundEngine.toggleBgmMute()}
-                title={
-                  audioSettings.bgmMuted
-                    ? 'BGM（ホーム・バトル・螺旋の塔）をONにする'
-                    : 'BGM（ホーム・バトル・螺旋の塔）をミュートする'
-                }
-              >
-                <Music size={13} />
-                BGM {audioSettings.bgmMuted ? 'OFF' : 'ON'}
-              </button>
-              <button
-                className={`audio-toggle-btn ${audioSettings.seMuted ? 'muted' : 'active'}`}
-                data-no-ui-se="true"
-                onClick={() => soundEngine.toggleSeMute()}
-                title={audioSettings.seMuted ? '効果音(SE)をONにする' : '効果音(SE)をミュートする'}
-              >
-                {audioSettings.seMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                SE {audioSettings.seMuted ? 'OFF' : 'ON'}
-              </button>
-              <span style={{ color: '#94a3b8', fontWeight: 700 }}>
-                <Trophy size={14} style={{ verticalAlign: 'middle', marginRight: 4, color: '#fbbf24' }} />
-                {profile.wins}勝 {profile.losses}敗
-              </span>
-              <span style={{ color: '#94a3b8', fontWeight: 700 }}>
-                図鑑 {stats.uniqueOwned}/{stats.totalCards}
-              </span>
-              {totalPackTickets > 0 && (
-                <button
-                  type="button"
-                  className="ticket-pill"
-                  onClick={() => {
-                    setCpuMatch(null);
-                    setMode('shop');
-                  }}
-                  title="所持中の無料パックチケットでパックショップへ"
-                >
-                  <Ticket size={14} /> {totalPackTickets}
-                </button>
+
+              {isHomeLobbyView ? (
+                <>
+                  <span className="coin-pill" data-testid="nav-coin-pill">
+                    <Coins size={15} /> {profile.coins}
+                  </span>
+                  <button
+                    type="button"
+                    className="audio-toggle-btn nav-settings-btn"
+                    data-testid="nav-settings-btn"
+                    onClick={() => setSettingsOpen(true)}
+                    title="音量・表示・アカウント設定を開く"
+                  >
+                    <Settings size={13} />
+                    設定
+                  </button>
+                  <button
+                    type="button"
+                    className={`audio-toggle-btn ${allAudioMuted ? 'muted' : 'active'}`}
+                    data-testid="nav-audio-toggle"
+                    data-no-ui-se="true"
+                    onClick={() => soundEngine.toggleMute()}
+                    title={
+                      allAudioMuted
+                        ? 'BGM・効果音(SE)のミュートを解除する'
+                        : 'BGM・効果音(SE)をまとめてミュートする'
+                    }
+                  >
+                    {allAudioMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    BGM/SE {allAudioMuted ? 'OFF' : 'ON'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="audio-toggle-btn nav-settings-btn"
+                    data-testid="nav-settings-btn"
+                    onClick={() => setSettingsOpen(true)}
+                    title="音量・表示・アカウント設定を開く"
+                  >
+                    <Settings size={13} />
+                    設定
+                  </button>
+                  <button
+                    className={`audio-toggle-btn ${audioSettings.bgmMuted ? 'muted' : 'active'}`}
+                    onClick={() => soundEngine.toggleBgmMute()}
+                    title={
+                      audioSettings.bgmMuted
+                        ? 'BGM（ホーム・バトル・螺旋の塔）をONにする'
+                        : 'BGM（ホーム・バトル・螺旋の塔）をミュートする'
+                    }
+                  >
+                    <Music size={13} />
+                    BGM {audioSettings.bgmMuted ? 'OFF' : 'ON'}
+                  </button>
+                  <button
+                    className={`audio-toggle-btn ${audioSettings.seMuted ? 'muted' : 'active'}`}
+                    data-no-ui-se="true"
+                    onClick={() => soundEngine.toggleSeMute()}
+                    title={audioSettings.seMuted ? '効果音(SE)をONにする' : '効果音(SE)をミュートする'}
+                  >
+                    {audioSettings.seMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    SE {audioSettings.seMuted ? 'OFF' : 'ON'}
+                  </button>
+                  <span style={{ color: '#94a3b8', fontWeight: 700 }}>
+                    <Trophy size={14} style={{ verticalAlign: 'middle', marginRight: 4, color: '#fbbf24' }} />
+                    {profile.wins}勝 {profile.losses}敗
+                  </span>
+                  <span style={{ color: '#94a3b8', fontWeight: 700 }}>
+                    図鑑 {stats.uniqueOwned}/{stats.totalCards}
+                  </span>
+                  {totalPackTickets > 0 && (
+                    <button
+                      type="button"
+                      className="ticket-pill"
+                      onClick={() => {
+                        setCpuMatch(null);
+                        setMode('shop');
+                      }}
+                      title="所持中の無料パックチケットでパックショップへ"
+                    >
+                      <Ticket size={14} /> {totalPackTickets}
+                    </button>
+                  )}
+                  <span className="coin-pill">
+                    <Coins size={15} /> {profile.coins}
+                  </span>
+                </>
               )}
-              <span className="coin-pill">
-                <Coins size={15} /> {profile.coins}
-              </span>
             </div>
           </header>
 
@@ -733,251 +815,21 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
         />
       ) : (
         <>
-          {/* HOME */}
+          {/* HOME LOBBY (Concept 1: Favorite Ace Classic DCG Lobby) */}
           {mode === 'home' && (
-            <div className="page-container">
-              {/* Collapsible / Dismissible Beginner Onboarding Checklist Card */}
-              {showBeginnerGuide && (
-                <section
-                  className="glass-panel onboarding-guide-card"
-                  data-testid="beginner-guide-card"
-                  aria-label="はじめてのSOUL ENERGY ガイド"
-                >
-                  <div className="onboarding-guide-head">
-                    <div className="onboarding-guide-title-group">
-                      <span className="onboarding-guide-badge">🔰 初心者ガイド</span>
-                      <h2 className="onboarding-guide-title">
-                        はじめてのSOUL ENERGY ガイド
-                      </h2>
-                      <span className="onboarding-progress-pill font-display">
-                        {onboardingStepsDoneCount} / 3 完了
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm onboarding-dismiss-btn"
-                      onClick={() => updateOnboarding(dismissOnboardingGuide(onboarding))}
-                      title="このガイドパネルを閉じる（チュートリアル・プレゼントはいつでも利用可能）"
-                    >
-                      <X size={13} /> 非表示
-                    </button>
-                  </div>
-
-                  <div className="onboarding-checklist">
-                    <button
-                      type="button"
-                      className={`onboarding-step-item ${welcomeGiftClaimed ? 'is-done' : ''}`}
-                      onClick={() => setGiftBoxOpen(true)}
-                    >
-                      <span className="onboarding-step-check">
-                        {welcomeGiftClaimed ? (
-                          <CheckCircle2 size={18} color="#34d399" />
-                        ) : (
-                          <Circle size={18} color="#fbbf24" />
-                        )}
-                      </span>
-                      <span className="onboarding-step-text">
-                        <strong>🎁 プレゼントボックスで基本パック30連を受け取る</strong>
-                        <span>運営からの新規応援ギフト（150枚分）を無料受取！</span>
-                      </span>
-                      <span className="onboarding-step-cta">
-                        {welcomeGiftClaimed ? '受取済み' : '受け取る'}
-                        <ChevronRight size={14} />
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`onboarding-step-item ${onboarding.openedTenPack ? 'is-done' : ''}`}
-                      onClick={() => setMode('shop')}
-                    >
-                      <span className="onboarding-step-check">
-                        {onboarding.openedTenPack ? (
-                          <CheckCircle2 size={18} color="#34d399" />
-                        ) : (
-                          <Circle size={18} color="#38bdf8" />
-                        )}
-                      </span>
-                      <span className="onboarding-step-text">
-                        <strong>✨ パックショップで10連開封を体験する</strong>
-                        <span>
-                          {totalPackTickets > 0
-                            ? `所持チケット ${totalPackTickets}パックで今すぐ無料10連開封！`
-                            : 'パックショップで10連開封を楽しもう！'}
-                        </span>
-                      </span>
-                      <span className="onboarding-step-cta">
-                        {onboarding.openedTenPack ? '達成済み' : 'ショップへ'}
-                        <ChevronRight size={14} />
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`onboarding-step-item ${onboarding.tutorialCompleted ? 'is-done' : ''}`}
-                      onClick={startTutorialBattle}
-                    >
-                      <span className="onboarding-step-check">
-                        {onboarding.tutorialCompleted ? (
-                          <CheckCircle2 size={18} color="#34d399" />
-                        ) : (
-                          <Circle size={18} color="#a855f7" />
-                        )}
-                      </span>
-                      <span className="onboarding-step-text">
-                        <strong>📖 チュートリアルバトルをクリアする</strong>
-                        <span>指南役ルミナと実戦練習！クリアで300コイン報酬が解放</span>
-                      </span>
-                      <span className="onboarding-step-cta">
-                        {onboarding.tutorialCompleted ? 'クリア済み' : '開始する'}
-                        <ChevronRight size={14} />
-                      </span>
-                    </button>
-                  </div>
-                </section>
-              )}
-
-              <div
-                className="glass-panel"
-                style={{
-                  padding: '28px 26px',
-                  marginBottom: 20,
-                  background:
-                    'radial-gradient(circle at 80% 20%, rgba(56,189,248,0.18), rgba(15,22,40,0.92) 60%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 24,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ maxWidth: 660 }}>
-                  <div
-                    className="font-display"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 800,
-                      color: '#38bdf8',
-                      letterSpacing: '0.15em',
-                      marginBottom: 6,
-                    }}
-                  >
-                    6 CLASSES // {ALL_CARDS.length} CARDS // 5-0-5 SHARED ENERGY GAUGE
-                  </div>
-                  <h1 style={{ margin: '0 0 10px', fontSize: 32, lineHeight: 1.2 }}>
-                    ソウルを刻み、エナジーを奪い合え。
-                  </h1>
-                  <p style={{ margin: '0 0 20px', fontSize: 14, color: '#cbd5e1', lineHeight: 1.65 }}>
-                    6色自由混色の40枚デッキ、共有シーソー型「5〜0〜5エナジーゲージ」、独立したソウルゾーン＆墓地、タップ／アンタップ＆ブロッカー攻防をブラウザで完全再現した1vs1トレーディングカードゲーム。
-                  </p>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    <button
-                      className="btn btn-tutorial"
-                      data-testid="home-tutorial-btn"
-                      onClick={startTutorialBattle}
-                    >
-                      <GraduationCap size={16} /> 📖 チュートリアル
-                      {onboarding.tutorialCompleted && (
-                        <span className="btn-mini-done">クリア済</span>
-                      )}
-                    </button>
-                    <button
-                      className="btn btn-gift-home"
-                      data-testid="home-gift-btn"
-                      onClick={() => setGiftBoxOpen(true)}
-                    >
-                      <Gift size={16} /> 🎁 プレゼント
-                      {unclaimedGifts.length > 0 && (
-                        <span className="nav-gift-badge">{unclaimedGifts.length}</span>
-                      )}
-                    </button>
-                    <button className="btn btn-primary" onClick={() => setMode('cpu')}>
-                      <Swords size={16} /> CPUアリーナ（練習・コイン稼ぎ）
-                    </button>
-                    <button className="btn btn-gold" onClick={() => setMode('tower')}>
-                      <Crown size={16} />{' '}
-                      {profile.spiralTowerRun
-                        ? `螺旋の塔を再開 (${profile.spiralTowerRun.wins + 1}F)`
-                        : '螺旋の塔（本気NPC 5連戦）'}
-                    </button>
-                    <button className="btn btn-emerald" onClick={() => setMode('pvp')}>
-                      <Globe size={16} /> オンライン1vs1対戦
-                    </button>
-                    <button className="btn" onClick={() => setMode('shop')}>
-                      <PackageOpen size={16} /> パック開封 (
-                      {totalPackTickets > 0
-                        ? `🎟️${totalPackTickets}パック / ${profile.coins}コイン`
-                        : `${profile.coins}コイン`}
-                      )
-                    </button>
-                    <button className="btn" onClick={() => setMode('deck')}>
-                      <Layers size={16} /> デッキを組む
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      data-testid="home-settings-btn"
-                      onClick={() => setSettingsOpen(true)}
-                    >
-                      <Settings size={16} /> ⚙️ 設定
-                    </button>
-                  </div>
-                </div>
-
-                {/* Featured Signature Cards */}
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  <CardView card={CARD_MAP['red_u05']} />
-                  <CardView card={CARD_MAP['black_s05']} />
-                </div>
-              </div>
-
-              {/* 6 Classes Showcase */}
-              <h3 style={{ margin: '0 0 12px', fontSize: 16, color: '#cbd5e1' }}>
-                6大クラス ＆ 全{ALL_CARDS.length}種のカードプール
-              </h3>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-                  gap: 12,
-                }}
-              >
-                {BASE_COLORS.map((col) => {
-                  const meta = COLOR_META[col];
-                  const count = ALL_CARDS.filter((c) => c.color === col).length;
-                  return (
-                    <div
-                      key={col}
-                      className="glass-panel"
-                      style={{
-                        padding: 15,
-                        borderTop: `4px solid ${meta.hex}`,
-                        background: 'rgba(15,23,42,0.85)',
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          marginBottom: 6,
-                        }}
-                      >
-                        <strong style={{ color: meta.hex, fontSize: 15 }}>
-                          {meta.className}
-                        </strong>
-                        <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700 }}>
-                          {meta.label} / {count}種
-                        </span>
-                      </div>
-                      <p style={{ margin: 0, fontSize: 12, color: '#cbd5e1', lineHeight: 1.5 }}>
-                        {meta.role}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <HomeLobby
+              profile={profile}
+              pvpProfile={pvpProfile}
+              onboarding={onboarding}
+              welcomeGiftClaimed={welcomeGiftClaimed}
+              favoriteCardId={favoriteCardId}
+              onChangeFavoriteCard={handleChangeFavoriteCard}
+              onNavigate={(next) => setMode(next)}
+              onStartTutorial={startTutorialBattle}
+              onOpenGiftBox={() => setGiftBoxOpen(true)}
+              onDismissBeginnerGuide={() => updateOnboarding(dismissOnboardingGuide(onboarding))}
+              onReturnToTitle={handleReturnToTitle}
+            />
           )}
 
           {/* CPU LOBBY */}
@@ -1103,20 +955,33 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
                   <li><strong>⚖️ 踏み倒しメタ（白パッシブ）の解決順</strong>：相手がコストを踏み倒してユニットをバトル場に出したとき（OF・「蘇生する」・緑ソウル展開・桃山札リクルート・「インフェルノ・サモン」など全て対象）、<strong>① 登場時効果が発動する出し方（OF・蘇生）の場合はまず登場時効果を最後まで解決</strong>し、<strong>② その解決後に踏み倒しメタが発動して、そのユニットを持ち主の山札の下に送ります</strong>（「バトル場に出す」の場合は登場時効果が発動せずそのまま山札の下へ送られます／通常のコスト支払いプレイや、ユグドラのソウル軽減による通常プレイは対象外）。</li>
                 </ul>
 
-                <h3>7. 6大クラスの特徴</h3>
-                <ul>
+                <h3>7. 6大クラスの特徴 ＆ 全{ALL_CARDS.length}種のカードプール</h3>
+                <div
+                  className="rules-classes-grid"
+                  data-testid="rules-classes-showcase"
+                >
                   {BASE_COLORS.map((col) => {
                     const meta = COLOR_META[col];
+                    const count = ALL_CARDS.filter((c) => c.color === col).length;
                     return (
-                      <li key={col}>
-                        <strong style={{ color: meta.hex }}>
-                          {meta.className}（{meta.jpColor} / {meta.label}）
-                        </strong>
-                        ：{meta.role}
-                      </li>
+                      <div
+                        key={col}
+                        className="rules-class-card"
+                        style={{ borderTopColor: meta.hex }}
+                      >
+                        <div className="rules-class-card-head">
+                          <strong style={{ color: meta.hex, fontSize: 15 }}>
+                            {meta.className}
+                          </strong>
+                          <span className="rules-class-card-meta">
+                            {meta.jpColor} / {meta.label} · {count}種
+                          </span>
+                        </div>
+                        <p className="rules-class-card-role">{meta.role}</p>
+                      </div>
                     );
                   })}
-                </ul>
+                </div>
               </div>
             </div>
           )}
