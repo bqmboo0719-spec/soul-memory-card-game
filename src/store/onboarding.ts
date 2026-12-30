@@ -7,6 +7,7 @@ export const ONBOARDING_STORAGE_KEY = 'soul_energy_onboarding_v1';
 export interface OnboardingState {
   tutorialCompleted: boolean;
   tutorialCompletedAt: number | null;
+  tutorialSkipped: boolean;
   openedTenPack: boolean;
   guideDismissed: boolean;
 }
@@ -15,6 +16,7 @@ export function createDefaultOnboardingState(): OnboardingState {
   return {
     tutorialCompleted: false,
     tutorialCompletedAt: null,
+    tutorialSkipped: false,
     openedTenPack: false,
     guideDismissed: false,
   };
@@ -58,6 +60,7 @@ export function loadOnboardingState(
         Number.isFinite(parsed.tutorialCompletedAt)
           ? parsed.tutorialCompletedAt
           : null,
+      tutorialSkipped: Boolean(parsed.tutorialSkipped),
       openedTenPack: Boolean(parsed.openedTenPack),
       guideDismissed: Boolean(parsed.guideDismissed),
     };
@@ -93,6 +96,15 @@ export function markTutorialCompleted(
     },
     newlyCompleted: true,
   };
+}
+
+export function shouldAutoStartTutorial(state: OnboardingState): boolean {
+  return !state.tutorialCompleted && !state.tutorialSkipped;
+}
+
+export function markTutorialSkipped(state: OnboardingState): OnboardingState {
+  if (state.tutorialSkipped) return state;
+  return { ...state, tutorialSkipped: true };
 }
 
 export function markTenPackOpened(state: OnboardingState): OnboardingState {

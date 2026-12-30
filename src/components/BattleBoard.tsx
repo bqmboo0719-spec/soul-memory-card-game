@@ -86,6 +86,7 @@ interface BattleBoardProps {
   } | null;
   onAction: (action: GameAction) => void;
   onExit: () => void;
+  onSkipTutorial?: () => void;
   onRematch?: () => void;
 }
 
@@ -253,11 +254,16 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   connectionBanner,
   onAction,
   onExit,
+  onSkipTutorial,
   onRematch,
 }) => {
   const oppId = opponentOf(viewerId);
   const me = state.players[viewerId];
   const opp = state.players[oppId];
+
+  const [tutorialIntroOpen, setTutorialIntroOpen] = useState<boolean>(
+    Boolean(isTutorial && state.phase === 'mulligan' && !me.mulliganDone)
+  );
 
   const [hoveredCard, setHoveredCard] = useState<CardDef | null>(null);
   const [hoveredUnitRef, setHoveredUnitRef] = useState<{
@@ -610,6 +616,13 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
   useEffect(() => {
     setInspectZoneParked(false);
   }, [inspectZone]);
+
+  // Close tutorial intro automatically if match ends
+  useEffect(() => {
+    if (state.phase === 'gameover' && tutorialIntroOpen) {
+      setTutorialIntroOpen(false);
+    }
+  }, [state.phase, tutorialIntroOpen]);
 
   // Clear turn-pass confirmation if turn/phase/prompt changes
   useEffect(() => {
@@ -1325,12 +1338,16 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
           <TutorialOverlay
             state={state}
             viewerId={viewerId}
+            introOpen={tutorialIntroOpen}
+            onCloseIntro={() => setTutorialIntroOpen(false)}
+            onOpenIntro={() => setTutorialIntroOpen(true)}
+            onSkipTutorial={onSkipTutorial ?? onExit}
             onExitTutorial={() => {
               if (
                 state.phase === 'gameover' ||
                 window.confirm('チュートリアルを途中で終了してホームに戻りますか？')
               ) {
-                onExit();
+                (onSkipTutorial ?? onExit)();
               }
             }}
           />
@@ -2347,7 +2364,7 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
       {/* ================= MODALS ================= */}
 
       {/* 1. MULLIGAN MODAL */}
-      {state.phase === 'mulligan' && (
+      {state.phase === 'mulligan' && !(isTutorial && tutorialIntroOpen) && (
         <div className="modal-backdrop">
           <div className="modal-card">
             <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>
@@ -2361,6 +2378,12 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
               </div>
             ) : (
               <>
+                {isTutorial && (
+                  <div className="tutorial-mulligan-tip">
+                    🔰 <strong>チュートリアルヒント：</strong>
+                    最初は<strong>コスト1〜2の軽いカード</strong>や、ソウルに置きたい色のカードを残すのがおすすめ！
+                  </div>
+                )}
                 <p style={{ margin: '0 0 14px', fontSize: 13, color: '#94a3b8' }}>
                   山札に戻して引き直したいカードを好きな枚数（0〜5枚）クリックで選択してください（長押しで拡大）。
                   <br />
@@ -2405,13 +2428,22 @@ export const BattleBoard: React.FC<BattleBoardProps> = ({
                     );
                   })}
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <button className="btn btn-primary" onClick={handleConfirmMulligan}>
                     <Check size={15} />
                     {mulliganSelected.length === 0
                       ? 'このままキープして対戦開始'
                       : `${mulliganSelected.length}枚入れ替えて対戦開始`}
                   </button>
+                  {isTutorial && (
+                    <button
+                      type="button"
+                      className="btn tutorial-skip-btn"
+                      onClick={() => (onSkipTutorial ?? onExit)()}
+                    >
+                      チュートリアルをスキップしてホームへ
+                    </button>
+                  )}
                 </div>
               </>
             )}

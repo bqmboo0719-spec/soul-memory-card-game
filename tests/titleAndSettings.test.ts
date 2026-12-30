@@ -249,7 +249,7 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(markHtml).toContain('data-testid="game-logo-mark"');
   });
 
-  it('renders TitleScreen with SOUL ENERGY logo, GAME START button, Settings button, and version pill', () => {
+  it('renders TitleScreen with SOUL ENERGY logo, GAME START button, Settings button, version pill, and first-time tutorial hint', () => {
     const html = renderToStaticMarkup(
       React.createElement(TitleScreen, {
         onStart: () => {},
@@ -270,6 +270,17 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(html).toContain('テストプレイヤー');
     expect(html).not.toContain('SOUL MEMORY');
     expect(html).not.toContain('メモリー');
+
+    const firstTimeHtml = renderToStaticMarkup(
+      React.createElement(TitleScreen, {
+        onStart: () => {},
+        onOpenSettings: () => {},
+        isFirstTimePlayer: true,
+      })
+    );
+    expect(firstTimeHtml).toContain('初回プレイはチュートリアルバトルから始まります');
+    expect(firstTimeHtml).not.toContain('SOUL MEMORY');
+    expect(firstTimeHtml).not.toContain('メモリー');
   });
 
   it('renders SettingsModal with BGM/SE controls, gameplay toggles, return-to-title, and 2-step account deletion', () => {

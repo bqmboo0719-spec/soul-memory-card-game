@@ -12,6 +12,7 @@ export interface TitleScreenProps {
   playerName?: string;
   bgmMuted?: boolean;
   onToggleBgmMute?: () => void;
+  isFirstTimePlayer?: boolean;
 }
 
 interface EnergyParticle {
@@ -48,6 +49,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   playerName,
   bgmMuted = false,
   onToggleBgmMute,
+  isFirstTimePlayer = false,
 }) => {
   return (
     <main
@@ -135,8 +137,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <span className="title-start-jp">ゲームスタート</span>
             </span>
           </button>
-          <div className="title-start-hint">
-            クリックでサウンドを有効にしてホームへ進みます
+          <div className="title-start-hint" data-testid="title-start-hint">
+            {isFirstTimePlayer
+              ? '初回プレイはチュートリアルバトルから始まります（いつでもスキップ可）'
+              : 'クリックでサウンドを有効にしてホームへ進みます'}
           </div>
         </div>
 

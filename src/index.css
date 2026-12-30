@@ -7056,12 +7056,12 @@ button.ticket-pill:hover {
   background: linear-gradient(135deg, #22d3ee, #34d399);
 }
 
-/* Interactive Battle Tutorial Guide Bar */
+/* Interactive Battle Tutorial Guide Bar & Visual Primer */
 .tutorial-guide-bar {
   margin: 0 0 8px;
   padding: 9px 13px;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(49, 46, 129, 0.88), rgba(15, 23, 42, 0.92));
+  background: linear-gradient(135deg, rgba(49, 46, 129, 0.88), rgba(15, 23, 42, 0.94));
   border: 1px solid rgba(167, 139, 250, 0.58);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
@@ -7070,14 +7070,14 @@ button.ticket-pill:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   flex-wrap: wrap;
 }
 
 .tutorial-guide-left {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -7095,28 +7095,65 @@ button.ticket-pill:hover {
 }
 
 .tutorial-step-title {
-  font-size: 13.5px;
+  font-size: 13px;
   color: #fef08a;
+}
+
+.tutorial-live-return-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  background: rgba(14, 165, 233, 0.2);
+  color: #bae6fd;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tutorial-live-return-pill:hover {
+  background: rgba(14, 165, 233, 0.35);
+  color: #fff;
+}
+
+.tutorial-step-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tutorial-nav-arrow {
+  padding: 3px 8px;
+  font-size: 11px;
 }
 
 .tutorial-step-track {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .tutorial-step-dot {
   width: 22px;
   height: 22px;
+  padding: 0;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 10.5px;
   font-weight: 900;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.38);
   color: #94a3b8;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.tutorial-step-dot:hover {
+  transform: translateY(-1px);
+  border-color: rgba(253, 224, 71, 0.7);
+  color: #f8fafc;
 }
 
 .tutorial-step-dot.is-current {
@@ -7132,10 +7169,38 @@ button.ticket-pill:hover {
   color: #a7f3d0;
 }
 
+.tutorial-step-dot.is-viewing {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
 .tutorial-guide-controls {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tutorial-detail-toggle-btn {
+  border-color: rgba(253, 224, 71, 0.45);
+  background: rgba(250, 204, 21, 0.12);
+  color: #fef08a;
+}
+
+.tutorial-detail-toggle-btn:hover {
+  background: rgba(250, 204, 21, 0.22);
+}
+
+.tutorial-skip-btn {
+  border-color: rgba(148, 163, 184, 0.42);
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+}
+
+.tutorial-skip-btn:hover {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
 }
 
 .tutorial-guide-body {
@@ -7146,10 +7211,15 @@ button.ticket-pill:hover {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 11px;
+  padding: 9px 11px;
   border-radius: 9px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(253, 224, 71, 0.32);
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(253, 224, 71, 0.34);
+}
+
+.tutorial-hint-content {
+  flex: 1;
+  min-width: 0;
 }
 
 .tutorial-hint-main {
@@ -7160,10 +7230,337 @@ button.ticket-pill:hover {
 }
 
 .tutorial-hint-sub {
-  margin-top: 2px;
+  margin-top: 3px;
   font-size: 11.5px;
+  font-weight: 700;
   color: #bae6fd;
+  line-height: 1.45;
+}
+
+.tutorial-detail-panel {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tutorial-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.tutorial-badge-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+.tutorial-mini-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.tutorial-mini-pill.kind-cost {
+  background: radial-gradient(circle at 35% 30%, #38bdf8, #1d4ed8);
+  border: 1.5px solid #93c5fd;
+  color: #fff;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+}
+
+.tutorial-mini-pill.kind-soul {
+  background: rgba(239, 68, 68, 0.22);
+  border: 1.5px solid #ef4444;
+  color: #fecaca;
+}
+
+.tutorial-mini-pill.kind-power {
+  background: linear-gradient(135deg, #f59e0b, #b45309);
+  border: 1.5px solid #fde68a;
+  color: #fffbeb;
+}
+
+.tutorial-mini-pill.kind-haste {
+  background: rgba(244, 63, 94, 0.24);
+  border: 1.5px solid #fb7185;
+  color: #ffe4e6;
+}
+
+.tutorial-mini-pill.kind-blocker {
+  background: rgba(234, 179, 8, 0.24);
+  border: 1.5px solid #facc15;
+  color: #fef9c3;
+}
+
+.tutorial-mini-pill.kind-overflow {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.35), rgba(168, 85, 247, 0.35));
+  border: 1.5px solid #c084fc;
+  color: #f3e8ff;
+}
+
+.tutorial-badge-copy {
+  min-width: 0;
+}
+
+.tutorial-badge-label {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fef08a;
+  line-height: 1.3;
+}
+
+.tutorial-badge-desc {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.38;
+}
+
+.tutorial-energy-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, rgba(14, 165, 233, 0.2), rgba(15, 23, 42, 0.92) 50%, rgba(244, 63, 94, 0.24));
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  flex-wrap: wrap;
+}
+
+.tutorial-energy-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tutorial-energy-side.is-me .tutorial-energy-side-label {
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tutorial-energy-side.is-opp .tutorial-energy-side-label {
+  color: #fda4af;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.tutorial-energy-nums {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #e2e8f0;
+  letter-spacing: 0.06em;
+}
+
+.tutorial-energy-zero {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.24);
+  border: 1.5px solid #fde047;
+  color: #fef08a;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.tutorial-detail-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #e2e8f0;
+  line-height: 1.48;
+}
+
+.tutorial-mulligan-tip {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(49, 46, 129, 0.55);
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  color: #fef08a;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* Opening Welcome & Visual Rule Primer Card */
+.tutorial-welcome-backdrop {
+  z-index: 95;
+}
+
+.tutorial-welcome-card {
+  width: min(94vw, 760px);
+  max-height: 90vh;
+  overflow-y: auto;
+  border: 1px solid rgba(167, 139, 250, 0.62);
+  background: linear-gradient(155deg, rgba(24, 24, 62, 0.98), rgba(10, 15, 32, 0.98));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72), 0 0 36px rgba(139, 92, 246, 0.22);
+}
+
+.tutorial-welcome-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.tutorial-welcome-kicker {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #38bdf8;
+  margin-bottom: 4px;
+}
+
+.tutorial-welcome-title {
+  margin: 0;
+  font-size: 20px;
+  color: #fef08a;
+  line-height: 1.3;
+}
+
+.tutorial-welcome-sub {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.tutorial-primer-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.tutorial-primer-tab {
+  flex: 1 1 150px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.65);
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tutorial-primer-tab:hover {
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #f8fafc;
+}
+
+.tutorial-primer-tab.is-active {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.35), rgba(14, 165, 233, 0.28));
+  border-color: #a78bfa;
+  color: #fef08a;
+}
+
+.tutorial-primer-body {
+  padding: 13px 14px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tutorial-primer-page-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.tutorial-primer-lead {
+  margin: 0;
+  font-size: 12.5px;
+  color: #bae6fd;
+  line-height: 1.45;
+}
+
+.tutorial-quick-summary {
+  margin-top: 11px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 8px;
+}
+
+.tutorial-quick-chip {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.66);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tutorial-quick-chip strong {
+  font-size: 11.5px;
+  color: #fde047;
+}
+
+.tutorial-quick-chip span {
+  font-size: 11px;
+  color: #cbd5e1;
   line-height: 1.4;
+}
+
+.tutorial-welcome-footer {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tutorial-stepper-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tutorial-page-indicator {
+  font-size: 12px;
+  font-weight: 800;
+  color: #94a3b8;
+  min-width: 38px;
+  text-align: center;
+}
+
+.tutorial-welcome-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tutorial-start-live-btn {
+  padding: 9px 18px;
+  font-weight: 900;
 }
 
 

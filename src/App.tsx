@@ -63,8 +63,10 @@ import {
   loadOnboardingState,
   markTenPackOpened,
   markTutorialCompleted,
+  markTutorialSkipped,
   OnboardingState,
   saveOnboardingState,
+  shouldAutoStartTutorial,
   TUTORIAL_OPPONENT,
   TUTORIAL_PLAYER_DECK,
 } from './store/onboarding';
@@ -235,8 +237,31 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
 
   const handleStartFromTitle = () => {
     soundEngine.playUiClick();
+    if (shouldAutoStartTutorial(onboarding)) {
+      setMode('home');
+      startTutorialBattle();
+      return;
+    }
     soundEngine.setBgmMode('lobby');
     setMode('home');
+  };
+
+  const handleSkipTutorialToHome = () => {
+    soundEngine.playUiClick();
+    if (!onboarding.tutorialCompleted && !onboarding.tutorialSkipped) {
+      updateOnboarding(markTutorialSkipped(onboarding));
+    }
+    setCpuMatch(null);
+    setCpuError(null);
+    setMode('home');
+  };
+
+  const navigateFromTopNav = (nextMode: AppMode) => {
+    if (cpuMatch?.isTutorial && !onboarding.tutorialCompleted && !onboarding.tutorialSkipped) {
+      updateOnboarding(markTutorialSkipped(onboarding));
+    }
+    setCpuMatch(null);
+    setMode(nextMode);
   };
 
   const handleReturnToTitle = () => {
@@ -492,6 +517,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
           playerName={settings.playerName}
           bgmMuted={audioSettings.bgmMuted}
           onToggleBgmMute={() => soundEngine.toggleBgmMute()}
+          isFirstTimePlayer={shouldAutoStartTutorial(onboarding)}
         />
       ) : (
         <>
@@ -499,10 +525,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
           <header className="top-nav">
             <div
               className="brand-logo font-display"
-              onClick={() => {
-                setCpuMatch(null);
-                setMode('home');
-              }}
+              onClick={() => navigateFromTopNav('home')}
             >
               <GameLogo variant="compact" />
             </div>
@@ -510,10 +533,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
             <nav className="nav-tabs">
               <button
                 className={`nav-tab ${mode === 'home' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => {
-                  setCpuMatch(null);
-                  setMode('home');
-                }}
+                onClick={() => navigateFromTopNav('home')}
               >
                 <Home size={15} /> ホーム
               </button>
@@ -524,10 +544,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
                     ? 'active'
                     : ''
                 }`}
-                onClick={() => {
-                  setCpuMatch(null);
-                  setMode('cpu');
-                }}
+                onClick={() => navigateFromTopNav('cpu')}
               >
                 <Bot size={15} /> CPUバトル
               </button>
@@ -535,10 +552,7 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
                 className={`nav-tab nav-tab-tower ${
                   (mode === 'tower' && !cpuMatch) || Boolean(cpuMatch?.towerFloor) ? 'active' : ''
                 }`}
-                onClick={() => {
-                  setCpuMatch(null);
-                  setMode('tower');
-                }}
+                onClick={() => navigateFromTopNav('tower')}
               >
                 <Crown size={15} color="#fde047" /> 螺旋の塔
                 {profile.spiralTowerRun && (
@@ -547,37 +561,25 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
               </button>
               <button
                 className={`nav-tab ${mode === 'pvp' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => {
-                  setCpuMatch(null);
-                  setMode('pvp');
-                }}
+                onClick={() => navigateFromTopNav('pvp')}
               >
                 <Globe size={15} /> オンラインPvP
               </button>
               <button
                 className={`nav-tab ${mode === 'deck' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => {
-                  setCpuMatch(null);
-                  setMode('deck');
-                }}
+                onClick={() => navigateFromTopNav('deck')}
               >
                 <Layers size={15} /> デッキ構築
               </button>
               <button
                 className={`nav-tab ${mode === 'shop' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => {
-                  setCpuMatch(null);
-                  setMode('shop');
-                }}
+                onClick={() => navigateFromTopNav('shop')}
               >
                 <PackageOpen size={15} /> パックショップ
               </button>
               <button
                 className={`nav-tab ${mode === 'rules' && !cpuMatch ? 'active' : ''}`}
-                onClick={() => {
-                  setCpuMatch(null);
-                  setMode('rules');
-                }}
+                onClick={() => navigateFromTopNav('rules')}
               >
                 <BookOpen size={15} /> ルール
               </button>
@@ -712,12 +714,16 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
               ? () => startTutorialBattle()
               : () => startCpuBattle(cpuMatch.opponent, cpuMatch.playerDeck)
           }
+          onSkipTutorial={cpuMatch.isTutorial ? handleSkipTutorialToHome : undefined}
           onExit={() => {
             const wasTower = Boolean(cpuMatch.towerFloor);
             const wasTutorial = Boolean(cpuMatch.isTutorial);
             const shouldOpenGifts = Boolean(
               cpuMatch.isTutorial && cpuMatch.tutorialNewlyCompleted
             );
+            if (wasTutorial && !onboarding.tutorialCompleted && !onboarding.tutorialSkipped) {
+              updateOnboarding(markTutorialSkipped(onboarding));
+            }
             setCpuMatch(null);
             setMode(wasTower ? 'tower' : wasTutorial ? 'home' : 'cpu');
             if (shouldOpenGifts) {

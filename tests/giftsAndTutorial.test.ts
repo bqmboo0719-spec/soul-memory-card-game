@@ -6,7 +6,12 @@ import { App } from '../src/App';
 import { BattleBoard } from '../src/components/BattleBoard';
 import { GiftBoxModal } from '../src/components/GiftBoxModal';
 import { ShopView } from '../src/components/ShopView';
-import { computeTutorialProgress, TUTORIAL_STEPS } from '../src/components/TutorialOverlay';
+import {
+  computeTutorialProgress,
+  TUTORIAL_PRIMER_PAGES,
+  TUTORIAL_STEPS,
+  TutorialOverlay,
+} from '../src/components/TutorialOverlay';
 import {
   buyPackWithTicketOrCoins,
   createDefaultProfile,
@@ -36,11 +41,14 @@ import {
   loadOnboardingState,
   markTenPackOpened,
   markTutorialCompleted,
+  markTutorialSkipped,
   ONBOARDING_STORAGE_KEY,
   saveOnboardingState,
+  shouldAutoStartTutorial,
   TUTORIAL_OPPONENT,
   TUTORIAL_PLAYER_DECK,
 } from '../src/store/onboarding';
+import { clearAllAccountData } from '../src/store/settings';
 
 function makeSeededRng(seed = 20261229): () => number {
   let s = seed >>> 0;
@@ -244,7 +252,44 @@ describe('Tutorial Onboarding, Persistence & Reward Unlock', () => {
     expect(() => saveOnboardingState(updated)).not.toThrow();
   });
 
-  it('advances tutorial steps dynamically across live game engine actions', () => {
+  it('auto-starts tutorial for fresh players, stops after completion or skip, and resets cleanly on clearAllAccountData()', () => {
+    const storage = createMemoryStorage();
+    const fresh = createDefaultOnboardingState();
+
+    // Brand-new player should auto-enter tutorial
+    expect(fresh.tutorialCompleted).toBe(false);
+    expect(fresh.tutorialSkipped).toBe(false);
+    expect(shouldAutoStartTutorial(fresh)).toBe(true);
+
+    // Skipping tutorial marks tutorialSkipped = true and disables auto-start
+    const skipped = markTutorialSkipped(fresh);
+    expect(skipped.tutorialSkipped).toBe(true);
+    expect(shouldAutoStartTutorial(skipped)).toBe(false);
+    expect(markTutorialSkipped(skipped)).toBe(skipped); // idempotent
+
+    // Persists tutorialSkipped across storage
+    saveOnboardingState(skipped, storage);
+    expect(storage.getItem(ONBOARDING_STORAGE_KEY)).toContain('"tutorialSkipped":true');
+    const reloadedSkipped = loadOnboardingState(storage);
+    expect(reloadedSkipped.tutorialSkipped).toBe(true);
+    expect(shouldAutoStartTutorial(reloadedSkipped)).toBe(false);
+
+    // Completing tutorial also disables auto-start
+    const completed = markTutorialCompleted(fresh, 1700000020000).nextState;
+    expect(shouldAutoStartTutorial(completed)).toBe(false);
+    saveOnboardingState(completed, storage);
+    expect(shouldAutoStartTutorial(loadOnboardingState(storage))).toBe(false);
+
+    // Account deletion wipes onboarding so a newly reset account auto-starts tutorial again!
+    const removedKeys = clearAllAccountData(storage);
+    expect(removedKeys).toContain(ONBOARDING_STORAGE_KEY);
+    const afterDelete = loadOnboardingState(storage);
+    expect(afterDelete.tutorialCompleted).toBe(false);
+    expect(afterDelete.tutorialSkipped).toBe(false);
+    expect(shouldAutoStartTutorial(afterDelete)).toBe(true);
+  });
+
+  it('advances tutorial steps dynamically across live game engine actions (including auto turn pass & attack)', () => {
     let state = createInitialGameState({
       player0Name: '初心者',
       player1Name: TUTORIAL_OPPONENT.name,
@@ -254,17 +299,21 @@ describe('Tutorial Onboarding, Persistence & Reward Unlock', () => {
       skipShuffle: true,
     });
 
-    expect(TUTORIAL_STEPS).toHaveLength(6);
-    // Step 1: Mulligan
+    expect(TUTORIAL_STEPS).toHaveLength(7);
+    expect(TUTORIAL_PRIMER_PAGES).toHaveLength(3);
+
+    // Step 1: Welcome & Card Reading Primer (before closing intro)
     expect(computeTutorialProgress(state, 0).currentStep).toBe(1);
+    // Step 2: Mulligan (after intro closed)
+    expect(computeTutorialProgress(state, 0, { introCompleted: true }).currentStep).toBe(2);
 
     state = applyAction(state, { type: 'MULLIGAN', playerId: 0, returnInstanceIds: [] }).state;
     const cpuMulligan = chooseTutorialCpuAction(state, 1);
     expect(cpuMulligan?.type).toBe('MULLIGAN');
     state = applyAction(state, cpuMulligan!).state;
 
-    // Step 2: Soul Charge
-    expect(computeTutorialProgress(state, 0).currentStep).toBe(2);
+    // Step 3: Soul System (Soul Charge)
+    expect(computeTutorialProgress(state, 0).currentStep).toBe(3);
     const firstCard = state.players[0].hand[0];
     state = applyAction(state, {
       type: 'SOUL_CHARGE',
@@ -272,17 +321,45 @@ describe('Tutorial Onboarding, Persistence & Reward Unlock', () => {
       handInstanceId: firstCard.instanceId,
     }).state;
 
-    // Step 3: Play a card using Energy
-    expect(computeTutorialProgress(state, 0).currentStep).toBe(3);
-    const playable = state.players[0].hand.find((c) => c.cardId === 'red_u01') ?? state.players[0].hand[0];
+    // Step 4: Shared Energy (5-0-5) & Play a Unit
+    expect(computeTutorialProgress(state, 0).currentStep).toBe(4);
+    const playable =
+      state.players[0].hand.find((c) => c.cardId === 'red_u01') ?? state.players[0].hand[0];
     state = applyAction(state, {
       type: 'PLAY_CARD',
       playerId: 0,
       handInstanceId: playable.instanceId,
     }).state;
 
-    // Step 4: Turn End / Energy Seesaw
-    expect(computeTutorialProgress(state, 0).currentStep).toBe(4);
+    // Step 5: Turn End & Opponent Turn (handles auto turn pass when energy pushed < 0!)
+    const step5 = computeTutorialProgress(state, 0);
+    expect(step5.currentStep).toBe(5);
+    expect(step5.autoPassedTurn).toBe(true);
+    expect(step5.contextTip).toContain('自動で相手にターンが渡りました');
+
+    // Finish CPU Turn 2 so Turn 3 starts for Player 0
+    let guard = 0;
+    while (state.activePlayer === 1 && state.phase === 'main' && guard < 10) {
+      const act = chooseTutorialCpuAction(state, 1);
+      if (!act) break;
+      state = applyAction(state, act).state;
+      guard++;
+    }
+
+    // Step 6: Attack, Summoning Sickness, Tap, Blocker & Win Condition
+    expect(state.activePlayer).toBe(0);
+    expect(computeTutorialProgress(state, 0).currentStep).toBe(6);
+
+    // Declare direct attack with Turn 1 unit -> advances to Step 7 (Free Play & Victory)
+    const attacker = state.players[0].battlefield[0];
+    expect(attacker).toBeDefined();
+    state = applyAction(state, {
+      type: 'ATTACK',
+      playerId: 0,
+      attackerInstanceId: attacker.instanceId,
+      target: { kind: 'player' },
+    }).state;
+    expect(computeTutorialProgress(state, 0).currentStep).toBe(7);
   });
 });
 
@@ -352,7 +429,7 @@ describe('SSR Rendering: GiftBoxModal, ShopView with Tickets, Tutorial BattleBoa
     expect(html).not.toContain('メモリー');
   });
 
-  it('renders BattleBoard in isTutorial mode with non-blocking TutorialOverlay and zero errors', () => {
+  it('renders BattleBoard in isTutorial mode with Welcome Primer, Skip button, detailed rule explanations, and zero legacy strings', () => {
     const state = createInitialGameState({
       player0Name: 'プレイヤー',
       player1Name: TUTORIAL_OPPONENT.name,
@@ -371,16 +448,60 @@ describe('SSR Rendering: GiftBoxModal, ShopView with Tickets, Tutorial BattleBoa
         eventBadge: '📖 チュートリアル実践バトル（VS 指南役ルミナ）',
         onAction: () => {},
         onExit: () => {},
+        onSkipTutorial: () => {},
       })
     );
 
+    expect(html).toContain('data-testid="tutorial-welcome-modal"');
+    expect(html).toContain('SOUL ENERGY TCG チュートリアルへようこそ！');
+    expect(html).toContain('チュートリアルをスキップしてホームへ');
     expect(html).toContain('data-testid="tutorial-overlay"');
     expect(html).toContain('data-tutorial-step="1"');
-    expect(html).toContain('STEP 1：マリガン');
+    expect(html).toContain('コスト');
+    expect(html).toContain('ソウル必要条件');
+    expect(html).toContain('パワー');
+    expect(html).toContain('共有エナジー');
+    expect(html).toContain('相手にターンが渡る');
     expect(html).toContain('指南役ルミナ');
+    expect(html).toContain('📖 解説をたたむ');
+    expect(html).toContain('◀ 前へ');
+    expect(html).toContain('次へ ▶');
     expect(html).toContain('ガイドを隠す');
     expect(html).not.toContain('SOUL MEMORY');
     expect(html).not.toContain('メモリー');
+
+    // Verify dedicated Step 4 (Shared Energy & Turn-Pass) and Step 6 (Combat/Blocker/Win) SSR renderings
+    const step4Html = renderToStaticMarkup(
+      React.createElement(TutorialOverlay, {
+        state,
+        viewerId: 0,
+        introOpen: false,
+        initialStepView: 4,
+        onExitTutorial: () => {},
+        onSkipTutorial: () => {},
+      })
+    );
+    expect(step4Html).toContain('STEP 4：共有エナジー（5-0-5）＆ 相手にターンが渡る仕組み');
+    expect(step4Html).toContain('共有エナジーゲージ（5〜0〜5）');
+    expect(step4Html).toContain('自動で相手にターンが渡ります');
+    expect(step4Html).not.toContain('SOUL MEMORY');
+    expect(step4Html).not.toContain('メモリー');
+
+    const step6Html = renderToStaticMarkup(
+      React.createElement(TutorialOverlay, {
+        state,
+        viewerId: 0,
+        introOpen: false,
+        initialStepView: 6,
+        onExitTutorial: () => {},
+        onSkipTutorial: () => {},
+      })
+    );
+    expect(step6Html).toContain('召喚酔い');
+    expect(step6Html).toContain('ブロッカー');
+    expect(step6Html).toContain('相手ライフ40を0');
+    expect(step6Html).not.toContain('SOUL MEMORY');
+    expect(step6Html).not.toContain('メモリー');
   });
 
   it('renders App Home SSR cleanly with unread Gift Box badge, Beginner Guide Card, and Tutorial CTA', () => {
