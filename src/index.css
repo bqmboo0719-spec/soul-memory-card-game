@@ -4592,6 +4592,12 @@ button.table-pile:hover .pile-count-badge {
   transform: scale(1.04) rotate(-1deg);
 }
 
+.pack-foil-card.is-hover-sweeping {
+  cursor: ew-resize;
+  filter: brightness(1.1);
+  transform: translateY(-6px) scale(1.035);
+}
+
 .pack-foil-card.is-tearing {
   animation: none;
   pointer-events: none;
@@ -4599,13 +4605,14 @@ button.table-pile:hover .pile-count-badge {
 
 .pack-foil-top-strip {
   position: relative;
-  height: 56px;
+  height: 62px;
   flex-shrink: 0;
-  border-bottom: 2px dashed rgba(254, 240, 138, 0.72);
+  border-bottom: 2px dashed rgba(254, 240, 138, 0.78);
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
+  padding: 0 6px;
   z-index: 3;
   transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.42s ease;
 }
@@ -4631,22 +4638,118 @@ button.table-pile:hover .pile-count-badge {
 }
 
 .pack-tear-guide {
-  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: clamp(9px, 2.4vw, 10px);
   font-weight: 800;
   color: #fef08a;
-  letter-spacing: 0.04em;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
-  margin-top: 7px;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+  text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  margin-top: 8px;
+}
+
+.pack-tear-arrow {
+  display: inline-block;
+  color: #7dd3fc;
+  font-weight: 900;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+  animation: packGuideArrowSlide 1.45s ease-in-out infinite;
+}
+
+.pack-tear-cutline-glow {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.pack-tear-cutline-glow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -38%;
+  width: 38%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(56, 189, 248, 0.85),
+    rgba(254, 240, 138, 0.95),
+    #ffffff,
+    transparent
+  );
+  box-shadow: 0 0 10px rgba(254, 240, 138, 0.85), 0 0 14px rgba(56, 189, 248, 0.7);
+  animation: packCutlineGlide 2.2s ease-in-out infinite;
 }
 
 .pack-live-slash-line {
   position: absolute;
-  bottom: -2px;
+  bottom: -3px;
   left: 0;
-  height: 4px;
+  height: 5px;
   background: linear-gradient(90deg, #38bdf8, #fef08a, #ffffff);
   box-shadow: 0 0 14px #fef08a, 0 0 24px #38bdf8;
   border-radius: 999px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.pack-live-slash-line.is-rtl {
+  left: auto;
+  right: 0;
+  background: linear-gradient(270deg, #38bdf8, #fef08a, #ffffff);
+}
+
+.pack-live-slash-line::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: #ffffff;
+  box-shadow: 0 0 12px #ffffff, 0 0 20px #fef08a, 0 0 26px #38bdf8;
+}
+
+.pack-live-slash-line.is-rtl::after {
+  right: auto;
+  left: -4px;
+}
+
+.pack-foil-slash-trail {
+  position: absolute;
+  top: -12px;
+  left: -25%;
+  width: 150%;
+  height: 22px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.28) 28%,
+    rgba(254, 240, 138, 0.72) 52%,
+    rgba(255, 255, 255, 0.92) 66%,
+    transparent 100%
+  );
+  filter: blur(2px);
+  transform: rotate(-10deg) scaleX(calc(0.2 + var(--slash-progress, 0) * 0.95));
+  transform-origin: left center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.pack-foil-slash-trail.is-rtl {
+  transform: rotate(10deg) scaleX(calc(0.2 + var(--slash-progress, 0) * 0.95));
+  transform-origin: right center;
 }
 
 .pack-foil-body {
@@ -4835,10 +4938,19 @@ button.table-pile:hover .pile-count-badge {
   padding: 8px 18px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
   font-size: 13.5px;
   font-weight: 700;
   color: #e2e8f0;
+}
+
+.pack-reveal-swipe-arrow {
+  display: inline-block;
+  color: #7dd3fc;
+  font-weight: 900;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
+  animation: packGuideArrowSlide 1.45s ease-in-out infinite;
 }
 
 .pack-upgrade-banner {
@@ -4930,6 +5042,16 @@ button.table-pile:hover .pile-count-badge {
   padding: 22px 14px 16px;
 }
 
+.pack-card-fan.is-revealing {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pack-card-fan.is-swiping {
+  cursor: grabbing;
+}
+
 .pack-card-stage-slot {
   position: relative;
   display: flex;
@@ -5005,6 +5127,14 @@ button.table-pile:hover .pile-count-badge {
 
 .pack-flip-face.is-front {
   transform: rotateY(180deg);
+}
+
+.pack-flip-card:not(.is-flipped) .pack-flip-face.is-front {
+  pointer-events: none;
+}
+
+.pack-flip-card.is-flipped .pack-flip-face.is-back {
+  pointer-events: none;
 }
 
 /* Rarity Anticipation Auras on Face-Down Cards */
@@ -5443,6 +5573,35 @@ button.table-pile:hover .pile-count-badge {
   }
   100% {
     transform: translateX(-65%) rotate(8deg);
+  }
+}
+
+@keyframes packGuideArrowSlide {
+  0%,
+  100% {
+    transform: translateX(-2px);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+}
+
+@keyframes packCutlineGlide {
+  0% {
+    left: -38%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.95;
+  }
+  100% {
+    left: 105%;
+    opacity: 0;
   }
 }
 

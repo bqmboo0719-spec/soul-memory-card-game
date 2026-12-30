@@ -4,14 +4,24 @@ import { describe, expect, it } from 'vitest';
 import { ALL_CARDS } from '../shared/cards';
 import { soundEngine } from '../src/audio/sound';
 import {
+  CARD_HOVER_MOVE_THRESHOLD_PX,
+  CARD_REVEAL_SWEEP_GRACE_MS,
+  CardSlotHitBox,
+  collectSwipeFlipIndices,
   DEFAULT_UPGRADE_CHANCE,
+  evaluatePackHorizontalSweep,
+  findHitPackCardIndex,
   getDowngradedAuraRarity,
   getHighestRarity,
   getPackAuraMeta,
   OpeningPackItem,
+  PACK_DRAG_TEAR_THRESHOLD_PX,
+  PACK_HOVER_SWEEP_THRESHOLD_PX,
+  PACK_MOUNT_GRACE_MS,
   PackOpeningModal,
   playRarityFlipSfx,
   preparePackCardSlots,
+  shouldTriggerCardSweepFlip,
 } from '../src/components/PackOpeningModal';
 import { ShopView } from '../src/components/ShopView';
 import { SpiralTowerView } from '../src/components/SpiralTowerView';
@@ -176,7 +186,9 @@ describe('PackOpeningModal SSR Rendering Across All Stages', () => {
 
     expect(html).toContain('data-pack-stage="sealed"');
     expect(html).toContain('ソウルエナジー基本パック');
-    expect(html).toContain('スワイプまたはクリックで開封');
+    expect(html).toContain('横にスワイプ／なぞって開封（クリックも可）');
+    expect(html).toContain('pack-tear-arrow');
+    expect(html).toContain('pack-tear-cutline-glow');
     expect(html).toContain('開封する / スラッシュ！');
     expect(html).toContain('スキップ（一気に結果を見る）');
     expect(html).not.toContain('SOUL MEMORY');
@@ -198,6 +210,10 @@ describe('PackOpeningModal SSR Rendering Across All Stages', () => {
 
     expect(html).toContain('data-pack-stage="revealing"');
     expect(html).toContain('data-card-back="true"');
+    expect(html).toContain('カードを横にスワイプ・マウスでなぞって連続開封！');
+    for (let idx = 0; idx < 5; idx++) {
+      expect(html).toContain(`data-pack-card-index="${idx}"`);
+    }
     expect(html).toContain('aura-c');
     expect(html).toContain('aura-r');
     expect(html).toContain('aura-sr');
@@ -308,6 +324,213 @@ describe('PackOpeningModal SSR Rendering Across All Stages', () => {
     expect(tenBatchHtml.match(/pack-batch-card-item/g)?.length).toBe(50);
     expect(tenBatchHtml).not.toContain('SOUL MEMORY');
     expect(tenBatchHtml).not.toContain('メモリー');
+  });
+});
+
+describe('Pack Opening Horizontal Swipe & Mouse-Over Gesture Helpers', () => {
+  it('blocks stationary or premature mouse-over pack tear during the mount grace window and triggers cleanly at >= 55px horizontal sweep', () => {
+    // 1. Inside mount grace window (< 350ms): stationary or moving cursor must NOT anchor or trigger tear
+    const earlyHover = evaluatePackHorizontalSweep({
+      mode: 'hover',
+      anchorX: null,
+      anchorY: null,
+      clientX: 200,
+      clientY: 180,
+      elapsedSinceStageEnterMs: PACK_MOUNT_GRACE_MS - 1,
+    });
+    expect(earlyHover.anchorX).toBeNull();
+    expect(earlyHover.triggered).toBe(false);
+    expect(earlyHover.progress).toBe(0);
+
+    // 2. After grace window: first pointer move sets anchor without triggering
+    const anchored = evaluatePackHorizontalSweep({
+      mode: 'hover',
+      anchorX: null,
+      anchorY: null,
+      clientX: 200,
+      clientY: 180,
+      elapsedSinceStageEnterMs: PACK_MOUNT_GRACE_MS + 10,
+    });
+    expect(anchored.anchorX).toBe(200);
+    expect(anchored.anchorY).toBe(180);
+    expect(anchored.triggered).toBe(false);
+    expect(anchored.progress).toBe(0);
+
+    // 3. Partial horizontal hover movement (< 55px) reports progress without tearing
+    const partialHover = evaluatePackHorizontalSweep({
+      mode: 'hover',
+      anchorX: anchored.anchorX,
+      anchorY: anchored.anchorY,
+      clientX: 200 + PACK_HOVER_SWEEP_THRESHOLD_PX - 15,
+      clientY: 184,
+      elapsedSinceStageEnterMs: PACK_MOUNT_GRACE_MS + 80,
+    });
+    expect(partialHover.triggered).toBe(false);
+    expect(partialHover.direction).toBe('ltr');
+    expect(partialHover.progress).toBeGreaterThan(0.5);
+    expect(partialHover.progress).toBeLessThan(1);
+
+    // 4. Horizontal mouse sweep >= 55px triggers pack tear (both LTR and RTL)
+    const ltrSweep = evaluatePackHorizontalSweep({
+      mode: 'hover',
+      anchorX: anchored.anchorX,
+      anchorY: anchored.anchorY,
+      clientX: 200 + PACK_HOVER_SWEEP_THRESHOLD_PX,
+      clientY: 186,
+      elapsedSinceStageEnterMs: PACK_MOUNT_GRACE_MS + 120,
+    });
+    expect(ltrSweep.triggered).toBe(true);
+    expect(ltrSweep.direction).toBe('ltr');
+    expect(ltrSweep.progress).toBe(1);
+
+    const rtlSweep = evaluatePackHorizontalSweep({
+      mode: 'hover',
+      anchorX: 300,
+      anchorY: 180,
+      clientX: 300 - PACK_HOVER_SWEEP_THRESHOLD_PX - 5,
+      clientY: 182,
+      elapsedSinceStageEnterMs: PACK_MOUNT_GRACE_MS + 140,
+    });
+    expect(rtlSweep.triggered).toBe(true);
+    expect(rtlSweep.direction).toBe('rtl');
+    expect(rtlSweep.progress).toBe(1);
+
+    // 5. Predominantly vertical hover movement re-anchors cleanly without accidental tear
+    const verticalDrift = evaluatePackHorizontalSweep({
+      mode: 'hover',
+      anchorX: 200,
+      anchorY: 100,
+      clientX: 212,
+      clientY: 220,
+      elapsedSinceStageEnterMs: PACK_MOUNT_GRACE_MS + 200,
+    });
+    expect(verticalDrift.triggered).toBe(false);
+    expect(verticalDrift.progress).toBe(0);
+    expect(verticalDrift.anchorX).toBe(212);
+    expect(verticalDrift.anchorY).toBe(220);
+
+    // 6. Explicit drag / touch swipe triggers at >= 48px even right after mount
+    const shortDrag = evaluatePackHorizontalSweep({
+      mode: 'drag',
+      anchorX: 150,
+      anchorY: 200,
+      clientX: 150 + PACK_DRAG_TEAR_THRESHOLD_PX - 1,
+      clientY: 202,
+      elapsedSinceStageEnterMs: 20,
+    });
+    expect(shortDrag.triggered).toBe(false);
+    expect(shortDrag.moved).toBe(true);
+
+    const fullDrag = evaluatePackHorizontalSweep({
+      mode: 'drag',
+      anchorX: 150,
+      anchorY: 200,
+      clientX: 150 + PACK_DRAG_TEAR_THRESHOLD_PX,
+      clientY: 204,
+      elapsedSinceStageEnterMs: 20,
+    });
+    expect(fullDrag.triggered).toBe(true);
+    expect(fullDrag.progress).toBe(1);
+  });
+
+  it('guards Stage 2 card hover flips with the reveal grace window and collects unflipped touch/pointer swipe hit indices cleanly', () => {
+    // 1. Hover within reveal grace window (< 450ms) does NOT flip a face-down card
+    expect(
+      shouldTriggerCardSweepFlip({
+        mode: 'hover',
+        cardIndex: 2,
+        revealed: false,
+        upgrading: false,
+        elapsedSinceRevealMs: CARD_REVEAL_SWEEP_GRACE_MS - 1,
+      })
+    ).toBe(false);
+
+    // 2. Stationary mouse hover after grace window with insufficient travel does NOT flip
+    expect(
+      shouldTriggerCardSweepFlip({
+        mode: 'hover',
+        cardIndex: 2,
+        revealed: false,
+        upgrading: false,
+        elapsedSinceRevealMs: CARD_REVEAL_SWEEP_GRACE_MS + 50,
+        horizontalTravelPx: CARD_HOVER_MOVE_THRESHOLD_PX - 2,
+        minHoverTravelPx: CARD_HOVER_MOVE_THRESHOLD_PX,
+      })
+    ).toBe(false);
+
+    // 3. Hover enter or glide after grace window flips unflipped card
+    expect(
+      shouldTriggerCardSweepFlip({
+        mode: 'hover',
+        cardIndex: 2,
+        revealed: false,
+        upgrading: false,
+        elapsedSinceRevealMs: CARD_REVEAL_SWEEP_GRACE_MS,
+      })
+    ).toBe(true);
+
+    // 4. Already-revealed or upgrading cards NEVER trigger hover or swipe flip
+    expect(
+      shouldTriggerCardSweepFlip({
+        mode: 'hover',
+        cardIndex: 1,
+        revealed: true,
+        upgrading: false,
+        elapsedSinceRevealMs: 2000,
+      })
+    ).toBe(false);
+    expect(
+      shouldTriggerCardSweepFlip({
+        mode: 'swipe',
+        cardIndex: 3,
+        revealed: false,
+        upgrading: true,
+        elapsedSinceRevealMs: 2000,
+      })
+    ).toBe(false);
+
+    // 5. Touch/pointer continuous horizontal swipe across 5 card hit boxes
+    const boxes: CardSlotHitBox[] = [0, 1, 2, 3, 4].map((index) => ({
+      index,
+      left: 40 + index * 160,
+      right: 182 + index * 160,
+      top: 160,
+      bottom: 358,
+    }));
+
+    expect(findHitPackCardIndex(100, 240, boxes)).toBe(0);
+    expect(findHitPackCardIndex(190, 240, boxes)).toBeNull(); // gap between card 0 & 1
+    expect(findHitPackCardIndex(720, 240, boxes)).toBe(4);
+
+    // Suppose card 1 is already revealed and card 3 is currently upgrading:
+    // Swiping left-to-right across all 5 cards flips ONLY unflipped cards [0, 2, 4] without duplicates
+    const slotStates = [
+      { revealed: false, upgrading: false },
+      { revealed: true, upgrading: false },
+      { revealed: false, upgrading: false },
+      { revealed: false, upgrading: true },
+      { revealed: false, upgrading: false },
+    ];
+    const ltrPath = [
+      { x: 60, y: 240 },
+      { x: 110, y: 240 }, // same card 0
+      { x: 240, y: 240 }, // card 1 (already revealed -> skipped)
+      { x: 400, y: 240 }, // card 2
+      { x: 560, y: 240 }, // card 3 (upgrading -> skipped)
+      { x: 720, y: 240 }, // card 4
+    ];
+    expect(collectSwipeFlipIndices(ltrPath, boxes, slotStates)).toEqual([0, 2, 4]);
+
+    // Swiping right-to-left across all unflipped cards produces exact reverse sequence [4, 3, 2, 1, 0]
+    const allFacedown = [0, 1, 2, 3, 4].map(() => ({ revealed: false, upgrading: false }));
+    const rtlPath = [
+      { x: 730, y: 250 },
+      { x: 580, y: 250 },
+      { x: 420, y: 250 },
+      { x: 260, y: 250 },
+      { x: 100, y: 250 },
+    ];
+    expect(collectSwipeFlipIndices(rtlPath, boxes, allFacedown)).toEqual([4, 3, 2, 1, 0]);
   });
 });
 

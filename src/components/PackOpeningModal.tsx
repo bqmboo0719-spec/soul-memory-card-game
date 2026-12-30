@@ -54,6 +54,189 @@ export interface PackAuraMeta {
 
 export const DEFAULT_UPGRADE_CHANCE = 0.3;
 
+export const PACK_DRAG_TEAR_THRESHOLD_PX = 48;
+export const PACK_HOVER_SWEEP_THRESHOLD_PX = 55;
+export const PACK_MOUNT_GRACE_MS = 350;
+export const CARD_REVEAL_SWEEP_GRACE_MS = 450;
+export const CARD_HOVER_MOVE_THRESHOLD_PX = 10;
+
+export type PackSweepMode = 'drag' | 'hover';
+export type PackSweepDirection = 'ltr' | 'rtl';
+
+export interface PackSweepInput {
+  mode: PackSweepMode;
+  anchorX: number | null;
+  anchorY: number | null;
+  clientX: number;
+  clientY: number;
+  elapsedSinceStageEnterMs: number;
+  graceMs?: number;
+  thresholdPx?: number;
+}
+
+export interface PackSweepEvaluation {
+  anchorX: number | null;
+  anchorY: number | null;
+  direction: PackSweepDirection;
+  progress: number;
+  triggered: boolean;
+  moved: boolean;
+}
+
+/**
+ * Pure gesture evaluator for Stage 1 sealed pack horizontal swipe & mouse-over cursor sweep.
+ * - In 'hover' mode, ignores movement during the mount grace window (~350ms) so an already-stationary
+ *   cursor never accidentally tears open the pack on mount or when advancing to the next pack.
+ * - Re-anchors smoothly on vertical-only hover drift so sweeping horizontally afterward feels effortless.
+ */
+export function evaluatePackHorizontalSweep(input: PackSweepInput): PackSweepEvaluation {
+  const { mode, anchorX, anchorY, clientX, clientY, elapsedSinceStageEnterMs } = input;
+  const graceMs = input.graceMs ?? PACK_MOUNT_GRACE_MS;
+  const thresholdPx =
+    input.thresholdPx ??
+    (mode === 'drag' ? PACK_DRAG_TEAR_THRESHOLD_PX : PACK_HOVER_SWEEP_THRESHOLD_PX);
+
+  if (mode === 'hover' && elapsedSinceStageEnterMs < graceMs) {
+    return {
+      anchorX: null,
+      anchorY: null,
+      direction: 'ltr',
+      progress: 0,
+      triggered: false,
+      moved: false,
+    };
+  }
+
+  if (anchorX === null || anchorY === null) {
+    return {
+      anchorX: clientX,
+      anchorY: clientY,
+      direction: 'ltr',
+      progress: mode === 'drag' ? 0.08 : 0,
+      triggered: false,
+      moved: false,
+    };
+  }
+
+  const signedDx = clientX - anchorX;
+  const absDx = Math.abs(signedDx);
+  const absDy = Math.abs(clientY - anchorY);
+  const direction: PackSweepDirection = signedDx < 0 ? 'rtl' : 'ltr';
+  const moved = absDx > 8 || absDy > 8;
+
+  // In hover mode, predominantly vertical movement re-anchors cleanly without false triggers
+  if (mode === 'hover' && absDy > absDx * 1.35 && absDx < thresholdPx) {
+    return {
+      anchorX: clientX,
+      anchorY: clientY,
+      direction,
+      progress: 0,
+      triggered: false,
+      moved: false,
+    };
+  }
+
+  const rawRatio = thresholdPx > 0 ? absDx / thresholdPx : 1;
+  const progress = Math.min(1, Math.max(mode === 'drag' ? 0.08 : 0, rawRatio));
+  const triggered = absDx >= thresholdPx;
+
+  return {
+    anchorX,
+    anchorY,
+    direction,
+    progress,
+    triggered,
+    moved,
+  };
+}
+
+export type CardSweepMode = 'hover' | 'swipe';
+
+export interface CardSweepFlipInput {
+  mode: CardSweepMode;
+  cardIndex: number;
+  revealed: boolean;
+  upgrading: boolean;
+  elapsedSinceRevealMs: number;
+  graceMs?: number;
+  horizontalTravelPx?: number;
+  minHoverTravelPx?: number;
+}
+
+/**
+ * Pure eligibility check for Stage 2 card flip via mouse-over sweep or touch/drag horizontal swipe.
+ * - Never triggers on already-revealed or currently-upgrading cards.
+ * - In 'hover' mode, waits for the brief reveal grace window (~450ms) so players enjoy rarity auras
+ *   and a stationary cursor over the center card never instant-flips unintentionally.
+ */
+export function shouldTriggerCardSweepFlip(input: CardSweepFlipInput): boolean {
+  const { mode, cardIndex, revealed, upgrading, elapsedSinceRevealMs, horizontalTravelPx } = input;
+  if (cardIndex < 0 || revealed || upgrading) return false;
+
+  const graceMs = input.graceMs ?? CARD_REVEAL_SWEEP_GRACE_MS;
+  if (mode === 'hover') {
+    if (elapsedSinceRevealMs < graceMs) return false;
+    if (
+      typeof horizontalTravelPx === 'number' &&
+      horizontalTravelPx < (input.minHoverTravelPx ?? 0)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export interface CardSlotHitBox {
+  index: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Hit-tests a pointer/touch point against card slot bounding boxes and returns the hit card index.
+ */
+export function findHitPackCardIndex(
+  clientX: number,
+  clientY: number,
+  boxes: ReadonlyArray<CardSlotHitBox>
+): number | null {
+  for (const box of boxes) {
+    if (
+      clientX >= box.left &&
+      clientX <= box.right &&
+      clientY >= box.top &&
+      clientY <= box.bottom
+    ) {
+      return box.index;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves the ordered, deduplicated list of unflipped card indices hit along a swipe path.
+ */
+export function collectSwipeFlipIndices(
+  points: ReadonlyArray<{ x: number; y: number }>,
+  boxes: ReadonlyArray<CardSlotHitBox>,
+  slots: ReadonlyArray<Pick<PackCardSlotState, 'revealed' | 'upgrading'>>
+): number[] {
+  const seen = new Set<number>();
+  const flipped: number[] = [];
+  for (const pt of points) {
+    const idx = findHitPackCardIndex(pt.x, pt.y, boxes);
+    if (idx === null || seen.has(idx)) continue;
+    const slot = slots[idx];
+    if (!slot || slot.revealed || slot.upgrading) continue;
+    seen.add(idx);
+    flipped.push(idx);
+  }
+  return flipped;
+}
+
 export const RARITY_RANK: Record<Rarity, number> = {
   C: 0,
   R: 1,
@@ -220,13 +403,39 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
 
   const [zoomedItem, setZoomedItem] = useState<PackResultCard | null>(null);
   const [slashProgress, setSlashProgress] = useState<number>(0);
+  const [slashDirection, setSlashDirection] = useState<PackSweepDirection>('ltr');
   const [isDraggingPack, setIsDraggingPack] = useState<boolean>(false);
+  const [isHoverSweepingPack, setIsHoverSweepingPack] = useState<boolean>(false);
+  const [isSwipingCards, setIsSwipingCards] = useState<boolean>(false);
   const [stageFlashRarity, setStageFlashRarity] = useState<Rarity | 'upgrade' | null>(null);
   const [isRevealingAll, setIsRevealingAll] = useState<boolean>(false);
 
   const timersRef = useRef<number[]>([]);
   const dragStartRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const hoverSweepRef = useRef<{ x: number; y: number } | null>(null);
   const suppressNextPackClickRef = useRef<boolean>(false);
+  const sealedEnteredAtRef = useRef<number>(Date.now());
+  const revealEnteredAtRef = useRef<number>(Date.now());
+  const slotsRef = useRef<PackCardSlotState[]>(slots);
+  slotsRef.current = slots;
+
+  const flippedIndicesRef = useRef<Set<number>>(
+    new Set(
+      slots
+        .map((s, idx) => (s.revealed || s.upgrading ? idx : -1))
+        .filter((idx) => idx >= 0)
+    )
+  );
+  const cardFanRef = useRef<HTMLDivElement | null>(null);
+  const cardHoverPosRef = useRef<{ x: number; y: number } | null>(null);
+  const cardSwipeActiveRef = useRef<boolean>(false);
+  const cardSwipeStartRef = useRef<{
+    x: number;
+    y: number;
+    startCardIndex: number | null;
+  } | null>(null);
+  const cardSwipeMovedRef = useRef<boolean>(false);
+  const suppressNextCardClickRef = useRef<boolean>(false);
 
   const clearAllTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -249,6 +458,26 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
       clearAllTimers();
     };
   }, [clearAllTimers]);
+
+  // Reset stage-entry timestamps & gesture tracking whenever stage or active pack changes
+  useEffect(() => {
+    if (stage === 'sealed') {
+      sealedEnteredAtRef.current = Date.now();
+      dragStartRef.current = null;
+      hoverSweepRef.current = null;
+      setIsDraggingPack(false);
+      setIsHoverSweepingPack(false);
+      setSlashProgress(0);
+      setSlashDirection('ltr');
+    } else if (stage === 'revealing') {
+      revealEnteredAtRef.current = Date.now();
+      cardHoverPosRef.current = null;
+      cardSwipeActiveRef.current = false;
+      cardSwipeStartRef.current = null;
+      cardSwipeMovedRef.current = false;
+      setIsSwipingCards(false);
+    }
+  }, [stage, currentPackIndex]);
 
   // Escape key closes zoom overlay cleanly
   useEffect(() => {
@@ -281,7 +510,10 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   const handleTearPack = useCallback(() => {
     if (stage !== 'sealed') return;
     clearAllTimers();
+    dragStartRef.current = null;
+    hoverSweepRef.current = null;
     setIsDraggingPack(false);
+    setIsHoverSweepingPack(false);
     setSlashProgress(1);
     setStage('tearing');
     soundEngine.playPackTear();
@@ -292,9 +524,11 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
     }, 520);
   }, [stage, clearAllTimers, scheduleTimer]);
 
-  // Drag / Swipe across the sealed pack foil to slice open
+  // Drag / Touch-Swipe & Mouse-Over Sweep across the sealed pack foil to slice open
   const handlePackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (stage !== 'sealed') return;
+    hoverSweepRef.current = null;
+    setIsHoverSweepingPack(false);
     dragStartRef.current = { x: e.clientX, y: e.clientY, moved: false };
     setIsDraggingPack(true);
     setSlashProgress(0.08);
@@ -306,18 +540,71 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   };
 
   const handlePackPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (stage !== 'sealed' || !dragStartRef.current) return;
-    const dx = Math.abs(e.clientX - dragStartRef.current.x);
-    const dy = Math.abs(e.clientY - dragStartRef.current.y);
-    if (dx > 8 || dy > 8) {
-      dragStartRef.current.moved = true;
+    if (stage !== 'sealed') return;
+    const elapsedMs = Date.now() - sealedEnteredAtRef.current;
+
+    // 1. Active pointer drag / touch horizontal swipe
+    if (dragStartRef.current) {
+      const res = evaluatePackHorizontalSweep({
+        mode: 'drag',
+        anchorX: dragStartRef.current.x,
+        anchorY: dragStartRef.current.y,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        elapsedSinceStageEnterMs: elapsedMs,
+      });
+      if (res.moved) {
+        dragStartRef.current.moved = true;
+      }
+      setSlashDirection(res.direction);
+      setSlashProgress(res.progress);
+      if (res.triggered) {
+        dragStartRef.current = null;
+        suppressNextPackClickRef.current = true;
+        handleTearPack();
+      }
+      return;
     }
-    const ratio = Math.min(1, dx / 54);
-    setSlashProgress(Math.max(0.08, ratio));
-    if (dx >= 48) {
-      dragStartRef.current = null;
-      suppressNextPackClickRef.current = true;
-      handleTearPack();
+
+    // 2. Mouse-over horizontal cursor sweep (no button held down!)
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      const res = evaluatePackHorizontalSweep({
+        mode: 'hover',
+        anchorX: hoverSweepRef.current?.x ?? null,
+        anchorY: hoverSweepRef.current?.y ?? null,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        elapsedSinceStageEnterMs: elapsedMs,
+      });
+      hoverSweepRef.current =
+        res.anchorX !== null && res.anchorY !== null
+          ? { x: res.anchorX, y: res.anchorY }
+          : null;
+
+      if (res.progress > 0.04) {
+        setIsHoverSweepingPack(true);
+        setSlashDirection(res.direction);
+        setSlashProgress(res.progress);
+      } else {
+        setIsHoverSweepingPack(false);
+        setSlashProgress(0);
+      }
+
+      if (res.triggered) {
+        hoverSweepRef.current = null;
+        setIsHoverSweepingPack(false);
+        suppressNextPackClickRef.current = true;
+        handleTearPack();
+      }
+    }
+  };
+
+  const handlePackPointerLeave = () => {
+    if (dragStartRef.current) return;
+    hoverSweepRef.current = null;
+    setIsHoverSweepingPack(false);
+    if (stage === 'sealed') {
+      setSlashProgress(0);
     }
   };
 
@@ -336,9 +623,11 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
   // Flip a single card (handles 昇格演出 surprise if willUpgrade is true!)
   const flipSingleCard = useCallback(
     (idx: number) => {
-      if (stage !== 'revealing') return;
-      const target = slots[idx];
+      if (stage !== 'revealing' || isRevealingAll) return;
+      if (flippedIndicesRef.current.has(idx)) return;
+      const target = slotsRef.current[idx];
       if (!target || target.revealed || target.upgrading) return;
+      flippedIndicesRef.current.add(idx);
 
       const finishReveal = (didUpgrade: boolean) => {
         playRarityFlipSfx(target.trueRarity);
@@ -386,8 +675,185 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
         finishReveal(false);
       }
     },
-    [stage, slots, scheduleTimer, triggerStageFlash]
+    [stage, isRevealingAll, scheduleTimer, triggerStageFlash]
   );
+
+  // Hit-test a screen point against Stage 2 card slots (elementFromPoint + bounding-rect fallback)
+  const resolveCardIndexAtPoint = useCallback((clientX: number, clientY: number): number | null => {
+    if (typeof document !== 'undefined' && typeof document.elementFromPoint === 'function') {
+      const hitEl = document.elementFromPoint(clientX, clientY);
+      const slotEl = hitEl?.closest?.('[data-pack-card-index]') as HTMLElement | null;
+      const rawIdx = slotEl?.getAttribute('data-pack-card-index');
+      if (rawIdx !== null && rawIdx !== undefined) {
+        const parsed = Number.parseInt(rawIdx, 10);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+    }
+
+    const fanEl = cardFanRef.current;
+    if (!fanEl) return null;
+    const slotNodes = fanEl.querySelectorAll<HTMLElement>('[data-pack-card-index]');
+    const boxes: CardSlotHitBox[] = [];
+    slotNodes.forEach((node) => {
+      const raw = node.getAttribute('data-pack-card-index');
+      const idx = raw !== null ? Number.parseInt(raw, 10) : Number.NaN;
+      if (Number.isNaN(idx)) return;
+      const rect = node.getBoundingClientRect();
+      boxes.push({
+        index: idx,
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      });
+    });
+    return findHitPackCardIndex(clientX, clientY, boxes);
+  }, []);
+
+  const flipCardIfSwipeEligible = useCallback(
+    (cardIndex: number | null) => {
+      if (cardIndex === null || stage !== 'revealing') return;
+      const slot = slotsRef.current[cardIndex];
+      if (!slot) return;
+      const eligible = shouldTriggerCardSweepFlip({
+        mode: 'swipe',
+        cardIndex,
+        revealed: slot.revealed,
+        upgrading: slot.upgrading,
+        elapsedSinceRevealMs: Date.now() - revealEnteredAtRef.current,
+      });
+      if (eligible) {
+        flipSingleCard(cardIndex);
+      }
+    },
+    [stage, flipSingleCard]
+  );
+
+  // Stage 2: Mouse-over sweep flip on individual face-down cards
+  const handleCardSlotPointerEnter = (idx: number, e: React.PointerEvent<HTMLDivElement>) => {
+    if (stage !== 'revealing' || e.pointerType !== 'mouse') return;
+    const slot = slotsRef.current[idx];
+    if (!slot || slot.revealed || slot.upgrading) return;
+
+    const elapsedMs = Date.now() - revealEnteredAtRef.current;
+    if (
+      shouldTriggerCardSweepFlip({
+        mode: 'hover',
+        cardIndex: idx,
+        revealed: slot.revealed,
+        upgrading: slot.upgrading,
+        elapsedSinceRevealMs: elapsedMs,
+      })
+    ) {
+      flipSingleCard(idx);
+    }
+  };
+
+  const handleCardSlotPointerMove = (idx: number, e: React.PointerEvent<HTMLDivElement>) => {
+    if (stage !== 'revealing' || e.pointerType !== 'mouse' || e.buttons !== 0) return;
+    const slot = slotsRef.current[idx];
+    if (!slot || slot.revealed || slot.upgrading) return;
+
+    const elapsedMs = Date.now() - revealEnteredAtRef.current;
+    if (elapsedMs < CARD_REVEAL_SWEEP_GRACE_MS) return;
+
+    if (!cardHoverPosRef.current) {
+      cardHoverPosRef.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
+
+    const travelX = Math.abs(e.clientX - cardHoverPosRef.current.x);
+    if (
+      shouldTriggerCardSweepFlip({
+        mode: 'hover',
+        cardIndex: idx,
+        revealed: slot.revealed,
+        upgrading: slot.upgrading,
+        elapsedSinceRevealMs: elapsedMs,
+        horizontalTravelPx: travelX,
+        minHoverTravelPx: CARD_HOVER_MOVE_THRESHOLD_PX,
+      })
+    ) {
+      cardHoverPosRef.current = { x: e.clientX, y: e.clientY };
+      flipSingleCard(idx);
+    }
+  };
+
+  const handleCardSlotPointerLeave = () => {
+    cardHoverPosRef.current = null;
+  };
+
+  // Stage 2: Continuous touch / pointer-drag horizontal swipe across the 5-card row
+  const beginCardSwipe = (clientX: number, clientY: number) => {
+    if (stage !== 'revealing') return;
+    cardSwipeActiveRef.current = true;
+    cardSwipeMovedRef.current = false;
+    cardSwipeStartRef.current = {
+      x: clientX,
+      y: clientY,
+      startCardIndex: resolveCardIndexAtPoint(clientX, clientY),
+    };
+  };
+
+  const moveCardSwipe = (clientX: number, clientY: number) => {
+    if (stage !== 'revealing' || !cardSwipeActiveRef.current || !cardSwipeStartRef.current) return;
+    const start = cardSwipeStartRef.current;
+    const dx = Math.abs(clientX - start.x);
+    const dy = Math.abs(clientY - start.y);
+
+    if (!cardSwipeMovedRef.current && (dx > 8 || dy > 8)) {
+      cardSwipeMovedRef.current = true;
+      setIsSwipingCards(true);
+      // Also flip the card where the horizontal swipe began
+      flipCardIfSwipeEligible(start.startCardIndex);
+    }
+
+    if (cardSwipeMovedRef.current) {
+      const hitIdx = resolveCardIndexAtPoint(clientX, clientY);
+      flipCardIfSwipeEligible(hitIdx);
+    }
+  };
+
+  const endCardSwipe = () => {
+    if (cardSwipeMovedRef.current) {
+      suppressNextCardClickRef.current = true;
+      scheduleTimer(() => {
+        suppressNextCardClickRef.current = false;
+      }, 140);
+    }
+    cardSwipeActiveRef.current = false;
+    cardSwipeStartRef.current = null;
+    cardSwipeMovedRef.current = false;
+    setIsSwipingCards(false);
+  };
+
+  const handleCardFanPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (stage !== 'revealing') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    beginCardSwipe(e.clientX, e.clientY);
+  };
+
+  const handleCardFanPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (stage !== 'revealing' || !cardSwipeActiveRef.current) return;
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      endCardSwipe();
+      return;
+    }
+    moveCardSwipe(e.clientX, e.clientY);
+  };
+
+  const handleCardFanTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (stage !== 'revealing' || e.touches.length !== 1) return;
+    if (cardSwipeActiveRef.current && cardSwipeMovedRef.current) return;
+    const touch = e.touches[0];
+    beginCardSwipe(touch.clientX, touch.clientY);
+  };
+
+  const handleCardFanTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (stage !== 'revealing' || e.touches.length === 0) return;
+    const touch = e.touches[0];
+    moveCardSwipe(touch.clientX, touch.clientY);
+  };
 
   // Flip all remaining cards in quick staggered succession
   const handleRevealAll = useCallback(() => {
@@ -402,6 +868,9 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
     }
 
     setIsRevealingAll(true);
+    for (const idx of pendingIndices) {
+      flippedIndicesRef.current.add(idx);
+    }
     const pendingItems = pendingIndices.map((idx) => slots[idx]);
     const highestPending = getHighestRarity(pendingItems.map((s) => s.item));
     const hasUpgrade = pendingItems.some((s) => s.willUpgrade);
@@ -464,7 +933,12 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
     clearAllTimers();
     setIsRevealingAll(false);
     setIsDraggingPack(false);
+    setIsHoverSweepingPack(false);
+    setIsSwipingCards(false);
     setSlashProgress(0);
+    for (let i = 0; i < slotsRef.current.length; i++) {
+      flippedIndicesRef.current.add(i);
+    }
 
     const remainingAllCards = packs
       .slice(currentPackIndex)
@@ -500,7 +974,11 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
     setIsRevealingAll(false);
     setZoomedItem(null);
     setSlashProgress(0);
+    setSlashDirection('ltr');
+    setIsHoverSweepingPack(false);
+    setIsSwipingCards(false);
     setStageFlashRarity(null);
+    flippedIndicesRef.current = new Set();
     setCurrentPackIndex(nextIdx);
     setSlots(preparePackCardSlots(packs[nextIdx].pulled, rng, upgradeChance));
     setStage('sealed');
@@ -626,23 +1104,29 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
 
             <div
               className={`pack-foil-card ${isDraggingPack ? 'is-dragging' : ''} ${
-                stage === 'tearing' ? 'is-tearing' : ''
-              }`}
+                isHoverSweepingPack ? 'is-hover-sweeping' : ''
+              } ${stage === 'tearing' ? 'is-tearing' : ''}`}
               data-no-ui-se="true"
               data-sealed-pack="true"
               role="button"
               tabIndex={0}
               aria-label={`${currentPack.packName}を開封する`}
-              style={{
-                borderColor: currentPack.border,
-                boxShadow: `0 20px 55px rgba(0,0,0,0.75), 0 0 42px ${currentPack.border}66`,
-              }}
+              style={
+                {
+                  borderColor: currentPack.border,
+                  boxShadow: `0 20px 55px rgba(0,0,0,0.75), 0 0 42px ${currentPack.border}66`,
+                  '--slash-progress': slashProgress,
+                } as React.CSSProperties
+              }
               onPointerDown={handlePackPointerDown}
               onPointerMove={handlePackPointerMove}
+              onPointerLeave={handlePackPointerLeave}
               onPointerUp={handlePackPointerUp}
               onPointerCancel={() => {
                 dragStartRef.current = null;
+                hoverSweepRef.current = null;
                 setIsDraggingPack(false);
+                setIsHoverSweepingPack(false);
                 setSlashProgress(0);
               }}
               onClick={() => {
@@ -666,11 +1150,15 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
               >
                 <div className="pack-foil-crimp" aria-hidden="true" />
                 <div className="pack-tear-guide">
-                  <span>← スワイプまたはクリックで開封 →</span>
+                  <span className="pack-tear-arrow" aria-hidden="true">→</span>
+                  <span>横にスワイプ／なぞって開封（クリックも可）</span>
                 </div>
+                <div className="pack-tear-cutline-glow" aria-hidden="true" />
                 {slashProgress > 0 && (
                   <div
-                    className="pack-live-slash-line"
+                    className={`pack-live-slash-line ${
+                      slashDirection === 'rtl' ? 'is-rtl' : 'is-ltr'
+                    }`}
                     style={{ width: `${Math.round(slashProgress * 100)}%` }}
                     aria-hidden="true"
                   />
@@ -683,6 +1171,15 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                 style={{ background: currentPack.gradient }}
               >
                 <div className="pack-foil-holo-sheen" aria-hidden="true" />
+                {slashProgress > 0 && (
+                  <div
+                    className={`pack-foil-slash-trail ${
+                      slashDirection === 'rtl' ? 'is-rtl' : 'is-ltr'
+                    }`}
+                    style={{ opacity: Math.min(1, 0.25 + slashProgress * 0.85) }}
+                    aria-hidden="true"
+                  />
+                )}
 
                 <div className="pack-foil-top-badge font-display">
                   <Sparkles size={12} color="#fde047" />
@@ -763,8 +1260,9 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
             ) : stage === 'revealing' ? (
               <div className="pack-reveal-prompt">
                 <Sparkles size={16} color="#fde047" />
+                <span className="pack-reveal-swipe-arrow" aria-hidden="true">→</span>
                 <span>
-                  オーラの色に注目！カードをクリックしてめくろう（残り{' '}
+                  カードを横にスワイプ・マウスでなぞって連続開封！（残り{' '}
                   <strong>{unrevealedCount}</strong> 枚）
                 </span>
               </div>
@@ -805,7 +1303,20 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
           </div>
 
           {/* 5-Card Fan Row */}
-          <div className="pack-card-fan">
+          <div
+            ref={cardFanRef}
+            className={`pack-card-fan ${stage === 'revealing' ? 'is-revealing' : ''} ${
+              isSwipingCards ? 'is-swiping' : ''
+            }`}
+            onPointerDown={handleCardFanPointerDown}
+            onPointerMove={handleCardFanPointerMove}
+            onPointerUp={endCardSwipe}
+            onPointerCancel={endCardSwipe}
+            onTouchStart={handleCardFanTouchStart}
+            onTouchMove={handleCardFanTouchMove}
+            onTouchEnd={endCardSwipe}
+            onTouchCancel={endCardSwipe}
+          >
             {slots.map((slot, idx) => {
               const displayAuraRarity = slot.upgrading
                 ? slot.trueRarity
@@ -832,11 +1343,15 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                       '--fan-lift': `${Math.abs(fanOffset) * 5}px`,
                     } as React.CSSProperties
                   }
+                  data-pack-card-index={idx}
                   data-pack-slot-index={idx}
                   data-aura-rarity={displayAuraRarity}
                   data-true-rarity={slot.trueRarity}
                   data-will-upgrade={slot.willUpgrade ? 'true' : 'false'}
                   data-revealed={slot.revealed ? 'true' : 'false'}
+                  onPointerEnter={(e) => handleCardSlotPointerEnter(idx, e)}
+                  onPointerMove={(e) => handleCardSlotPointerMove(idx, e)}
+                  onPointerLeave={handleCardSlotPointerLeave}
                 >
                   {/* Dramatic Burst Rays behind SR/UR cards on flip */}
                   {slot.revealed &&
@@ -869,6 +1384,10 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                       className={`pack-flip-card ${slot.revealed ? 'is-flipped' : ''}`}
                       data-no-ui-se="true"
                       onClick={() => {
+                        if (suppressNextCardClickRef.current) {
+                          suppressNextCardClickRef.current = false;
+                          return;
+                        }
                         if (!slot.revealed) {
                           flipSingleCard(idx);
                         }
@@ -905,7 +1424,7 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                               className="pack-back-aura-dot"
                               style={{ background: auraMeta.accentColor }}
                             />
-                            <span className="pack-back-tap-label">CLICK</span>
+                            <span className="pack-back-tap-label">SWIPE / CLICK</span>
                           </div>
                         </CardBack>
                       </div>
@@ -915,7 +1434,13 @@ export const PackOpeningModal: React.FC<PackOpeningModalProps> = ({
                         <CardView
                           card={slot.item.card}
                           ownedBadge={`所持 ${slot.item.newCount}`}
-                          onClick={() => setZoomedItem(slot.item)}
+                          onClick={() => {
+                            if (suppressNextCardClickRef.current) {
+                              suppressNextCardClickRef.current = false;
+                              return;
+                            }
+                            setZoomedItem(slot.item);
+                          }}
                           onZoom={() => setZoomedItem(slot.item)}
                         />
                       </div>
