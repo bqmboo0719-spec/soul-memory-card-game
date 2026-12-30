@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Home,
   Layers,
+  Lock,
   PackageOpen,
   RefreshCw,
   Sparkles,
@@ -20,10 +21,9 @@ import {
 } from 'lucide-react';
 import { ALL_CARDS, CARD_MAP } from '../../shared/cards';
 import { getRankTier } from '../../shared/rating';
-import { BASE_COLORS, BaseColor, CardDef, COLOR_META, Rarity } from '../../shared/types';
+import { BASE_COLORS, BaseColor, CardDef, Color, COLOR_META, Rarity } from '../../shared/types';
 import {
   getCollectionStats,
-  getOwnedCount,
   getTotalPackTickets,
   MULTI_PACK_PRICE,
   PACK_PRICE,
@@ -53,6 +53,26 @@ const RARITY_SORT_RANK: Record<Rarity, number> = {
   C: 0,
 };
 
+const COLOR_SORT_RANK: Record<Color, number> = {
+  red: 0,
+  blue: 1,
+  green: 2,
+  pink: 3,
+  white: 4,
+  black: 5,
+  rainbow: 6,
+};
+
+const TRUMP_INDEX_MAP: ReadonlyMap<string, number> = new Map(
+  CLASS_TRUMP_CARD_IDS.map((id, idx) => [id, idx])
+);
+
+const EMPTY_ACE_THEME = {
+  hex: '#38bdf8',
+  glow: 'rgba(56, 189, 248, 0.5)',
+  label: 'SOUL ENERGY',
+};
+
 function getFavoriteCardStorage(): Storage | null {
   try {
     const candidate =
@@ -74,69 +94,157 @@ function getFavoriteCardStorage(): Storage | null {
   }
 }
 
-export function resolveValidFavoriteCardId(rawCardId: unknown): string {
-  if (typeof rawCardId === 'string') {
-    const trimmed = rawCardId.trim();
-    if (trimmed && CARD_MAP[trimmed]) {
-      return trimmed;
-    }
+export function getEffectiveOwnedCollection(profile: PlayerProfile): Record<string, number> {
+  if (!profile.unlockAllTestMode) {
+    return profile.ownedCards;
   }
-  return CARD_MAP[DEFAULT_FAVORITE_CARD_ID] ? DEFAULT_FAVORITE_CARD_ID : ALL_CARDS[0].id;
+  const allOwned: Record<string, number> = {};
+  for (const card of ALL_CARDS) {
+    allOwned[card.id] = Math.max(4, profile.ownedCards[card.id] ?? 0);
+  }
+  return allOwned;
+}
+
+export function isCardOwned(
+  cardId: string | null | undefined,
+  collection: Record<string, number>
+): boolean {
+  if (typeof cardId !== 'string') return false;
+  const trimmed = cardId.trim();
+  if (!trimmed || !CARD_MAP[trimmed]) return false;
+  const count = collection[trimmed];
+  return typeof count === 'number' && Number.isFinite(count) && count > 0;
+}
+
+function compareFavoriteFallbackPriority(a: CardDef, b: CardDef): number {
+  const rarityDiff = RARITY_SORT_RANK[b.rarity] - RARITY_SORT_RANK[a.rarity];
+  if (rarityDiff !== 0) return rarityDiff;
+
+  const aTrumpIdx = TRUMP_INDEX_MAP.get(a.id);
+  const bTrumpIdx = TRUMP_INDEX_MAP.get(b.id);
+  if (aTrumpIdx !== undefined && bTrumpIdx !== undefined) {
+    return aTrumpIdx - bTrumpIdx;
+  }
+  if (aTrumpIdx !== undefined) return -1;
+  if (bTrumpIdx !== undefined) return 1;
+
+  const costDiff = b.cost - a.cost;
+  if (costDiff !== 0) return costDiff;
+
+  const powerDiff = (b.power ?? -1) - (a.power ?? -1);
+  if (powerDiff !== 0) return powerDiff;
+
+  const colorDiff = COLOR_SORT_RANK[a.color] - COLOR_SORT_RANK[b.color];
+  if (colorDiff !== 0) return colorDiff;
+
+  return a.id.localeCompare(b.id);
+}
+
+function comparePickerCards(a: CardDef, b: CardDef): number {
+  const rarityDiff = RARITY_SORT_RANK[b.rarity] - RARITY_SORT_RANK[a.rarity];
+  if (rarityDiff !== 0) return rarityDiff;
+
+  const colorDiff = COLOR_SORT_RANK[a.color] - COLOR_SORT_RANK[b.color];
+  if (colorDiff !== 0) return colorDiff;
+
+  const costDiff = b.cost - a.cost;
+  if (costDiff !== 0) return costDiff;
+
+  const powerDiff = (b.power ?? -1) - (a.power ?? -1);
+  if (powerDiff !== 0) return powerDiff;
+
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * Resolves the active HomeLobby Favorite Card strictly to an owned card.
+ * - Returns `favoriteCardId` if it exists in CARD_MAP and `(collection[id] ?? 0) > 0`.
+ * - Otherwise selects the best owned card (UR > SR > R > C, iconic trump, cost, power, deterministic ID).
+ * - Returns `null` if the player owns 0 valid cards.
+ */
+export function resolveOwnedFavoriteCardId(
+  favoriteCardId: string | null | undefined,
+  collection: Record<string, number>
+): string | null {
+  if (isCardOwned(favoriteCardId, collection)) {
+    return favoriteCardId!.trim();
+  }
+  const ownedPool = ALL_CARDS.filter((card) => isCardOwned(card.id, collection));
+  if (ownedPool.length === 0) return null;
+  ownedPool.sort(compareFavoriteFallbackPriority);
+  return ownedPool[0].id;
 }
 
 export function loadFavoriteCardId(
+  collection: Record<string, number>,
   storage: Storage | null = getFavoriteCardStorage()
-): string {
-  if (!storage) return resolveValidFavoriteCardId(DEFAULT_FAVORITE_CARD_ID);
-  try {
-    const raw = storage.getItem(FAVORITE_CARD_STORAGE_KEY);
-    if (!raw) return resolveValidFavoriteCardId(DEFAULT_FAVORITE_CARD_ID);
-    const trimmed = raw.trim();
-    if (CARD_MAP[trimmed]) return trimmed;
-    // Handle JSON-encoded string defensively if ever written that way
-    if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        return resolveValidFavoriteCardId(parsed);
-      } catch {
-        return resolveValidFavoriteCardId(DEFAULT_FAVORITE_CARD_ID);
+): string | null {
+  let storedId: string | null = null;
+  if (storage) {
+    try {
+      const raw = storage.getItem(FAVORITE_CARD_STORAGE_KEY);
+      if (raw) {
+        const trimmed = raw.trim();
+        if (CARD_MAP[trimmed]) {
+          storedId = trimmed;
+        } else if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (typeof parsed === 'string' && CARD_MAP[parsed.trim()]) {
+              storedId = parsed.trim();
+            }
+          } catch {
+            // Ignore malformed JSON string
+          }
+        }
       }
+    } catch {
+      // Ignore storage access errors
     }
-    return resolveValidFavoriteCardId(DEFAULT_FAVORITE_CARD_ID);
-  } catch {
-    return resolveValidFavoriteCardId(DEFAULT_FAVORITE_CARD_ID);
   }
+  return resolveOwnedFavoriteCardId(storedId, collection);
 }
 
+/**
+ * Persists a Favorite Card ID ONLY when it is currently owned in `collection`.
+ * Unowned or invalid IDs are rejected (never written to storage) and return `null`.
+ */
 export function saveFavoriteCardId(
   cardId: string,
+  collection: Record<string, number>,
   storage: Storage | null = getFavoriteCardStorage()
-): string {
-  const validId = resolveValidFavoriteCardId(cardId);
-  if (!storage) return validId;
-  try {
-    storage.setItem(FAVORITE_CARD_STORAGE_KEY, validId);
-  } catch {
-    // Ignore storage quota / security errors
+): string | null {
+  if (!isCardOwned(cardId, collection)) {
+    return null;
+  }
+  const validId = cardId.trim();
+  if (storage) {
+    try {
+      storage.setItem(FAVORITE_CARD_STORAGE_KEY, validId);
+    } catch {
+      // Ignore storage quota / security errors
+    }
   }
   return validId;
 }
 
 export function getSelectableFavoriteCards(profile: PlayerProfile): {
-  trumpCards: CardDef[];
   ownedCards: CardDef[];
+  unownedCards: CardDef[];
 } {
-  const trumpSet = new Set<string>(CLASS_TRUMP_CARD_IDS);
-  const trumpCards = CLASS_TRUMP_CARD_IDS.map((id) => CARD_MAP[id]).filter(Boolean);
-  const ownedCards = ALL_CARDS.filter(
-    (card) => getOwnedCount(profile, card.id) > 0 && !trumpSet.has(card.id)
-  ).sort(
-    (a, b) =>
-      RARITY_SORT_RANK[b.rarity] - RARITY_SORT_RANK[a.rarity] ||
-      b.cost - a.cost ||
-      a.name.localeCompare(b.name, 'ja')
-  );
-  return { trumpCards, ownedCards };
+  const collection = getEffectiveOwnedCollection(profile);
+  const ownedCards: CardDef[] = [];
+  const unownedCards: CardDef[] = [];
+  for (const card of ALL_CARDS) {
+    if (isCardOwned(card.id, collection)) {
+      ownedCards.push(card);
+    } else {
+      unownedCards.push(card);
+    }
+  }
+  ownedCards.sort(comparePickerCards);
+  unownedCards.sort(comparePickerCards);
+  return { ownedCards, unownedCards };
 }
 
 interface AceMote {
@@ -159,12 +267,14 @@ const ACE_MOTES: readonly AceMote[] = [
   { id: 'm8', left: '78%', top: '44%', size: 6, delay: '-2.9s', duration: '9.2s' },
 ];
 
+export type FavoritePickerOwnershipFilter = 'owned' | 'all';
+
 export interface HomeLobbyProps {
   profile: PlayerProfile;
   pvpProfile: PvpProfile;
   onboarding: OnboardingState;
   welcomeGiftClaimed: boolean;
-  favoriteCardId: string;
+  favoriteCardId: string | null;
   onChangeFavoriteCard: (cardId: string) => void;
   onNavigate: (mode: 'cpu' | 'tower' | 'pvp' | 'deck' | 'shop' | 'rules') => void;
   onStartTutorial: () => void;
@@ -172,6 +282,7 @@ export interface HomeLobbyProps {
   onDismissBeginnerGuide: () => void;
   onReturnToTitle: () => void;
   initialPickerOpen?: boolean;
+  initialPickerOwnershipFilter?: FavoritePickerOwnershipFilter;
 }
 
 export const HomeLobby: React.FC<HomeLobbyProps> = ({
@@ -187,13 +298,21 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
   onDismissBeginnerGuide,
   onReturnToTitle,
   initialPickerOpen = false,
+  initialPickerOwnershipFilter = 'owned',
 }) => {
   const [pickerOpen, setPickerOpen] = useState(initialPickerOpen);
   const [pickerColorFilter, setPickerColorFilter] = useState<BaseColor | 'all'>('all');
+  const [pickerOwnershipFilter, setPickerOwnershipFilter] = useState<FavoritePickerOwnershipFilter>(
+    initialPickerOwnershipFilter
+  );
 
-  const resolvedFavoriteId = resolveValidFavoriteCardId(favoriteCardId);
-  const favoriteCard = CARD_MAP[resolvedFavoriteId] ?? CARD_MAP[DEFAULT_FAVORITE_CARD_ID];
-  const aceMeta = COLOR_META[favoriteCard.color];
+  const effectiveCollection = useMemo(() => getEffectiveOwnedCollection(profile), [profile]);
+  const resolvedFavoriteId = useMemo(
+    () => resolveOwnedFavoriteCardId(favoriteCardId, effectiveCollection),
+    [favoriteCardId, effectiveCollection]
+  );
+  const favoriteCard = resolvedFavoriteId ? CARD_MAP[resolvedFavoriteId] ?? null : null;
+  const aceMeta = favoriteCard ? COLOR_META[favoriteCard.color] : EMPTY_ACE_THEME;
 
   const stats = getCollectionStats(profile);
   const totalPackTickets = getTotalPackTickets(profile);
@@ -211,13 +330,6 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
   const showBeginnerGuide = !onboarding.guideDismissed && onboardingStepsDoneCount < 3;
 
   const selectable = useMemo(() => getSelectableFavoriteCards(profile), [profile]);
-  const filteredTrumps = useMemo(
-    () =>
-      pickerColorFilter === 'all'
-        ? selectable.trumpCards
-        : selectable.trumpCards.filter((c) => c.color === pickerColorFilter),
-    [selectable.trumpCards, pickerColorFilter]
-  );
   const filteredOwned = useMemo(
     () =>
       pickerColorFilter === 'all'
@@ -225,8 +337,17 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
         : selectable.ownedCards.filter((c) => c.color === pickerColorFilter),
     [selectable.ownedCards, pickerColorFilter]
   );
+  const filteredUnowned = useMemo(
+    () =>
+      pickerColorFilter === 'all'
+        ? selectable.unownedCards
+        : selectable.unownedCards.filter((c) => c.color === pickerColorFilter),
+    [selectable.unownedCards, pickerColorFilter]
+  );
+  const filteredTotalPoolCount = filteredOwned.length + filteredUnowned.length;
 
   const handleSelectFavorite = (cardId: string) => {
+    if (!isCardOwned(cardId, effectiveCollection)) return;
     onChangeFavoriteCard(cardId);
     setPickerOpen(false);
   };
@@ -285,12 +406,20 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                 className="home-ace-class-dot"
                 style={{ backgroundColor: aceMeta.hex, boxShadow: `0 0 10px ${aceMeta.glow}` }}
               />
-              <span className="font-display home-ace-class-en">
-                {favoriteCard.cardClass} · {aceMeta.label}
-              </span>
-              <span className={`rarity-badge rarity-${favoriteCard.rarity}`}>
-                {favoriteCard.rarity}
-              </span>
+              {favoriteCard ? (
+                <>
+                  <span className="font-display home-ace-class-en">
+                    {favoriteCard.cardClass} · {aceMeta.label}
+                  </span>
+                  <span className={`rarity-badge rarity-${favoriteCard.rarity}`}>
+                    {favoriteCard.rarity}
+                  </span>
+                </>
+              ) : (
+                <span className="font-display home-ace-class-en">
+                  COLLECTION · 未所持
+                </span>
+              )}
             </div>
 
             <div className="home-ace-pool-tag font-display">
@@ -378,18 +507,39 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
 
           {/* Centerpiece Oversized Favorite Ace Card */}
           <div className="home-ace-pedestal-wrap">
-            <div className="home-ace-card-stage" data-testid="favorite-ace-card-frame">
-              <div className="home-ace-card-glow" aria-hidden="true" />
-              <div className="home-ace-card-float">
-                <div className="home-ace-card-scale">
-                  <CardView
-                    card={favoriteCard}
-                    onClick={() => setPickerOpen(true)}
-                  />
+            {favoriteCard ? (
+              <div className="home-ace-card-stage" data-testid="favorite-ace-card-frame">
+                <div className="home-ace-card-glow" aria-hidden="true" />
+                <div className="home-ace-card-float">
+                  <div className="home-ace-card-scale">
+                    <CardView
+                      card={favoriteCard}
+                      onClick={() => setPickerOpen(true)}
+                    />
+                  </div>
                 </div>
+                <div className="home-ace-pedestal-base" aria-hidden="true" />
               </div>
-              <div className="home-ace-pedestal-base" aria-hidden="true" />
-            </div>
+            ) : (
+              <div className="home-ace-empty-stage" data-testid="favorite-ace-empty">
+                <div className="home-ace-empty-icon" aria-hidden="true">
+                  <PackageOpen size={34} />
+                </div>
+                <div className="home-ace-empty-title">所持カードがありません</div>
+                <p className="home-ace-empty-desc">
+                  パックを開封して、最初の推しカードを手に入れよう！
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  data-testid="favorite-ace-open-shop-btn"
+                  onClick={() => onNavigate('shop')}
+                >
+                  <PackageOpen size={15} />
+                  <span>パックショップへ</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Bottom-Left Caption Overlay + Change Ace Button */}
@@ -400,12 +550,14 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                 <span>FAVORITE ACE</span>
               </div>
               <h1 className="home-ace-name" data-testid="favorite-ace-name">
-                {favoriteCard.name}
+                {favoriteCard ? favoriteCard.name : '推しカード未設定'}
               </h1>
               <p className="home-ace-flavor" data-testid="favorite-ace-flavor">
-                {favoriteCard.flavor
-                  ? `「${favoriteCard.flavor}」`
-                  : favoriteCard.text}
+                {favoriteCard
+                  ? favoriteCard.flavor
+                    ? `「${favoriteCard.flavor}」`
+                    : favoriteCard.text
+                  : '所持しているカードからホームロビーの推しカードを設定できます。'}
               </p>
             </div>
 
@@ -679,8 +831,8 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                   <Sparkles size={12} /> FAVORITE ACE SELECTOR
                 </div>
                 <h2 className="home-picker-title">推しカードを変更</h2>
-                <p className="home-picker-desc">
-                  6大クラスの切り札UR、または所持中のカードからホームロビーの主役を選べます。
+                <p className="home-picker-desc" data-testid="favorite-picker-owned-summary">
+                  所持カードから選択（{stats.uniqueOwned} / {stats.totalCards}種）· 未所持のカードは選択できません
                 </p>
               </div>
               <button
@@ -693,54 +845,95 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
               </button>
             </div>
 
-            <div className="home-picker-filters" role="tablist" aria-label="クラス色で絞り込み">
-              <button
-                type="button"
-                className={`home-picker-filter-btn ${
-                  pickerColorFilter === 'all' ? 'active' : ''
-                }`}
-                onClick={() => setPickerColorFilter('all')}
+            <div className="home-picker-controls">
+              <div
+                className="home-picker-ownership-toggle"
+                role="group"
+                aria-label="所持フィルター"
               >
-                すべて
-              </button>
-              {BASE_COLORS.map((col) => {
-                const meta = COLOR_META[col];
-                return (
-                  <button
-                    key={col}
-                    type="button"
-                    className={`home-picker-filter-btn ${
-                      pickerColorFilter === col ? 'active' : ''
-                    }`}
-                    onClick={() => setPickerColorFilter(col)}
-                  >
-                    <span
-                      className="home-picker-dot"
-                      style={{ backgroundColor: meta.hex }}
-                    />
-                    {meta.className}
-                  </button>
-                );
-              })}
+                <button
+                  type="button"
+                  className={`home-picker-toggle-btn ${
+                    pickerOwnershipFilter === 'owned' ? 'active' : ''
+                  }`}
+                  data-testid="favorite-filter-owned"
+                  aria-pressed={pickerOwnershipFilter === 'owned'}
+                  onClick={() => setPickerOwnershipFilter('owned')}
+                >
+                  所持のみ（{stats.uniqueOwned}種）
+                </button>
+                <button
+                  type="button"
+                  className={`home-picker-toggle-btn ${
+                    pickerOwnershipFilter === 'all' ? 'active' : ''
+                  }`}
+                  data-testid="favorite-filter-all"
+                  aria-pressed={pickerOwnershipFilter === 'all'}
+                  onClick={() => setPickerOwnershipFilter('all')}
+                >
+                  <Lock size={12} />
+                  <span>すべて表示（未所持ロック）</span>
+                </button>
+              </div>
+
+              <div className="home-picker-filters" role="tablist" aria-label="クラス色で絞り込み">
+                <button
+                  type="button"
+                  className={`home-picker-filter-btn ${
+                    pickerColorFilter === 'all' ? 'active' : ''
+                  }`}
+                  onClick={() => setPickerColorFilter('all')}
+                >
+                  すべて
+                </button>
+                {BASE_COLORS.map((col) => {
+                  const meta = COLOR_META[col];
+                  return (
+                    <button
+                      key={col}
+                      type="button"
+                      className={`home-picker-filter-btn ${
+                        pickerColorFilter === col ? 'active' : ''
+                      }`}
+                      onClick={() => setPickerColorFilter(col)}
+                    >
+                      <span
+                        className="home-picker-dot"
+                        style={{ backgroundColor: meta.hex }}
+                      />
+                      {meta.className}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="home-picker-body">
-              {filteredTrumps.length > 0 && (
-                <div className="home-picker-section">
-                  <h3 className="home-picker-section-title">
-                    👑 6大クラス切り札 UR（いつでも選択可能）
-                  </h3>
+              <div className="home-picker-section" data-testid="favorite-picker-owned-section">
+                <h3 className="home-picker-section-title">
+                  🃏 所持カードから選択（{filteredOwned.length} / {filteredTotalPoolCount}種）
+                </h3>
+                {filteredOwned.length > 0 ? (
                   <div className="home-picker-grid">
-                    {filteredTrumps.map((card) => {
+                    {filteredOwned.map((card) => {
                       const isCurrent = card.id === resolvedFavoriteId;
+                      const ownedCount = effectiveCollection[card.id] ?? 0;
                       return (
                         <button
                           key={card.id}
                           type="button"
                           className={`home-picker-item ${isCurrent ? 'is-selected' : ''}`}
                           data-testid={`favorite-option-${card.id}`}
+                          data-owned="true"
+                          aria-label={`${card.name}を推しカードに設定（所持数 ${ownedCount}枚）`}
                           onClick={() => handleSelectFavorite(card.id)}
                         >
+                          <span
+                            className="home-picker-owned-badge"
+                            data-testid={`favorite-owned-count-${card.id}`}
+                          >
+                            ×{ownedCount}
+                          </span>
                           {isCurrent && (
                             <span className="home-picker-selected-tag">★ 設定中</span>
                           )}
@@ -749,32 +942,51 @@ export const HomeLobby: React.FC<HomeLobbyProps> = ({
                       );
                     })}
                   </div>
-                </div>
-              )}
+                ) : (
+                  <div className="home-picker-empty" data-testid="favorite-picker-empty-owned">
+                    <p className="home-picker-empty-text">
+                      {stats.uniqueOwned === 0
+                        ? '所持カードがありません。パックショップでパックを開封してカードを手に入れよう！'
+                        : 'このクラスの所持カードはまだありません。パック開封で仲間を増やそう！'}
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => {
+                        setPickerOpen(false);
+                        onNavigate('shop');
+                      }}
+                    >
+                      <PackageOpen size={14} /> パックショップへ
+                    </button>
+                  </div>
+                )}
+              </div>
 
-              {filteredOwned.length > 0 && (
-                <div className="home-picker-section">
-                  <h3 className="home-picker-section-title">
-                    🃏 所持中のカード（{filteredOwned.length}種）
+              {pickerOwnershipFilter === 'all' && filteredUnowned.length > 0 && (
+                <div className="home-picker-section" data-testid="favorite-picker-unowned-section">
+                  <h3 className="home-picker-section-title is-locked-heading">
+                    🔒 未所持のカード（{filteredUnowned.length}種 · パック開封で解放）
                   </h3>
                   <div className="home-picker-grid">
-                    {filteredOwned.map((card) => {
-                      const isCurrent = card.id === resolvedFavoriteId;
-                      return (
-                        <button
-                          key={card.id}
-                          type="button"
-                          className={`home-picker-item ${isCurrent ? 'is-selected' : ''}`}
-                          data-testid={`favorite-option-${card.id}`}
-                          onClick={() => handleSelectFavorite(card.id)}
-                        >
-                          {isCurrent && (
-                            <span className="home-picker-selected-tag">★ 設定中</span>
-                          )}
-                          <CardView card={card} size="compact" />
-                        </button>
-                      );
-                    })}
+                    {filteredUnowned.map((card) => (
+                      <button
+                        key={card.id}
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        className="home-picker-item is-locked"
+                        data-testid={`favorite-option-${card.id}`}
+                        data-owned="false"
+                        title="未所持のため選択できません（パック開封で入手できます）"
+                        aria-label={`${card.name}（未所持のため選択不可）`}
+                      >
+                        <span className="home-picker-locked-tag">
+                          <Lock size={10} /> 未所持
+                        </span>
+                        <CardView card={card} size="compact" dimmed />
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}

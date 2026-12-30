@@ -30,9 +30,11 @@ import { DeckBuilder } from './components/DeckBuilder';
 import { GameLogo } from './components/GameLogo';
 import { GiftBoxModal, GiftClaimNotice } from './components/GiftBoxModal';
 import {
-  DEFAULT_FAVORITE_CARD_ID,
+  getEffectiveOwnedCollection,
   HomeLobby,
+  isCardOwned,
   loadFavoriteCardId,
+  resolveOwnedFavoriteCardId,
   saveFavoriteCardId,
 } from './components/HomeLobby';
 import { PvPLobby } from './components/PvPLobby';
@@ -116,7 +118,9 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountResetEpoch, setAccountResetEpoch] = useState(0);
   const [pvpProfile, setPvpProfile] = useState<PvpProfile>(() => loadPvpProfile());
-  const [favoriteCardId, setFavoriteCardId] = useState<string>(() => loadFavoriteCardId());
+  const [favoriteCardId, setFavoriteCardId] = useState<string | null>(() =>
+    loadFavoriteCardId(getEffectiveOwnedCollection(profile))
+  );
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     soundEngine.getSettings()
   );
@@ -298,7 +302,9 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
     setClaimedGifts([]);
     setOnboarding(freshOnboarding);
     setSettings(freshSettings);
-    setFavoriteCardId(DEFAULT_FAVORITE_CARD_ID);
+    setFavoriteCardId(
+      resolveOwnedFavoriteCardId(null, getEffectiveOwnedCollection(freshProfile))
+    );
     setPvpProfile(createDefaultPvpProfile());
     setAccountResetEpoch((n) => n + 1);
 
@@ -319,8 +325,12 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
   };
 
   const handleChangeFavoriteCard = (cardId: string) => {
-    const saved = saveFavoriteCardId(cardId);
-    setFavoriteCardId(saved);
+    const collection = getEffectiveOwnedCollection(profile);
+    if (!isCardOwned(cardId, collection)) return;
+    const saved = saveFavoriteCardId(cardId, collection);
+    if (saved) {
+      setFavoriteCardId(saved);
+    }
   };
 
   const handleClaimGift = (giftId: string): GiftClaimNotice | null => {
@@ -822,7 +832,10 @@ export const App: React.FC<AppProps> = ({ initialMode = 'title' }) => {
               pvpProfile={pvpProfile}
               onboarding={onboarding}
               welcomeGiftClaimed={welcomeGiftClaimed}
-              favoriteCardId={favoriteCardId}
+              favoriteCardId={resolveOwnedFavoriteCardId(
+                favoriteCardId,
+                getEffectiveOwnedCollection(profile)
+              )}
               onChangeFavoriteCard={handleChangeFavoriteCard}
               onNavigate={(next) => setMode(next)}
               onStartTutorial={startTutorialBattle}

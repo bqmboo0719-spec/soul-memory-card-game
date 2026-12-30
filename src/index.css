@@ -10733,6 +10733,45 @@ button.ticket-pill:hover {
   color: #94a3b8;
 }
 
+.home-picker-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-picker-ownership-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.home-picker-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+  transition: all 0.15s ease;
+}
+
+.home-picker-toggle-btn:hover {
+  border-color: rgba(148, 163, 184, 0.58);
+  color: #ffffff;
+}
+
+.home-picker-toggle-btn.active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.26), rgba(99, 102, 241, 0.28));
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.2);
+}
+
 .home-picker-filters {
   display: flex;
   align-items: center;
@@ -10788,10 +10827,15 @@ button.ticket-pill:hover {
   color: #fde68a;
 }
 
+.home-picker-section-title.is-locked-heading {
+  color: #94a3b8;
+}
+
 .home-picker-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 14px 12px;
+  padding: 10px 4px 6px;
 }
 
 .home-picker-item {
@@ -10803,7 +10847,7 @@ button.ticket-pill:hover {
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.home-picker-item:hover {
+.home-picker-item:not(:disabled):hover {
   transform: translateY(-4px);
   border-color: rgba(56, 189, 248, 0.75);
 }
@@ -10811,6 +10855,37 @@ button.ticket-pill:hover {
 .home-picker-item.is-selected {
   border-color: #facc15;
   box-shadow: 0 0 18px rgba(250, 204, 21, 0.45);
+}
+
+.home-picker-item.is-locked,
+.home-picker-item.is-locked:disabled {
+  cursor: not-allowed;
+  opacity: 0.78;
+  filter: grayscale(0.45);
+  border-color: rgba(100, 116, 139, 0.28);
+  background: rgba(15, 23, 42, 0.32);
+}
+
+.home-picker-item.is-locked:hover {
+  transform: none;
+  border-color: rgba(100, 116, 139, 0.28);
+}
+
+.home-picker-owned-badge {
+  position: absolute;
+  top: -8px;
+  left: -4px;
+  z-index: 8;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
 }
 
 .home-picker-selected-tag {
@@ -10825,6 +10900,86 @@ button.ticket-pill:hover {
   font-size: 10px;
   font-weight: 900;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.home-picker-locked-tag {
+  position: absolute;
+  top: -8px;
+  right: -4px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.home-picker-empty {
+  padding: 24px 16px;
+  border-radius: 12px;
+  border: 1px dashed rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.55);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-picker-empty-text {
+  margin: 0;
+  font-size: 13px;
+  color: #cbd5e1;
+  font-weight: 700;
+}
+
+.home-ace-empty-stage {
+  position: relative;
+  z-index: 2;
+  max-width: 300px;
+  padding: 28px 22px;
+  border-radius: 18px;
+  border: 1.5px dashed rgba(148, 163, 184, 0.38);
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.home-ace-empty-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home-ace-empty-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.home-ace-empty-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
 }
 
 /* Rules View 6-Class Showcase Grid */

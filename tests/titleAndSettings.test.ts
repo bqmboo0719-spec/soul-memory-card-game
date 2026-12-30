@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ALL_CARDS } from '../shared/cards';
+import { ALL_CARDS, CARD_MAP } from '../shared/cards';
 import { applyAction, createInitialGameState } from '../shared/engine';
 import { App } from '../src/App';
 import { SoundEngine, soundEngine } from '../src/audio/sound';
@@ -9,10 +9,12 @@ import { evaluateTurnPassWarning } from '../src/components/BattleBoard';
 import { GameLogo } from '../src/components/GameLogo';
 import {
   CLASS_TRUMP_CARD_IDS,
-  DEFAULT_FAVORITE_CARD_ID,
   FAVORITE_CARD_STORAGE_KEY,
+  getSelectableFavoriteCards,
   HomeLobby,
+  isCardOwned,
   loadFavoriteCardId,
+  resolveOwnedFavoriteCardId,
   saveFavoriteCardId,
 } from '../src/components/HomeLobby';
 import { SettingsModal } from '../src/components/SettingsModal';
@@ -367,7 +369,9 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
     expect(homeHtml).toContain('data-testid="game-logo-compact"');
     expect(homeHtml).toContain('data-testid="home-lobby"');
     expect(homeHtml).toContain('data-testid="favorite-ace-showcase"');
-    expect(homeHtml).toContain('剣豪スカーレット');
+    // Default starter profile owns red_u12 (闘魂の連撃王) as its top card and does NOT own red_u05 (剣豪スカーレット)
+    expect(homeHtml).toContain('闘魂の連撃王');
+    expect(homeHtml).not.toContain('剣豪スカーレット');
     expect(homeHtml).not.toContain('data-testid="home-settings-btn"');
     expect(homeHtml).not.toContain('SOUL MEMORY');
     expect(homeHtml).not.toContain('メモリー');
@@ -383,50 +387,145 @@ describe('SSR Rendering: GameLogo, TitleScreen, SettingsModal & App', () => {
   });
 });
 
-describe('HomeLobby (Concept 1: Favorite Ace Classic DCG Lobby) & Persistence', () => {
-  it('persists favorite card ID safely across storage, stays SSR-safe, and falls back to red_u05 on invalid/removed IDs', () => {
-    const storage = createMemoryStorage();
+describe('HomeLobby (Owned-Only Favorite Ace) & Persistence', () => {
+  it('enforces owned-only checks with isCardOwned and deterministic fallback in resolveOwnedFavoriteCardId', () => {
+    const starterProfile = createDefaultProfile();
+    const starterOwned = starterProfile.ownedCards;
 
-    // Default when storage is empty
-    expect(loadFavoriteCardId(storage)).toBe(DEFAULT_FAVORITE_CARD_ID);
-    expect(DEFAULT_FAVORITE_CARD_ID).toBe('red_u05');
+    // Starter profile owns red_u12 (SR) and red_u04 (R), does NOT own red_u05 (UR) or blue_u12 (UR)
+    expect(isCardOwned('red_u12', starterOwned)).toBe(true);
+    expect(isCardOwned('  red_u12  ', starterOwned)).toBe(true);
+    expect(isCardOwned('red_u05', starterOwned)).toBe(false);
+    expect(isCardOwned('blue_u12', starterOwned)).toBe(false);
+    expect(isCardOwned('non_existent_card', starterOwned)).toBe(false);
+    expect(isCardOwned(null, starterOwned)).toBe(false);
+    expect(isCardOwned('', starterOwned)).toBe(false);
+    expect(isCardOwned('red_u05', { red_u05: 0 })).toBe(false);
+    expect(isCardOwned('red_u05', { red_u05: -2 })).toBe(false);
 
-    // Save & reload valid card ID
-    const saved = saveFavoriteCardId('blue_u12', storage);
-    expect(saved).toBe('blue_u12');
-    expect(storage.getItem(FAVORITE_CARD_STORAGE_KEY)).toBe('blue_u12');
-    expect(loadFavoriteCardId(storage)).toBe('blue_u12');
+    // Saved ID is returned ONLY when owned
+    expect(resolveOwnedFavoriteCardId('red_u04', starterOwned)).toBe('red_u04');
 
-    // Falls back cleanly to red_u05 if stored value is removed/invalid/blank
-    storage.setItem(FAVORITE_CARD_STORAGE_KEY, 'removed_legacy_card_999');
-    expect(loadFavoriteCardId(storage)).toBe('red_u05');
+    // Unowned saved ID (e.g. red_u05) or null falls back to best owned card (SR red_u12 in starter profile)
+    expect(resolveOwnedFavoriteCardId('red_u05', starterOwned)).toBe('red_u12');
+    expect(resolveOwnedFavoriteCardId(null, starterOwned)).toBe('red_u12');
+    expect(resolveOwnedFavoriteCardId('invalid_id', starterOwned)).toBe('red_u12');
 
-    storage.setItem(FAVORITE_CARD_STORAGE_KEY, '   ');
-    expect(loadFavoriteCardId(storage)).toBe('red_u05');
+    // Rarity priority: UR > SR > R > C
+    expect(
+      resolveOwnedFavoriteCardId(null, {
+        red_u01: 2, // C
+        red_u04: 2, // R
+        red_u11: 1, // SR
+        red_u13: 1, // UR (non-trump)
+      })
+    ).toBe('red_u13');
 
-    // Attempting to save invalid ID falls back cleanly to red_u05
-    expect(saveFavoriteCardId('non_existent_card', storage)).toBe('red_u05');
-    expect(storage.getItem(FAVORITE_CARD_STORAGE_KEY)).toBe('red_u05');
+    // Iconic trump tie-breaker among URs
+    expect(
+      resolveOwnedFavoriteCardId(null, {
+        red_u13: 2, // UR non-trump
+        blue_u12: 1, // UR iconic trump
+      })
+    ).toBe('blue_u12');
 
-    // clearAllAccountData wipes favorite card preference as part of soul_energy_* cleanup
-    saveFavoriteCardId('green_u12', storage);
-    const removed = clearAllAccountData(storage);
-    expect(removed).toContain(FAVORITE_CARD_STORAGE_KEY);
-    expect(loadFavoriteCardId(storage)).toBe('red_u05');
+    // Higher cost & higher power tie-breakers at same rarity (non-trump SRs)
+    expect(
+      resolveOwnedFavoriteCardId(null, {
+        red_u11: 1, // SR cost 3, power 10
+        red_s04: 1, // SR cost 4, spell (no power)
+        blue_u11: 1, // SR cost 4, power 8
+        blue_u09: 1, // SR cost 4, power 9
+      })
+    ).toBe('blue_u09');
 
-    // SSR / Node safety (no window / null storage)
-    expect(() => loadFavoriteCardId()).not.toThrow();
-    expect(loadFavoriteCardId(null)).toBe('red_u05');
-    expect(() => saveFavoriteCardId('pink_u12')).not.toThrow();
-    expect(saveFavoriteCardId('pink_u12', null)).toBe('pink_u12');
+    // Empty collection (or only zero/invalid entries) returns null gracefully
+    expect(resolveOwnedFavoriteCardId('red_u05', {})).toBeNull();
+    expect(resolveOwnedFavoriteCardId(null, { red_u05: 0, unknown_card_999: 4 })).toBeNull();
   });
 
-  it('renders HomeLobby SSR with Favorite Ace showcase, all mode panels, ticket badge, active tower run, dock items, picker modal, and zero legacy strings', () => {
+  it('persists favorite card ID ONLY when owned, ignores unowned saves, stays SSR-safe, and resets cleanly on account wipe', () => {
+    const storage = createMemoryStorage();
+    const starterOwned = createDefaultProfile().ownedCards;
+    const ownedWithBlueUr: Record<string, number> = { ...starterOwned, blue_u12: 1 };
+
+    // Default when storage is empty resolves to best owned card (red_u12 in starter profile)
+    expect(loadFavoriteCardId(starterOwned, storage)).toBe('red_u12');
+
+    // Attempting to save an UNOWNED card is ignored and never persisted
+    expect(saveFavoriteCardId('blue_u12', starterOwned, storage)).toBeNull();
+    expect(storage.getItem(FAVORITE_CARD_STORAGE_KEY)).toBeNull();
+    expect(saveFavoriteCardId('red_u05', starterOwned, storage)).toBeNull();
+    expect(storage.getItem(FAVORITE_CARD_STORAGE_KEY)).toBeNull();
+
+    // Saving an OWNED card succeeds and reloads cleanly
+    expect(saveFavoriteCardId('red_u04', starterOwned, storage)).toBe('red_u04');
+    expect(storage.getItem(FAVORITE_CARD_STORAGE_KEY)).toBe('red_u04');
+    expect(loadFavoriteCardId(starterOwned, storage)).toBe('red_u04');
+
+    // Attempting to overwrite with an unowned or invalid ID leaves previously saved owned favorite untouched
+    expect(saveFavoriteCardId('blue_u12', starterOwned, storage)).toBeNull();
+    expect(saveFavoriteCardId('non_existent_card', starterOwned, storage)).toBeNull();
+    expect(storage.getItem(FAVORITE_CARD_STORAGE_KEY)).toBe('red_u04');
+
+    // If storage contains an unowned card (e.g. legacy save or after data change), loadFavoriteCardId falls back to owned
+    storage.setItem(FAVORITE_CARD_STORAGE_KEY, 'blue_u12');
+    expect(loadFavoriteCardId(starterOwned, storage)).toBe('red_u12');
+    expect(loadFavoriteCardId(ownedWithBlueUr, storage)).toBe('blue_u12');
+
+    // Corrupt / blank stored ID falls back to best owned card
+    storage.setItem(FAVORITE_CARD_STORAGE_KEY, 'removed_legacy_card_999');
+    expect(loadFavoriteCardId(starterOwned, storage)).toBe('red_u12');
+    storage.setItem(FAVORITE_CARD_STORAGE_KEY, '   ');
+    expect(loadFavoriteCardId(starterOwned, storage)).toBe('red_u12');
+
+    // clearAllAccountData wipes favorite card preference as part of soul_energy_* cleanup
+    saveFavoriteCardId('blue_u12', ownedWithBlueUr, storage);
+    const removed = clearAllAccountData(storage);
+    expect(removed).toContain(FAVORITE_CARD_STORAGE_KEY);
+    expect(loadFavoriteCardId(starterOwned, storage)).toBe('red_u12');
+
+    // Empty collection returns null from load/save without throwing
+    expect(loadFavoriteCardId({}, storage)).toBeNull();
+    expect(saveFavoriteCardId('red_u12', {}, storage)).toBeNull();
+
+    // SSR / Node safety (null storage)
+    expect(() => loadFavoriteCardId(starterOwned)).not.toThrow();
+    expect(loadFavoriteCardId(starterOwned, null)).toBe('red_u12');
+    expect(() => saveFavoriteCardId('red_u12', starterOwned)).not.toThrow();
+    expect(saveFavoriteCardId('red_u12', starterOwned, null)).toBe('red_u12');
+    expect(saveFavoriteCardId('red_u05', starterOwned, null)).toBeNull();
+  });
+
+  it('partitions getSelectableFavoriteCards strictly into ownedCards and unownedCards sorted by UR > SR > R > C', () => {
+    const profile = createDefaultProfile();
+    const { ownedCards, unownedCards } = getSelectableFavoriteCards(profile);
+
+    expect(ownedCards.length + unownedCards.length).toBe(ALL_CARDS.length);
+    for (const card of ownedCards) {
+      expect(profile.ownedCards[card.id] ?? 0).toBeGreaterThan(0);
+    }
+    for (const card of unownedCards) {
+      expect(profile.ownedCards[card.id] ?? 0).toBe(0);
+    }
+    // Starter profile owns no URs, so all 6 class trump URs must be in unownedCards, never ownedCards
+    const ownedIdSet = new Set(ownedCards.map((c) => c.id));
+    for (const trumpId of CLASS_TRUMP_CARD_IDS) {
+      expect(ownedIdSet.has(trumpId)).toBe(false);
+    }
+    // Top owned card in starter profile is the SR card (red_u12)
+    expect(ownedCards[0].id).toBe('red_u12');
+    expect(ownedCards[0].rarity).toBe('SR');
+  });
+
+  it('renders HomeLobby SSR with owned favorite card, never unowned default, empty-collection fallback, and owned-only picker with locked unowned view', () => {
     const baseProfile = grantGiftRewards(createDefaultProfile(), {
       packTickets: { standard: 30 },
     });
-    const profileWithTowerRun = {
+    // Grant red_u05 so this profile explicitly owns 剣豪スカーレット
+    const profileOwningScarlet = {
       ...baseProfile,
+      ownedCards: { ...baseProfile.ownedCards, red_u05: 2 },
       wins: 7,
       losses: 3,
       spiralTowerRun: {
@@ -444,7 +543,7 @@ describe('HomeLobby (Concept 1: Favorite Ace Classic DCG Lobby) & Persistence', 
 
     const html = renderToStaticMarkup(
       React.createElement(HomeLobby, {
-        profile: profileWithTowerRun,
+        profile: profileOwningScarlet,
         pvpProfile,
         onboarding,
         welcomeGiftClaimed: false,
@@ -458,11 +557,12 @@ describe('HomeLobby (Concept 1: Favorite Ace Classic DCG Lobby) & Persistence', 
       })
     );
 
-    // Favorite Ace Showcase
+    // Favorite Ace Showcase renders owned red_u05 cleanly with UR border and no in-deck rim leak
     expect(html).toContain('data-testid="favorite-ace-showcase"');
     expect(html).toContain('FAVORITE ACE');
     expect(html).toContain('剣豪スカーレット');
-    expect(html).toContain('紅蓮のマフラーを翻し、ただ強者を求めて放浪する最強の剣豪。');
+    expect(html).toContain('card-rarity-ur');
+    expect(html).not.toContain('card-in-current-deck');
     expect(html).toContain('推しカード変更');
 
     // Mode Panels
@@ -499,20 +599,19 @@ describe('HomeLobby (Concept 1: Favorite Ace Classic DCG Lobby) & Persistence', 
     expect(html).toContain('クリア済');
     expect(html).toContain('📘 ルール・6大クラス解説');
     expect(html).toContain('🏠 タイトルへ');
-
-    // Zero legacy strings
     expect(html).not.toContain('SOUL MEMORY');
     expect(html).not.toContain('メモリー');
     expect(html).not.toContain('121枚');
 
-    // Default (no tower run, no tickets) + open favorite picker modal
-    const pickerHtml = renderToStaticMarkup(
+    // Starter profile with UNOWNED favoriteCardId ('red_u05') + default picker (所持のみ ON)
+    const starterProfile = createDefaultProfile();
+    const pickerOwnedOnlyHtml = renderToStaticMarkup(
       React.createElement(HomeLobby, {
-        profile: createDefaultProfile(),
+        profile: starterProfile,
         pvpProfile: createDefaultPvpProfile('p_default'),
         onboarding: createDefaultOnboardingState(),
         welcomeGiftClaimed: false,
-        favoriteCardId: 'invalid_card_id',
+        favoriteCardId: 'red_u05', // Unowned in starter profile!
         onChangeFavoriteCard: () => {},
         onNavigate: () => {},
         onStartTutorial: () => {},
@@ -522,14 +621,93 @@ describe('HomeLobby (Concept 1: Favorite Ace Classic DCG Lobby) & Persistence', 
         initialPickerOpen: true,
       })
     );
-    expect(pickerHtml).toContain('本気6色NPC連戦・5連勝で1200コイン＋4パック');
-    expect(pickerHtml).toContain('150コイン / 10連1500コイン');
-    expect(pickerHtml).toContain('data-testid="favorite-picker-modal"');
+    expect(pickerOwnedOnlyHtml).toContain('本気6色NPC連戦・5連勝で1200コイン＋4パック');
+    expect(pickerOwnedOnlyHtml).toContain('150コイン / 10連1500コイン');
+    // Auto-resolved active favorite is owned SR red_u12 (闘魂の連撃王), NOT unowned red_u05 (剣豪スカーレット)
+    expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-ace-name">闘魂の連撃王');
+    expect(pickerOwnedOnlyHtml).not.toContain('剣豪スカーレット');
+    expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-picker-modal"');
+    expect(pickerOwnedOnlyHtml).toContain(
+      `所持カードから選択（72 / ${ALL_CARDS.length}種）`
+    );
+    expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-filter-owned"');
+    expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-filter-all"');
+    // Owned cards appear selectable with owned count badge & active badge
+    expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-option-red_u12"');
+    expect(pickerOwnedOnlyHtml).toContain('data-testid="favorite-owned-count-red_u12"');
+    expect(pickerOwnedOnlyHtml).toContain('★ 設定中');
+    // Unowned cards are hidden in default "所持のみ" view
     for (const trumpId of CLASS_TRUMP_CARD_IDS) {
-      expect(pickerHtml).toContain(`data-testid="favorite-option-${trumpId}"`);
+      expect(pickerOwnedOnlyHtml).not.toContain(`data-testid="favorite-option-${trumpId}"`);
     }
-    expect(pickerHtml).not.toContain('SOUL MEMORY');
-    expect(pickerHtml).not.toContain('メモリー');
-    expect(pickerHtml).not.toContain('121枚');
+    expect(pickerOwnedOnlyHtml).not.toContain('data-testid="favorite-picker-unowned-section"');
+    expect(pickerOwnedOnlyHtml).not.toContain('card-in-current-deck');
+    expect(pickerOwnedOnlyHtml).not.toContain('SOUL MEMORY');
+    expect(pickerOwnedOnlyHtml).not.toContain('メモリー');
+
+    // Picker with "すべて表示（未所持ロック）" shows unowned cards disabled with aria-disabled="true" and 未所持 badge
+    const pickerAllHtml = renderToStaticMarkup(
+      React.createElement(HomeLobby, {
+        profile: starterProfile,
+        pvpProfile: createDefaultPvpProfile('p_default'),
+        onboarding: createDefaultOnboardingState(),
+        welcomeGiftClaimed: false,
+        favoriteCardId: 'red_u05',
+        onChangeFavoriteCard: () => {},
+        onNavigate: () => {},
+        onStartTutorial: () => {},
+        onOpenGiftBox: () => {},
+        onDismissBeginnerGuide: () => {},
+        onReturnToTitle: () => {},
+        initialPickerOpen: true,
+        initialPickerOwnershipFilter: 'all',
+      })
+    );
+    expect(pickerAllHtml).toContain('data-testid="favorite-picker-owned-section"');
+    expect(pickerAllHtml).toContain('data-testid="favorite-picker-unowned-section"');
+    // Unowned red_u05 button must be disabled, aria-disabled="true", data-owned="false", and labeled 未所持
+    const redU05Match = pickerAllHtml.match(
+      /<button[^>]*data-testid="favorite-option-red_u05"[^>]*>/
+    );
+    expect(redU05Match).not.toBeNull();
+    expect(redU05Match![0]).toContain('disabled=""');
+    expect(redU05Match![0]).toContain('aria-disabled="true"');
+    expect(redU05Match![0]).toContain('data-owned="false"');
+    expect(pickerAllHtml).toContain('未所持');
+    // Owned cards come strictly before unowned section in DOM order
+    expect(pickerAllHtml.indexOf('data-testid="favorite-option-red_u12"')).toBeLessThan(
+      pickerAllHtml.indexOf('data-testid="favorite-option-red_u05"')
+    );
+    expect(pickerAllHtml).not.toContain('SOUL MEMORY');
+    expect(pickerAllHtml).not.toContain('メモリー');
+
+    // Empty collection (0 owned cards) renders gracefully without crashing and prompts to open packs
+    const emptyProfile = {
+      ...starterProfile,
+      ownedCards: {},
+    };
+    const emptyHtml = renderToStaticMarkup(
+      React.createElement(HomeLobby, {
+        profile: emptyProfile,
+        pvpProfile: createDefaultPvpProfile('p_empty'),
+        onboarding: createDefaultOnboardingState(),
+        welcomeGiftClaimed: false,
+        favoriteCardId: 'red_u05',
+        onChangeFavoriteCard: () => {},
+        onNavigate: () => {},
+        onStartTutorial: () => {},
+        onOpenGiftBox: () => {},
+        onDismissBeginnerGuide: () => {},
+        onReturnToTitle: () => {},
+        initialPickerOpen: true,
+      })
+    );
+    expect(emptyHtml).toContain('data-testid="favorite-ace-empty"');
+    expect(emptyHtml).toContain('所持カードがありません');
+    expect(emptyHtml).toContain('パックを開封して');
+    expect(emptyHtml).toContain('data-testid="favorite-picker-empty-owned"');
+    expect(emptyHtml).not.toContain(CARD_MAP.red_u05.name);
+    expect(emptyHtml).not.toContain('SOUL MEMORY');
+    expect(emptyHtml).not.toContain('メモリー');
   });
 });
